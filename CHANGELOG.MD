@@ -15,6 +15,13 @@
 - **验证**：执行过的检查、测试或构建命令；未执行时说明原因
 ```
 
+## 2026-11-29
+
+- **类别**：文档
+- **范围**：`docs/sql-drafts/20261129_insert_caojiafeng_nov2026_production_orders.sql`、`public.production_orders`（员工「曹佳峰」`caojiafeng@ydly.cn`）
+- **摘要**：新增并执行曹佳峰 2026 年 11 月（`2026-11-01` ~ `2026-11-30`）生产工单幂等补录 SQL 脚本：全月 30 天统一按白班、已审核（`is_audited = true`，触发器自动回填 `audited_at`）写入；其中 23 个出勤日记录出勤工时 9 小时与零工工时 9 小时（`total_qualified_hours = 9.00`、`efficiency = 1.0000`），4 个周六（11-07/14/21/28）出勤与零工均为 0 且备注「休息」，11-24/25/27 三天出勤与零工均为 0 且备注「病假（请假）」以兼容月度考勤导出关键词统计（未修改应用代码及数据库 schema）。
+- **验证**：已在已链接目标库（`mlcptrkvkseyqxxlfcme`）通过 `bun run db:query -- --file docs/sql-drafts/20261129_insert_caojiafeng_nov2026_production_orders.sql` 完成写入（`RETURNING` 返回 30 行）及幂等复测（再次执行返回 0 行）；执行写入后只读汇总与逐日核对查询确认总计 30 条（正常出勤 23 天、休息 4 天、病假 3 天、已审核 30 条、总出勤 207.00 小时、总零工 207.00 小时、总合格工时 207.00 小时、异常效率 0 行、关联工序明细 0 条）；本地已通过 `git diff --check`；未改动应用源码与数据库 schema，未运行前端 `lint` / `typecheck` / `test` / `build` 与 `db:types`。
+
 ## 2026-11-28
 
 - **类别**：修复
