@@ -1,9 +1,12 @@
+import type { ToolingSearchFilters } from '@/services/toolingSearchFields'
+import { normalizeToolingSearchFilters } from '@/services/toolingSearchFields'
+
 type QueryId = number | string
 
 export interface ToolingDataListKeyParams {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: ToolingSearchFilters
 }
 
 export interface ToolingMovementListKeyParams extends ToolingDataListKeyParams {
@@ -29,7 +32,7 @@ const dataKeys = {
       {
         page: params.page,
         pageSize: params.pageSize,
-        keyword: normalizeKeyword(params.keyword),
+        filters: normalizeToolingSearchFilters(params.filters),
       },
     ] as const,
   details: () => [...dataKeys.all, 'detail'] as const,
@@ -57,7 +60,7 @@ const inventoryKeys = {
       {
         page: params.page,
         pageSize: params.pageSize,
-        keyword: normalizeKeyword(params.keyword),
+        filters: normalizeToolingSearchFilters(params.filters),
       },
     ] as const,
   detail: (toolingDataId: QueryId) =>
@@ -74,7 +77,7 @@ function createMovementKeys(root: 'tooling-stock-in' | 'tooling-stock-out') {
         {
           page: params.page,
           pageSize: params.pageSize,
-          keyword: normalizeKeyword(params.keyword),
+          filters: normalizeToolingSearchFilters(params.filters),
           status: params.status ?? '',
         },
       ] as const,

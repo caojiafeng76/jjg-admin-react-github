@@ -1,9 +1,14 @@
+import type { ToolingSearchFilters } from './toolingSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
 import {
   buildToolingDataOptionsQuery,
   TOOLING_DATA_OPTION_SELECT,
 } from './toolingDataOptions'
+import {
+  applyToolingSearchFilters,
+  TOOLING_INVENTORY_SEARCH_FIELDS,
+} from './toolingSearchFields'
 
 export interface ToolingInventory {
   id: string
@@ -173,12 +178,12 @@ export async function getToolingDataOptions(
 export async function getToolingInventoryList({
   page,
   pageSize,
-  keyword,
+  filters,
   signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: ToolingSearchFilters
   signal?: AbortSignal
 }) {
   const from = (page - 1) * pageSize
@@ -186,12 +191,11 @@ export async function getToolingInventoryList({
 
   let query = inventoryTable().select('*', { count: 'exact' })
 
-  if (keyword?.trim()) {
-    const normalizedKeyword = keyword.trim()
-    query = query.or(
-      `tool_code.ilike.%${normalizedKeyword}%,tool_name.ilike.%${normalizedKeyword}%,tool_spec.ilike.%${normalizedKeyword}%,material.ilike.%${normalizedKeyword}%,remarks.ilike.%${normalizedKeyword}%`,
-    )
-  }
+  query = applyToolingSearchFilters(
+    query,
+    filters,
+    TOOLING_INVENTORY_SEARCH_FIELDS,
+  )
 
   query = query
     .order('final_stock', { ascending: true })

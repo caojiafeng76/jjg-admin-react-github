@@ -1,7 +1,12 @@
-import dayjs from 'dayjs'
+import type { ToolingSearchFilters } from './toolingSearchFields'
 
+import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
+import {
+  applyToolingSearchFilters,
+  TOOLING_DATA_SEARCH_FIELDS,
+} from './toolingSearchFields'
 
 const TOOLING_DATA_EXPORT_PAGE_SIZE = 1000
 
@@ -133,12 +138,12 @@ async function checkToolingDataExists(toolCode: string, excludeId?: string) {
 export async function getToolingDataList({
   page,
   pageSize,
-  keyword,
+  filters,
   signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: ToolingSearchFilters
   signal?: AbortSignal
 }) {
   const from = (page - 1) * pageSize
@@ -146,12 +151,7 @@ export async function getToolingDataList({
 
   let query = toolingDataTable().select('*', { count: 'exact' })
 
-  if (keyword) {
-    const normalizedKeyword = keyword.trim()
-    query = query.or(
-      `tool_code.ilike.%${normalizedKeyword}%,tool_name.ilike.%${normalizedKeyword}%`,
-    )
-  }
+  query = applyToolingSearchFilters(query, filters, TOOLING_DATA_SEARCH_FIELDS)
 
   query = query
     .order('updated_at', { ascending: false })

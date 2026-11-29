@@ -1,3 +1,4 @@
+import type { ToolingSearchFilters } from '@/services/toolingSearchFields'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -19,20 +20,20 @@ export function useToolingDataList({
   page: number
   pageSize: number
   searchParams: {
-    keyword?: string
+    filters?: ToolingSearchFilters
   }
 }) {
   return useQuery({
     queryKey: toolingKeys.data.list({
       page,
       pageSize,
-      keyword: searchParams.keyword,
+      filters: searchParams.filters,
     }),
     queryFn: ({ signal }) =>
       getToolingDataList({
         page,
         pageSize,
-        keyword: searchParams.keyword,
+        filters: searchParams.filters,
         signal,
       }),
     placeholderData: keepPreviousData,

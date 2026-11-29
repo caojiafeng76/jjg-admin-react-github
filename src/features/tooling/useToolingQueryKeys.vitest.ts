@@ -124,22 +124,26 @@ describe('tooling query key factories', () => {
       toolingKeys.inventory.list({
         page: 2,
         pageSize: 20,
-        keyword: '  T-01  ',
+        filters: { remarks: ' 常用 ', toolCode: '  T-01  ', material: '  ' },
       }),
     ).toEqual([
       ...toolingKeys.inventory.lists(),
-      { page: 2, pageSize: 20, keyword: 'T-01' },
+      {
+        page: 2,
+        pageSize: 20,
+        filters: { toolCode: 'T-01', remarks: '常用' },
+      },
     ])
     expect(
       toolingKeys.stockIn.list({
         page: 1,
         pageSize: 50,
-        keyword: '  ',
+        filters: { toolName: '  ' },
         status: '已审核',
       }),
     ).toEqual([
       ...toolingKeys.stockIn.lists(),
-      { page: 1, pageSize: 50, keyword: '', status: '已审核' },
+      { page: 1, pageSize: 50, filters: {}, status: '已审核' },
     ])
     expect(
       toolingKeys.stockOut.list({
@@ -149,7 +153,7 @@ describe('tooling query key factories', () => {
       }),
     ).toEqual([
       ...toolingKeys.stockOut.lists(),
-      { page: 3, pageSize: 10, keyword: '', status: '' },
+      { page: 3, pageSize: 10, filters: {}, status: '' },
     ])
     expect(toolingKeys.inventory.detail('tool-1')).toEqual([
       ...toolingKeys.inventory.all,
@@ -205,52 +209,56 @@ describe('tooling hooks', () => {
     useToolingDataList({
       page: 1,
       pageSize: 20,
-      searchParams: { keyword: '  DATA  ' },
+      searchParams: { filters: { toolCode: '  DATA  ', usage: '精加工' } },
     })
     let options = lastQueryOptions()
     expect(options.queryKey).toEqual(
-      toolingKeys.data.list({ page: 1, pageSize: 20, keyword: 'DATA' }),
+      toolingKeys.data.list({
+        page: 1,
+        pageSize: 20,
+        filters: { toolCode: 'DATA', usage: '精加工' },
+      }),
     )
     await options.queryFn({ signal: controller.signal })
     expect(getToolingDataListMock).toHaveBeenCalledWith({
       page: 1,
       pageSize: 20,
-      keyword: '  DATA  ',
+      filters: { toolCode: '  DATA  ', usage: '精加工' },
       signal: controller.signal,
     })
 
     useToolingInventoryList({
       page: 2,
       pageSize: 30,
-      searchParams: { keyword: 'INV' },
+      searchParams: { filters: { toolName: 'INV' } },
     })
     options = lastQueryOptions()
     expect(options.queryKey).toEqual(
       toolingKeys.inventory.list({
         page: 2,
         pageSize: 30,
-        keyword: 'INV',
+        filters: { toolName: 'INV' },
       }),
     )
     await options.queryFn({ signal: controller.signal })
     expect(getToolingInventoryListMock).toHaveBeenCalledWith({
       page: 2,
       pageSize: 30,
-      keyword: 'INV',
+      filters: { toolName: 'INV' },
       signal: controller.signal,
     })
 
     useToolingStockInList({
       page: 3,
       pageSize: 40,
-      searchParams: { keyword: 'IN', status: '待审核' },
+      searchParams: { filters: { material: 'IN' }, status: '待审核' },
     })
     options = lastQueryOptions()
     expect(options.queryKey).toEqual(
       toolingKeys.stockIn.list({
         page: 3,
         pageSize: 40,
-        keyword: 'IN',
+        filters: { material: 'IN' },
         status: '待审核',
       }),
     )
@@ -258,7 +266,7 @@ describe('tooling hooks', () => {
     expect(getToolingStockInListMock).toHaveBeenCalledWith({
       page: 3,
       pageSize: 40,
-      keyword: 'IN',
+      filters: { material: 'IN' },
       status: '待审核',
       signal: controller.signal,
     })
@@ -266,14 +274,17 @@ describe('tooling hooks', () => {
     useToolingStockOutList({
       page: 4,
       pageSize: 50,
-      searchParams: { keyword: 'OUT', status: '已审核' },
+      searchParams: {
+        filters: { recipient: '张三', remarks: 'OUT' },
+        status: '已审核',
+      },
     })
     options = lastQueryOptions()
     expect(options.queryKey).toEqual(
       toolingKeys.stockOut.list({
         page: 4,
         pageSize: 50,
-        keyword: 'OUT',
+        filters: { recipient: '张三', remarks: 'OUT' },
         status: '已审核',
       }),
     )
@@ -281,7 +292,7 @@ describe('tooling hooks', () => {
     expect(getToolingStockOutListMock).toHaveBeenCalledWith({
       page: 4,
       pageSize: 50,
-      keyword: 'OUT',
+      filters: { recipient: '张三', remarks: 'OUT' },
       status: '已审核',
       signal: controller.signal,
     })

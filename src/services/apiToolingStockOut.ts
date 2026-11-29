@@ -1,5 +1,6 @@
-import dayjs from 'dayjs'
+import type { ToolingSearchFilters } from './toolingSearchFields'
 
+import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
 import publicSupabase from './publicSupabase'
 import supabase from './supabase'
@@ -7,6 +8,10 @@ import {
   buildToolingDataOptionsQuery,
   TOOLING_DATA_OPTION_SELECT,
 } from './toolingDataOptions'
+import {
+  applyToolingSearchFilters,
+  TOOLING_STOCK_OUT_SEARCH_FIELDS,
+} from './toolingSearchFields'
 
 export type ToolingStockOutStatus = '待审核' | '已审核'
 
@@ -274,14 +279,14 @@ async function getToolingDataOptionsWithClient(
 export async function getToolingStockOutList({
   page,
   pageSize,
-  keyword,
+  filters,
   status,
   toolingDataId,
   signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: ToolingSearchFilters
   status?: ToolingStockOutStatus
   toolingDataId?: string
   signal?: AbortSignal
@@ -293,12 +298,11 @@ export async function getToolingStockOutList({
     count: 'exact',
   })
 
-  if (keyword?.trim()) {
-    const normalizedKeyword = keyword.trim()
-    query = query.or(
-      `recipient.ilike.%${normalizedKeyword}%,purpose.ilike.%${normalizedKeyword}%,tool_code.ilike.%${normalizedKeyword}%,tool_name.ilike.%${normalizedKeyword}%,tool_spec.ilike.%${normalizedKeyword}%,material.ilike.%${normalizedKeyword}%,remarks.ilike.%${normalizedKeyword}%`,
-    )
-  }
+  query = applyToolingSearchFilters(
+    query,
+    filters,
+    TOOLING_STOCK_OUT_SEARCH_FIELDS,
+  )
 
   if (status) {
     query = query.eq('status', status)

@@ -4,13 +4,19 @@ import type {
   ToolingInventoryFormValues,
   ToolingInventoryImportRow,
 } from '@/services/apiToolingInventory'
+import type { ToolingSearchFilters } from '@/services/toolingSearchFields'
 import { App, Modal } from 'antd'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+import {
+  readToolingSearchFilters,
+  TOOLING_INVENTORY_SEARCH_FIELDS,
+  writeToolingSearchFilters,
+} from '@/services/toolingSearchFields'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -54,9 +60,15 @@ export default function ToolingInventoryPage() {
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
   const pageSize = Number(searchParamsURL.get('pageSize')) || 10
-  const [searchParams, setSearchParams] = useState<{ keyword?: string }>({
-    keyword: searchParamsURL.get('keyword') || undefined,
-  })
+  const filters = useMemo(
+    () =>
+      readToolingSearchFilters(
+        searchParamsURL,
+        TOOLING_INVENTORY_SEARCH_FIELDS,
+      ),
+    [searchParamsURL],
+  )
+  const searchParams = useMemo(() => ({ filters }), [filters])
 
   const { data, isLoading, error, refetch } = useToolingInventoryList({
     page,
@@ -220,42 +232,45 @@ export default function ToolingInventoryPage() {
   )
 
   const handleSearch = useCallback(
-    (params: typeof searchParams) => {
-      setSearchParams(params)
+    (nextFilters: ToolingSearchFilters) => {
       setSelectedRowKeys([])
-
-      const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-      nextSearchParamsURL.set('page', '1')
-
-      if (params.keyword) {
-        nextSearchParamsURL.set('keyword', params.keyword)
-      }
-      else {
-        nextSearchParamsURL.delete('keyword')
-      }
-
-      setSearchParamsURL(nextSearchParamsURL)
+      setSearchParamsURL((prev) => {
+        const nextSearchParamsURL = new URLSearchParams(prev)
+        nextSearchParamsURL.set('page', '1')
+        writeToolingSearchFilters(
+          nextSearchParamsURL,
+          nextFilters,
+          TOOLING_INVENTORY_SEARCH_FIELDS,
+        )
+        return nextSearchParamsURL
+      }, { replace: true })
     },
-    [searchParamsURL, setSearchParamsURL],
+    [setSearchParamsURL],
   )
 
   const handleResetSearch = useCallback(() => {
-    setSearchParams({})
     setSelectedRowKeys([])
-
-    const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-    nextSearchParamsURL.set('page', '1')
-    nextSearchParamsURL.delete('keyword')
-    setSearchParamsURL(nextSearchParamsURL)
-  }, [searchParamsURL, setSearchParamsURL])
+    setSearchParamsURL((prev) => {
+      const nextSearchParamsURL = new URLSearchParams(prev)
+      nextSearchParamsURL.set('page', '1')
+      writeToolingSearchFilters(
+        nextSearchParamsURL,
+        undefined,
+        TOOLING_INVENTORY_SEARCH_FIELDS,
+      )
+      return nextSearchParamsURL
+    }, { replace: true })
+  }, [setSearchParamsURL])
 
   useEffect(() => {
     if (page > 1 && data && data.items.length === 0) {
-      const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-      nextSearchParamsURL.set('page', Math.max(page - 1, 1).toString())
-      setSearchParamsURL(nextSearchParamsURL)
+      setSearchParamsURL((prev) => {
+        const nextSearchParamsURL = new URLSearchParams(prev)
+        nextSearchParamsURL.set('page', Math.max(page - 1, 1).toString())
+        return nextSearchParamsURL
+      }, { replace: true })
     }
-  }, [data, page, searchParamsURL, setSearchParamsURL])
+  }, [data, page, setSearchParamsURL])
 
   return (
     <div className="grid h-full grid-rows-[auto_auto_1fr] gap-4">
@@ -287,7 +302,7 @@ export default function ToolingInventoryPage() {
         <ToolingInventorySearch
           onSearch={handleSearch}
           onReset={handleResetSearch}
-          initialValues={searchParams}
+          values={filters}
         />
       </FilterBar>
 

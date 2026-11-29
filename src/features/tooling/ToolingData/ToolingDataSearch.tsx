@@ -1,57 +1,18 @@
-import { Form, Input } from 'antd'
-import { useEffect } from 'react'
-import { FilterBarActions } from '@/ui/FilterBar'
-
-interface SearchValues {
-  keyword?: string
-}
+import type { ToolingSearchFilters } from '@/services/toolingSearchFields'
+import { TOOLING_DATA_SEARCH_FIELDS } from '@/services/toolingSearchFields'
+import ToolingFieldSearch from '../ToolingFieldSearch'
 
 interface Props {
-  onSearch: (params: { keyword?: string }) => void
+  onSearch: (params: ToolingSearchFilters) => void
   onReset: () => void
-  initialValues?: { keyword?: string }
+  values?: ToolingSearchFilters
 }
 
-export default function ToolingDataSearch({
-  onSearch,
-  onReset,
-  initialValues,
-}: Props) {
-  const [form] = Form.useForm<SearchValues>()
-
-  useEffect(() => {
-    form.setFieldsValue({
-      keyword: initialValues?.keyword,
-    })
-  }, [form, initialValues])
-
-  const handleSearch = (values: SearchValues) => {
-    onSearch({
-      keyword: values.keyword?.trim() || undefined,
-    })
-  }
-
-  const handleReset = () => {
-    form.resetFields()
-    onReset()
-  }
-
+export default function ToolingDataSearch(props: Props) {
   return (
-    <Form
-      form={form}
-      onFinish={handleSearch}
-      className="flex flex-1 flex-wrap gap-2"
-    >
-      <Form.Item name="keyword" className="mb-0" style={{ width: 320 }}>
-        <Input
-          placeholder="请输入刀具编号或名称"
-          allowClear
-          onPressEnter={() => form.submit()}
-        />
-      </Form.Item>
-      <Form.Item className="mb-0">
-        <FilterBarActions onReset={handleReset} />
-      </Form.Item>
-    </Form>
+    <ToolingFieldSearch<ToolingSearchFilters>
+      fields={TOOLING_DATA_SEARCH_FIELDS}
+      {...props}
+    />
   )
 }

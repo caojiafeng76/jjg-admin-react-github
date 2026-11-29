@@ -17,6 +17,13 @@
 
 ## 2026-11-29
 
+- **类别**：变更
+- **范围**：`src/services/toolingSearchFields.ts`、`src/services/toolingSearchFields.vitest.ts`、`src/services/apiToolingData.ts`、`src/services/apiToolingInventory.ts`、`src/services/apiToolingStockIn.ts`、`src/services/apiToolingStockOut.ts`、`src/features/tooling/queryKeys.ts`、`src/features/tooling/ToolingFieldSearch.tsx`、`src/features/tooling/ToolingFieldSearch.vitest.tsx`、`src/features/tooling/ToolingData/*`、`src/features/tooling/ToolingInventory/*`、`src/features/tooling/ToolingStockIn/*`、`src/features/tooling/ToolingStockOut/*`、`src/features/tooling/useToolingQueryKeys.vitest.ts`、`src/features/queryKeys.vitest.ts`、`src/pages/dashboardChangelog.ts`
+- **摘要**：将刀具模块 4 个桌面列表页（刀具资料、刀具库存、刀具入库、刀具出库）的单关键词模糊搜索框拆分为按字段独立输入的多字段 AND 组合搜索框（资料：刀具编号/刀具名称/刀具规格/材质/用途/备注；库存与入库：刀具编号/刀具名称/刀具规格/材质/备注；出库：领用人/用途/刀具编号/刀具名称/刀具规格/材质/备注；入库与出库保留状态下拉）；抽离 `toolingSearchFields` 与 `ToolingFieldSearch`，将列表查询改为逐列 `ilike`（含 `%`/`_`/`\` 通配符转义）、Query Key 归一化结构化 `filters`，并将 4 页筛选条件统一收口为以 URL 为唯一数据源（`replace: true`，自动清理历史 `keyword` 参数）；同步更新首页 `src/pages/dashboardChangelog.ts` 更新日志，并保持表单远程刀具下拉及免登录扫码出库页的单关键词搜索不变。
+- **验证**：已通过 `bunx antd lint src/features/tooling --format json`（0 issue）、`bun run lint`（0 error / 0 warning）、`bun run typecheck`（`tsc -b` 0 error）、`bun run test`（Node 测试 38 项 + Vitest 253 文件 2437 项全部通过，含新增 `toolingSearchFields.vitest.ts` 6 项、`ToolingFieldSearch.vitest.tsx` 4 项及 `uiStyleConventions.vitest.ts` 1171 项）、`bun run build`（`built in 1.97s`）与 `bun run check:bundle`（`Bundle budget passed: assets/index-CIiNEmm7.js gzip 33.7 KB`）；通过 Chrome DevTools MCP 复用本地 `https://localhost:5173` 管理员会话（曹佳峰）完成 `/tooling-data`、`/tooling-inventory`、`/tooling-stock-in`、`/tooling-stock-out` 四个页面的多字段组合过滤、刷新回填、重置及历史 `keyword` 参数清理与详情抽屉只读检查（请求返回 200/206），未额外执行暗色模式实机页面切换截图与写操作提交。
+
+## 2026-11-29
+
 - **类别**：文档
 - **范围**：`AGENTS.md`
 - **摘要**：在 `AGENTS.md` 的「任务执行」第 1 条新增过程汇报规范（干活时边做边说，动手前简述意图，遇到发现、换方向、卡住或连续多步执行时及时同步，禁止沉默）；保持 `GEMINI.md` 仍为单行 `@./AGENTS.md` 转发，使 Gemini / Antigravity 及其他 AI 助手通过单一规则源共同生效。

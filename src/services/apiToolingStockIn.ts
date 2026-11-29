@@ -1,9 +1,14 @@
+import type { ToolingSearchFilters } from './toolingSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
 import {
   buildToolingDataOptionsQuery,
   TOOLING_DATA_OPTION_SELECT,
 } from './toolingDataOptions'
+import {
+  applyToolingSearchFilters,
+  TOOLING_STOCK_IN_SEARCH_FIELDS,
+} from './toolingSearchFields'
 
 export type ToolingStockInStatus = '待审核' | '已审核'
 
@@ -132,14 +137,14 @@ export async function getToolingDataOptions(
 export async function getToolingStockInList({
   page,
   pageSize,
-  keyword,
+  filters,
   status,
   toolingDataId,
   signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: ToolingSearchFilters
   status?: ToolingStockInStatus
   toolingDataId?: string
   signal?: AbortSignal
@@ -149,12 +154,11 @@ export async function getToolingStockInList({
 
   let query = stockInTable().select('*', { count: 'exact' })
 
-  if (keyword?.trim()) {
-    const normalizedKeyword = keyword.trim()
-    query = query.or(
-      `tool_code.ilike.%${normalizedKeyword}%,tool_name.ilike.%${normalizedKeyword}%,tool_spec.ilike.%${normalizedKeyword}%,material.ilike.%${normalizedKeyword}%,remarks.ilike.%${normalizedKeyword}%`,
-    )
-  }
+  query = applyToolingSearchFilters(
+    query,
+    filters,
+    TOOLING_STOCK_IN_SEARCH_FIELDS,
+  )
 
   if (status) {
     query = query.eq('status', status)

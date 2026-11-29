@@ -1,3 +1,4 @@
+import type { ToolingSearchFilters } from '@/services/toolingSearchFields'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -23,7 +24,7 @@ export function useToolingStockOutList({
   page: number
   pageSize: number
   searchParams: {
-    keyword?: string
+    filters?: ToolingSearchFilters
     status?: '待审核' | '已审核'
   }
 }) {
@@ -31,14 +32,14 @@ export function useToolingStockOutList({
     queryKey: toolingKeys.stockOut.list({
       page,
       pageSize,
-      keyword: searchParams.keyword,
+      filters: searchParams.filters,
       status: searchParams.status,
     }),
     queryFn: ({ signal }) =>
       getToolingStockOutList({
         page,
         pageSize,
-        keyword: searchParams.keyword,
+        filters: searchParams.filters,
         status: searchParams.status,
         signal,
       }),

@@ -20,8 +20,16 @@ describe('domain query-key factories', () => {
     ])
 
     expect(
-      toolingKeys.data.list({ page: 1, pageSize: 50, keyword: '   ' }),
-    ).toEqual(['tooling-data', 'list', { page: 1, pageSize: 50, keyword: '' }])
+      toolingKeys.data.list({
+        page: 1,
+        pageSize: 50,
+        filters: { toolName: ' 铣刀 ', toolCode: '   ' },
+      }),
+    ).toEqual([
+      'tooling-data',
+      'list',
+      { page: 1, pageSize: 50, filters: { toolName: '铣刀' } },
+    ])
   })
 
   it('keeps options below the corresponding master-data root', () => {
