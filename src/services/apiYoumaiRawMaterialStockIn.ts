@@ -1,5 +1,10 @@
+import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
+import {
+  applyYoumaiSearchFilters,
+  YOUMAI_RAW_MATERIAL_STOCK_IN_SEARCH_FIELDS,
+} from './youmaiSearchFields'
 
 export interface YoumaiRawMaterialStockIn {
   id: string
@@ -46,12 +51,12 @@ async function getInventorySnapshot(inventoryId: string) {
 export async function getYoumaiRawMaterialStockInList({
   page,
   pageSize,
-  keyword,
+  filters,
   signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: YoumaiSearchFilters
   signal?: AbortSignal
 }) {
   let query = stockInTable()
@@ -59,11 +64,11 @@ export async function getYoumaiRawMaterialStockInList({
     .order('created_at', { ascending: false })
     .range((page - 1) * pageSize, page * pageSize - 1)
 
-  if (keyword) {
-    query = query.or(
-      `model.ilike.%${keyword}%,specification.ilike.%${keyword}%`,
-    )
-  }
+  query = applyYoumaiSearchFilters(
+    query,
+    filters,
+    YOUMAI_RAW_MATERIAL_STOCK_IN_SEARCH_FIELDS,
+  )
 
   if (signal)
     query = query.abortSignal(signal)

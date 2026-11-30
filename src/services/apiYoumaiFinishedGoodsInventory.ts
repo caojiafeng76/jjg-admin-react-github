@@ -1,9 +1,14 @@
+import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
 import {
   buildYoumaiProductDataOptionsQuery,
   YOUMAI_PRODUCT_DATA_OPTION_SELECT,
 } from './youmaiOptions'
+import {
+  applyYoumaiSearchFilters,
+  YOUMAI_FINISHED_GOODS_INVENTORY_SEARCH_FIELDS,
+} from './youmaiSearchFields'
 
 export interface YoumaiFinishedGoodsInventory {
   id: string
@@ -175,22 +180,27 @@ export async function getYoumaiProductDataOptions(
 export async function getYoumaiFinishedGoodsInventoryList({
   page,
   pageSize,
-  keyword,
+  filters,
+  signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: YoumaiSearchFilters
+  signal?: AbortSignal
 }) {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
 
   let query = inventoryTable().select('*', { count: 'exact' })
 
-  if (keyword?.trim()) {
-    const normalizedKeyword = keyword.trim()
-    query = query.or(
-      `material_code.ilike.%${normalizedKeyword}%,material_name.ilike.%${normalizedKeyword}%,model.ilike.%${normalizedKeyword}%,specification.ilike.%${normalizedKeyword}%,remarks.ilike.%${normalizedKeyword}%`,
-    )
+  query = applyYoumaiSearchFilters(
+    query,
+    filters,
+    YOUMAI_FINISHED_GOODS_INVENTORY_SEARCH_FIELDS,
+  )
+
+  if (signal) {
+    query = query.abortSignal(signal)
   }
 
   const { data, error, count } = await query

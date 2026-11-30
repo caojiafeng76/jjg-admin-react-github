@@ -1,58 +1,18 @@
-import { Form, Input } from 'antd'
-import { useEffect } from 'react'
-import { FilterBarActions } from '@/ui/FilterBar'
-
-interface SearchValues {
-  keyword?: string
-}
+import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
+import { YOUMAI_PRODUCT_DATA_SEARCH_FIELDS } from '@/services/youmaiSearchFields'
+import YoumaiFieldSearch from '../YoumaiFieldSearch'
 
 interface Props {
-  onSearch: (params: { keyword?: string }) => void
+  onSearch: (params: YoumaiSearchFilters) => void
   onReset: () => void
-  initialValues?: { keyword?: string }
+  values?: YoumaiSearchFilters
 }
 
-export default function YoumaiProductDataSearch({
-  onSearch,
-  onReset,
-  initialValues,
-}: Props) {
-  const [form] = Form.useForm<SearchValues>()
-
-  useEffect(() => {
-    form.setFieldsValue({
-      keyword: initialValues?.keyword,
-    })
-  }, [form, initialValues])
-
-  const handleSearch = (values: SearchValues) => {
-    onSearch({
-      keyword: values.keyword?.trim() || undefined,
-    })
-  }
-
-  const handleReset = () => {
-    form.resetFields()
-    onReset()
-  }
-
+export default function YoumaiProductDataSearch(props: Props) {
   return (
-    <Form
-      form={form}
-      onFinish={handleSearch}
-      className="flex flex-1 flex-wrap items-center gap-3"
-    >
-      <Form.Item name="keyword" className="mb-0" style={{ width: 360 }}>
-        <Input
-          placeholder="请输入物料编码、名称、型号或规格"
-          allowClear
-          onPressEnter={() => form.submit()}
-          className="rounded-lg"
-        />
-      </Form.Item>
-      <Form.Item className="mb-0">
-        <FilterBarActions onReset={handleReset} />
-      </Form.Item>
-    </Form>
+    <YoumaiFieldSearch<YoumaiSearchFilters>
+      fields={YOUMAI_PRODUCT_DATA_SEARCH_FIELDS}
+      {...props}
+    />
   )
 }

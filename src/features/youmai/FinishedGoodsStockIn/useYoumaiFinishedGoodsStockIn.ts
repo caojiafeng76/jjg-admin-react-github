@@ -1,3 +1,7 @@
+import type {
+  YoumaiAuditStatus,
+  YoumaiSearchFilters,
+} from '@/services/youmaiSearchFields'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -13,18 +17,11 @@ import {
 
 import { youmaiKeys } from '../queryKeys'
 
-const YOUMAI_FINISHED_GOODS_STOCK_IN_KEY
-  = 'youmai-finished-goods-stock-in' as const
-const YOUMAI_FINISHED_GOODS_INVENTORY_KEY
-  = 'youmai-finished-goods-inventory' as const
-const YOUMAI_FINISHED_GOODS_STOCK_OUT_KEY
-  = 'youmai-finished-goods-stock-out' as const
-
 /** 入库单变动会影响库存行，出库列表实时读取 final_stock，需一并刷新 */
 const STOCK_IN_MUTATION_INVALIDATE_KEYS = [
-  [YOUMAI_FINISHED_GOODS_STOCK_IN_KEY],
-  [YOUMAI_FINISHED_GOODS_INVENTORY_KEY],
-  [YOUMAI_FINISHED_GOODS_STOCK_OUT_KEY],
+  youmaiKeys.finishedGoodsStockIn.all,
+  youmaiKeys.finishedGoodsInventory.all,
+  youmaiKeys.finishedGoodsStockOut.all,
 ]
 
 export function useYoumaiFinishedGoodsStockInList({
@@ -35,23 +32,24 @@ export function useYoumaiFinishedGoodsStockInList({
   page: number
   pageSize: number
   searchParams: {
-    keyword?: string
-    status?: '待审核' | '已审核'
+    filters?: YoumaiSearchFilters
+    status?: YoumaiAuditStatus
   }
 }) {
   return useQuery({
-    queryKey: [
-      YOUMAI_FINISHED_GOODS_STOCK_IN_KEY,
+    queryKey: youmaiKeys.finishedGoodsStockIn.list({
       page,
       pageSize,
-      searchParams,
-    ],
-    queryFn: () =>
+      filters: searchParams.filters,
+      status: searchParams.status,
+    }),
+    queryFn: ({ signal }) =>
       getYoumaiFinishedGoodsStockInList({
         page,
         pageSize,
-        keyword: searchParams.keyword,
+        filters: searchParams.filters,
         status: searchParams.status,
+        signal,
       }),
     placeholderData: keepPreviousData,
     // 不抛错到 ErrorBoundary，让列表页用 TableState 展示错误态 + 重试

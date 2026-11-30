@@ -1,9 +1,14 @@
+import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
 import {
   buildYoumaiProductDataOptionsQuery,
   YOUMAI_PRODUCT_DATA_OPTION_SELECT,
 } from './youmaiOptions'
+import {
+  applyYoumaiSearchFilters,
+  YOUMAI_FINISHED_GOODS_STOCK_IN_SEARCH_FIELDS,
+} from './youmaiSearchFields'
 
 export type YoumaiFinishedGoodsStockInStatus = '待审核' | '已审核'
 
@@ -247,14 +252,14 @@ export async function getYoumaiProductDataOptions(
 export async function getYoumaiFinishedGoodsStockInList({
   page,
   pageSize,
-  keyword,
+  filters,
   status,
   productDataId,
   signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: YoumaiSearchFilters
   status?: YoumaiFinishedGoodsStockInStatus
   productDataId?: string
   signal?: AbortSignal
@@ -268,12 +273,11 @@ export async function getYoumaiFinishedGoodsStockInList({
     query = query.eq('product_data_id', productDataId)
   }
 
-  if (keyword?.trim()) {
-    const normalizedKeyword = keyword.trim()
-    query = query.or(
-      `material_code.ilike.%${normalizedKeyword}%,material_name.ilike.%${normalizedKeyword}%,model.ilike.%${normalizedKeyword}%,specification.ilike.%${normalizedKeyword}%,remarks.ilike.%${normalizedKeyword}%`,
-    )
-  }
+  query = applyYoumaiSearchFilters(
+    query,
+    filters,
+    YOUMAI_FINISHED_GOODS_STOCK_IN_SEARCH_FIELDS,
+  )
 
   if (status) {
     query = query.eq('status', status)

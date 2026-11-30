@@ -1,16 +1,24 @@
 import type { FormInstance } from 'antd'
+import type { YoumaiFieldSearchValues } from '../YoumaiFieldSearch'
 import type {
   YoumaiFinishedGoodsStockIn,
   YoumaiFinishedGoodsStockInFormValues,
 } from '@/services/apiYoumaiFinishedGoodsStockIn'
 import { ArrowPathIcon, ShieldCheckIcon } from '@heroicons/react/16/solid'
 import { App, Button, Modal } from 'antd'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+import {
+  parseYoumaiAuditStatus,
+  readYoumaiSearchFilters,
+  writeYoumaiAuditStatus,
+  writeYoumaiSearchFilters,
+  YOUMAI_FINISHED_GOODS_STOCK_IN_SEARCH_FIELDS,
+} from '@/services/youmaiSearchFields'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -50,15 +58,20 @@ export default function YoumaiFinishedGoodsStockInPage() {
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
   const pageSize = Number(searchParamsURL.get('pageSize')) || 10
-  const [searchParams, setSearchParams] = useState<{
-    keyword?: string
-    status?: '待审核' | '已审核'
-  }>({
-    keyword: searchParamsURL.get('keyword') || undefined,
-    status:
-      (searchParamsURL.get('status') as '待审核' | '已审核' | null)
-      || undefined,
-  })
+  const filters = useMemo(
+    () =>
+      readYoumaiSearchFilters(
+        searchParamsURL,
+        YOUMAI_FINISHED_GOODS_STOCK_IN_SEARCH_FIELDS,
+      ),
+    [searchParamsURL],
+  )
+  const status = parseYoumaiAuditStatus(searchParamsURL.get('status'))
+  const searchParams = useMemo(() => ({ filters, status }), [filters, status])
+  const searchValues = useMemo<YoumaiFieldSearchValues>(
+    () => ({ ...filters, status }),
+    [filters, status],
+  )
 
   const { data, isLoading, error, refetch } = useYoumaiFinishedGoodsStockInList({
     page,
@@ -246,50 +259,47 @@ export default function YoumaiFinishedGoodsStockInPage() {
   )
 
   const handleSearch = useCallback(
-    (params: typeof searchParams) => {
-      setSearchParams(params)
+    (params: YoumaiFieldSearchValues) => {
       setSelectedRowKeys([])
-
-      const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-      nextSearchParamsURL.set('page', '1')
-
-      if (params.keyword) {
-        nextSearchParamsURL.set('keyword', params.keyword)
-      }
-      else {
-        nextSearchParamsURL.delete('keyword')
-      }
-
-      if (params.status) {
-        nextSearchParamsURL.set('status', params.status)
-      }
-      else {
-        nextSearchParamsURL.delete('status')
-      }
-
-      setSearchParamsURL(nextSearchParamsURL)
+      setSearchParamsURL((prev) => {
+        const nextSearchParamsURL = new URLSearchParams(prev)
+        nextSearchParamsURL.set('page', '1')
+        writeYoumaiSearchFilters(
+          nextSearchParamsURL,
+          params,
+          YOUMAI_FINISHED_GOODS_STOCK_IN_SEARCH_FIELDS,
+        )
+        writeYoumaiAuditStatus(nextSearchParamsURL, params.status)
+        return nextSearchParamsURL
+      }, { replace: true })
     },
-    [searchParamsURL, setSearchParamsURL],
+    [setSearchParamsURL],
   )
 
   const handleResetSearch = useCallback(() => {
-    setSearchParams({})
     setSelectedRowKeys([])
-
-    const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-    nextSearchParamsURL.set('page', '1')
-    nextSearchParamsURL.delete('keyword')
-    nextSearchParamsURL.delete('status')
-    setSearchParamsURL(nextSearchParamsURL)
-  }, [searchParamsURL, setSearchParamsURL])
+    setSearchParamsURL((prev) => {
+      const nextSearchParamsURL = new URLSearchParams(prev)
+      nextSearchParamsURL.set('page', '1')
+      writeYoumaiSearchFilters(
+        nextSearchParamsURL,
+        undefined,
+        YOUMAI_FINISHED_GOODS_STOCK_IN_SEARCH_FIELDS,
+      )
+      writeYoumaiAuditStatus(nextSearchParamsURL, undefined)
+      return nextSearchParamsURL
+    }, { replace: true })
+  }, [setSearchParamsURL])
 
   useEffect(() => {
     if (page > 1 && data && data.items.length === 0) {
-      const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-      nextSearchParamsURL.set('page', Math.max(page - 1, 1).toString())
-      setSearchParamsURL(nextSearchParamsURL)
+      setSearchParamsURL((prev) => {
+        const nextSearchParamsURL = new URLSearchParams(prev)
+        nextSearchParamsURL.set('page', Math.max(page - 1, 1).toString())
+        return nextSearchParamsURL
+      }, { replace: true })
     }
-  }, [data, page, searchParamsURL, setSearchParamsURL])
+  }, [data, page, setSearchParamsURL])
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -335,7 +345,7 @@ export default function YoumaiFinishedGoodsStockInPage() {
         <YoumaiFinishedGoodsStockInSearch
           onSearch={handleSearch}
           onReset={handleResetSearch}
-          initialValues={searchParams}
+          values={searchValues}
         />
       </FilterBar>
 

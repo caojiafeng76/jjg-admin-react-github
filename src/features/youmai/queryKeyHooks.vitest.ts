@@ -2,17 +2,39 @@ import { useQuery } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
-import { getYoumaiProductDataOptions as getInventoryProductOptions } from '@/services/apiYoumaiFinishedGoodsInventory'
-import { getYoumaiProductDataOptions as getStockInProductOptions } from '@/services/apiYoumaiFinishedGoodsStockIn'
-import { getYoumaiProductDataOptions as getStockOutProductOptions } from '@/services/apiYoumaiFinishedGoodsStockOut'
 import {
+  getYoumaiProductDataOptions as getInventoryProductOptions,
+  getYoumaiFinishedGoodsInventoryList,
+} from '@/services/apiYoumaiFinishedGoodsInventory'
+import {
+  getYoumaiProductDataOptions as getStockInProductOptions,
+  getYoumaiFinishedGoodsStockInList,
+} from '@/services/apiYoumaiFinishedGoodsStockIn'
+import {
+  getYoumaiProductDataOptions as getStockOutProductOptions,
+  getYoumaiFinishedGoodsStockOutList,
+} from '@/services/apiYoumaiFinishedGoodsStockOut'
+import { getYoumaiProductDataList } from '@/services/apiYoumaiProductData'
+import {
+  getYoumaiRawMaterialInventoryList,
   getYoumaiRawMaterialInventoryOptionById,
   getYoumaiRawMaterialInventoryOptions,
 } from '@/services/apiYoumaiRawMaterialInventory'
+import { getYoumaiRawMaterialStockInList } from '@/services/apiYoumaiRawMaterialStockIn'
+import { getYoumaiRawMaterialStockOutList } from '@/services/apiYoumaiRawMaterialStockOut'
 
-import { useYoumaiProductDataOptions as useInventoryProductOptions } from './FinishedGoodsInventory/useYoumaiFinishedGoodsInventory'
-import { useYoumaiProductDataOptions as useStockInProductOptions } from './FinishedGoodsStockIn/useYoumaiFinishedGoodsStockIn'
-import { useYoumaiProductDataOptions as useStockOutProductOptions } from './FinishedGoodsStockOut/useYoumaiFinishedGoodsStockOut'
+import {
+  useYoumaiProductDataOptions as useInventoryProductOptions,
+  useYoumaiFinishedGoodsInventoryList,
+} from './FinishedGoodsInventory/useYoumaiFinishedGoodsInventory'
+import {
+  useYoumaiProductDataOptions as useStockInProductOptions,
+  useYoumaiFinishedGoodsStockInList,
+} from './FinishedGoodsStockIn/useYoumaiFinishedGoodsStockIn'
+import {
+  useYoumaiProductDataOptions as useStockOutProductOptions,
+  useYoumaiFinishedGoodsStockOutList,
+} from './FinishedGoodsStockOut/useYoumaiFinishedGoodsStockOut'
 import {
   useCreateYoumaiProductData,
   useDeleteYoumaiProductData,
@@ -32,11 +54,13 @@ import {
   useCreateYoumaiRawMaterialStockIn,
   useDeleteYoumaiRawMaterialStockIn,
   useYoumaiRawMaterialInventoryOptions,
+  useYoumaiRawMaterialStockInList,
 } from './RawMaterialStockIn/useYoumaiRawMaterialStockIn'
 import {
   useCreateYoumaiRawMaterialStockOut,
   useDeleteYoumaiRawMaterialStockOut,
   useYoumaiRawMaterialInventoryOptionsForStockOut,
+  useYoumaiRawMaterialStockOutList,
 } from './RawMaterialStockOut/useYoumaiRawMaterialStockOut'
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
@@ -61,12 +85,47 @@ vi.mock('@/services/apiYoumaiRawMaterialStockIn')
 vi.mock('@/services/apiYoumaiRawMaterialStockOut')
 
 vi.mock('./queryKeys', () => {
-  const createKeys = (root: string) => ({
+  const normalizeFilters = (filters?: Record<string, string | undefined>) => {
+    const out: Record<string, string> = {}
+    if (!filters) {
+      return out
+    }
+    for (const [key, value] of Object.entries(filters)) {
+      const trimmed = value?.trim()
+      if (trimmed) {
+        out[key] = trimmed
+      }
+    }
+    return out
+  }
+
+  const createKeys = (root: string, withStatus = false) => ({
     all: [`factory:${root}`] as const,
-    list: ({ page, pageSize, keyword }: Record<string, unknown>) =>
+    list: ({
+      page,
+      pageSize,
+      filters,
+      status,
+    }: {
+      page: number
+      pageSize: number
+      filters?: Record<string, string | undefined>
+      status?: string
+    }) =>
       [
         `factory:${root}:list`,
-        { page, pageSize, keyword: String(keyword ?? '').trim() },
+        withStatus
+          ? {
+              page,
+              pageSize,
+              filters: normalizeFilters(filters),
+              status: status ?? '',
+            }
+          : {
+              page,
+              pageSize,
+              filters: normalizeFilters(filters),
+            },
       ] as const,
     detail: (id: string) => [`factory:${root}:detail`, id] as const,
     options: (keyword?: string) =>
@@ -79,7 +138,12 @@ vi.mock('./queryKeys', () => {
   return {
     youmaiKeys: {
       productData: createKeys('product-data'),
+      finishedGoodsInventory: createKeys('finished-goods-inventory'),
+      finishedGoodsStockIn: createKeys('finished-goods-stock-in', true),
+      finishedGoodsStockOut: createKeys('finished-goods-stock-out', true),
       rawMaterialInventory: createKeys('raw-material-inventory'),
+      rawMaterialStockIn: createKeys('raw-material-stock-in'),
+      rawMaterialStockOut: createKeys('raw-material-stock-out'),
     },
   }
 })
@@ -110,32 +174,155 @@ describe('Youmai hooks query-key integration', () => {
     vi.clearAllMocks()
   })
 
-  it('uses normalized factory keys for product and raw-material lists', () => {
+  it('uses normalized factory keys and forwards AbortSignal for all 7 list hooks', async () => {
+    const signal = new AbortController().signal
+
     useYoumaiProductDataList({
       page: 2,
       pageSize: 20,
-      searchParams: { keyword: '  A-01  ' },
+      searchParams: { filters: { materialCode: '  A-01  ', remarks: '  ' } },
     })
     expect(queryKeyFromLastCall()).toEqual(
       youmaiKeys.productData.list({
         page: 2,
         pageSize: 20,
-        keyword: 'A-01',
+        filters: { materialCode: 'A-01' },
       }),
     )
+    await runLastQuery(signal)
+    expect(getYoumaiProductDataList).toHaveBeenLastCalledWith({
+      page: 2,
+      pageSize: 20,
+      filters: { materialCode: '  A-01  ', remarks: '  ' },
+      signal,
+    })
+
+    useYoumaiFinishedGoodsInventoryList({
+      page: 1,
+      pageSize: 10,
+      searchParams: { filters: { materialName: ' 踏板 ' } },
+    })
+    expect(queryKeyFromLastCall()).toEqual(
+      youmaiKeys.finishedGoodsInventory.list({
+        page: 1,
+        pageSize: 10,
+        filters: { materialName: '踏板' },
+      }),
+    )
+    await runLastQuery(signal)
+    expect(getYoumaiFinishedGoodsInventoryList).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 10,
+      filters: { materialName: ' 踏板 ' },
+      signal,
+    })
+
+    useYoumaiFinishedGoodsStockInList({
+      page: 1,
+      pageSize: 10,
+      searchParams: { filters: { model: ' M1 ' }, status: '待审核' },
+    })
+    expect(queryKeyFromLastCall()).toEqual(
+      youmaiKeys.finishedGoodsStockIn.list({
+        page: 1,
+        pageSize: 10,
+        filters: { model: 'M1' },
+        status: '待审核',
+      }),
+    )
+    await runLastQuery(signal)
+    expect(getYoumaiFinishedGoodsStockInList).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 10,
+      filters: { model: ' M1 ' },
+      status: '待审核',
+      signal,
+    })
+
+    useYoumaiFinishedGoodsStockOutList({
+      page: 1,
+      pageSize: 10,
+      searchParams: {
+        filters: { purchaseOrderNo: 'PO-1', contractNo: 'HT-2' },
+        status: '已审核',
+      },
+    })
+    expect(queryKeyFromLastCall()).toEqual(
+      youmaiKeys.finishedGoodsStockOut.list({
+        page: 1,
+        pageSize: 10,
+        filters: { purchaseOrderNo: 'PO-1', contractNo: 'HT-2' },
+        status: '已审核',
+      }),
+    )
+    await runLastQuery(signal)
+    expect(getYoumaiFinishedGoodsStockOutList).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 10,
+      filters: { purchaseOrderNo: 'PO-1', contractNo: 'HT-2' },
+      status: '已审核',
+      signal,
+    })
 
     useYoumaiRawMaterialInventoryList({
       page: 3,
       pageSize: 50,
-      searchParams: { keyword: '   ' },
+      searchParams: { filters: { model: '   ' } },
     })
     expect(queryKeyFromLastCall()).toEqual(
       youmaiKeys.rawMaterialInventory.list({
         page: 3,
         pageSize: 50,
-        keyword: '',
+        filters: {},
       }),
     )
+    await runLastQuery(signal)
+    expect(getYoumaiRawMaterialInventoryList).toHaveBeenLastCalledWith({
+      page: 3,
+      pageSize: 50,
+      filters: { model: '   ' },
+      signal,
+    })
+
+    useYoumaiRawMaterialStockInList({
+      page: 1,
+      pageSize: 10,
+      searchParams: { filters: { specification: '50*50', remarks: '新进' } },
+    })
+    expect(queryKeyFromLastCall()).toEqual(
+      youmaiKeys.rawMaterialStockIn.list({
+        page: 1,
+        pageSize: 10,
+        filters: { specification: '50*50', remarks: '新进' },
+      }),
+    )
+    await runLastQuery(signal)
+    expect(getYoumaiRawMaterialStockInList).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 10,
+      filters: { specification: '50*50', remarks: '新进' },
+      signal,
+    })
+
+    useYoumaiRawMaterialStockOutList({
+      page: 2,
+      pageSize: 20,
+      searchParams: { filters: { remarks: '领用' } },
+    })
+    expect(queryKeyFromLastCall()).toEqual(
+      youmaiKeys.rawMaterialStockOut.list({
+        page: 2,
+        pageSize: 20,
+        filters: { remarks: '领用' },
+      }),
+    )
+    await runLastQuery(signal)
+    expect(getYoumaiRawMaterialStockOutList).toHaveBeenLastCalledWith({
+      page: 2,
+      pageSize: 20,
+      filters: { remarks: '领用' },
+      signal,
+    })
   })
 
   it('places every product and raw-material option query below its master-data root', () => {

@@ -1,3 +1,4 @@
+import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -14,11 +15,6 @@ import {
 
 import { youmaiKeys } from '../queryKeys'
 
-const YOUMAI_FINISHED_GOODS_INVENTORY_KEY
-  = 'youmai-finished-goods-inventory' as const
-const YOUMAI_FINISHED_GOODS_STOCK_OUT_KEY
-  = 'youmai-finished-goods-stock-out' as const
-
 export function useYoumaiFinishedGoodsInventoryList({
   page,
   pageSize,
@@ -27,21 +23,21 @@ export function useYoumaiFinishedGoodsInventoryList({
   page: number
   pageSize: number
   searchParams: {
-    keyword?: string
+    filters?: YoumaiSearchFilters
   }
 }) {
   return useQuery({
-    queryKey: [
-      YOUMAI_FINISHED_GOODS_INVENTORY_KEY,
+    queryKey: youmaiKeys.finishedGoodsInventory.list({
       page,
       pageSize,
-      searchParams,
-    ],
-    queryFn: () =>
+      filters: searchParams.filters,
+    }),
+    queryFn: ({ signal }) =>
       getYoumaiFinishedGoodsInventoryList({
         page,
         pageSize,
-        keyword: searchParams.keyword,
+        filters: searchParams.filters,
+        signal,
       }),
     placeholderData: keepPreviousData,
     // 不抛错到 ErrorBoundary，让列表页用 TableState 展示错误态 + 重试
@@ -65,8 +61,8 @@ export function useCreateYoumaiFinishedGoodsInventory() {
   return useMutationWithInvalidation({
     mutationFn: createYoumaiFinishedGoodsInventory,
     invalidateQueries: [
-      [YOUMAI_FINISHED_GOODS_INVENTORY_KEY],
-      [YOUMAI_FINISHED_GOODS_STOCK_OUT_KEY],
+      youmaiKeys.finishedGoodsInventory.all,
+      youmaiKeys.finishedGoodsStockOut.all,
     ],
   })
 }
@@ -75,8 +71,8 @@ export function useUpdateYoumaiFinishedGoodsInventory() {
   return useMutationWithInvalidation({
     mutationFn: updateYoumaiFinishedGoodsInventory,
     invalidateQueries: [
-      [YOUMAI_FINISHED_GOODS_INVENTORY_KEY],
-      [YOUMAI_FINISHED_GOODS_STOCK_OUT_KEY],
+      youmaiKeys.finishedGoodsInventory.all,
+      youmaiKeys.finishedGoodsStockOut.all,
     ],
   })
 }
@@ -85,8 +81,8 @@ export function useAdjustYoumaiFinishedGoodsInventory() {
   return useMutationWithInvalidation({
     mutationFn: adjustYoumaiFinishedGoodsInventory,
     invalidateQueries: [
-      [YOUMAI_FINISHED_GOODS_INVENTORY_KEY],
-      [YOUMAI_FINISHED_GOODS_STOCK_OUT_KEY],
+      youmaiKeys.finishedGoodsInventory.all,
+      youmaiKeys.finishedGoodsStockOut.all,
     ],
   })
 }
@@ -95,8 +91,8 @@ export function useImportYoumaiFinishedGoodsInventory() {
   return useMutationWithInvalidation({
     mutationFn: importYoumaiFinishedGoodsInventory,
     invalidateQueries: [
-      [YOUMAI_FINISHED_GOODS_INVENTORY_KEY],
-      [YOUMAI_FINISHED_GOODS_STOCK_OUT_KEY],
+      youmaiKeys.finishedGoodsInventory.all,
+      youmaiKeys.finishedGoodsStockOut.all,
     ],
   })
 }
@@ -105,8 +101,8 @@ export function useDeleteYoumaiFinishedGoodsInventory() {
   return useMutationWithInvalidation({
     mutationFn: deleteYoumaiFinishedGoodsInventory,
     invalidateQueries: [
-      [YOUMAI_FINISHED_GOODS_INVENTORY_KEY],
-      [YOUMAI_FINISHED_GOODS_STOCK_OUT_KEY],
+      youmaiKeys.finishedGoodsInventory.all,
+      youmaiKeys.finishedGoodsStockOut.all,
     ],
   })
 }

@@ -1,3 +1,4 @@
+import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -12,8 +13,6 @@ import {
 
 import { youmaiKeys } from '../queryKeys'
 
-const RAW_MATERIAL_STOCK_OUT_KEY = 'youmai-raw-material-stock-out' as const
-
 export function useYoumaiRawMaterialStockOutList({
   page,
   pageSize,
@@ -21,15 +20,19 @@ export function useYoumaiRawMaterialStockOutList({
 }: {
   page: number
   pageSize: number
-  searchParams: { keyword?: string }
+  searchParams: { filters?: YoumaiSearchFilters }
 }) {
   return useQuery({
-    queryKey: [RAW_MATERIAL_STOCK_OUT_KEY, page, pageSize, searchParams],
+    queryKey: youmaiKeys.rawMaterialStockOut.list({
+      page,
+      pageSize,
+      filters: searchParams.filters,
+    }),
     queryFn: ({ signal }) =>
       getYoumaiRawMaterialStockOutList({
         page,
         pageSize,
-        keyword: searchParams.keyword,
+        filters: searchParams.filters,
         signal,
       }),
     placeholderData: keepPreviousData,
@@ -56,7 +59,7 @@ export function useCreateYoumaiRawMaterialStockOut() {
   return useMutationWithInvalidation({
     mutationFn: createYoumaiRawMaterialStockOut,
     invalidateQueries: [
-      [RAW_MATERIAL_STOCK_OUT_KEY],
+      youmaiKeys.rawMaterialStockOut.all,
       youmaiKeys.rawMaterialInventory.all,
     ],
   })
@@ -66,7 +69,7 @@ export function useDeleteYoumaiRawMaterialStockOut() {
   return useMutationWithInvalidation({
     mutationFn: deleteYoumaiRawMaterialStockOut,
     invalidateQueries: [
-      [RAW_MATERIAL_STOCK_OUT_KEY],
+      youmaiKeys.rawMaterialStockOut.all,
       youmaiKeys.rawMaterialInventory.all,
     ],
   })
@@ -75,6 +78,6 @@ export function useDeleteYoumaiRawMaterialStockOut() {
 export function useUpdateYoumaiRawMaterialStockOut() {
   return useMutationWithInvalidation({
     mutationFn: updateYoumaiRawMaterialStockOut,
-    invalidateQueries: [[RAW_MATERIAL_STOCK_OUT_KEY]],
+    invalidateQueries: [youmaiKeys.rawMaterialStockOut.all],
   })
 }

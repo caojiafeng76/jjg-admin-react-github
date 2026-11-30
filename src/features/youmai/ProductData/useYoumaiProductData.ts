@@ -1,3 +1,4 @@
+import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -20,20 +21,21 @@ export function useYoumaiProductDataList({
   page: number
   pageSize: number
   searchParams: {
-    keyword?: string
+    filters?: YoumaiSearchFilters
   }
 }) {
   return useQuery({
     queryKey: youmaiKeys.productData.list({
       page,
       pageSize,
-      keyword: searchParams.keyword,
+      filters: searchParams.filters,
     }),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       getYoumaiProductDataList({
         page,
         pageSize,
-        keyword: searchParams.keyword,
+        filters: searchParams.filters,
+        signal,
       }),
     placeholderData: keepPreviousData,
     // 不抛错到 ErrorBoundary，让列表页用 TableState 展示错误态 + 重试

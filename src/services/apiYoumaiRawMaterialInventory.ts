@@ -1,9 +1,14 @@
+import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
 import {
   buildYoumaiRawMaterialOptionsQuery,
   YOUMAI_RAW_MATERIAL_OPTION_SELECT,
 } from './youmaiOptions'
+import {
+  applyYoumaiSearchFilters,
+  YOUMAI_RAW_MATERIAL_INVENTORY_SEARCH_FIELDS,
+} from './youmaiSearchFields'
 
 export interface YoumaiRawMaterialInventory {
   id: string
@@ -38,12 +43,12 @@ function inventoryTable() {
 export async function getYoumaiRawMaterialInventoryList({
   page,
   pageSize,
-  keyword,
+  filters,
   signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: YoumaiSearchFilters
   signal?: AbortSignal
 }) {
   let query = inventoryTable()
@@ -51,11 +56,11 @@ export async function getYoumaiRawMaterialInventoryList({
     .order('updated_at', { ascending: false })
     .range((page - 1) * pageSize, page * pageSize - 1)
 
-  if (keyword) {
-    query = query.or(
-      `model.ilike.%${keyword}%,specification.ilike.%${keyword}%`,
-    )
-  }
+  query = applyYoumaiSearchFilters(
+    query,
+    filters,
+    YOUMAI_RAW_MATERIAL_INVENTORY_SEARCH_FIELDS,
+  )
 
   if (signal)
     query = query.abortSignal(signal)
@@ -156,7 +161,7 @@ export async function deleteYoumaiRawMaterialInventory(
 }
 
 export async function getYoumaiRawMaterialInventoryForExport(
-  keyword?: string,
+  filters?: YoumaiSearchFilters,
 ): Promise<YoumaiRawMaterialInventory[]> {
   const PAGE_SIZE = 1000
   const rows: YoumaiRawMaterialInventory[] = []
@@ -170,11 +175,11 @@ export async function getYoumaiRawMaterialInventoryForExport(
       .order('specification', { ascending: true })
       .range(from, to)
 
-    if (keyword) {
-      query = query.or(
-        `model.ilike.%${keyword}%,specification.ilike.%${keyword}%`,
-      )
-    }
+    query = applyYoumaiSearchFilters(
+      query,
+      filters,
+      YOUMAI_RAW_MATERIAL_INVENTORY_SEARCH_FIELDS,
+    )
 
     const { data, error } = await query
     if (error)

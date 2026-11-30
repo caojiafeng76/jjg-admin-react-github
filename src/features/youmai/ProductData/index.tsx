@@ -3,14 +3,20 @@ import type {
   YoumaiProductData,
   YoumaiProductDataFormValues,
 } from '@/services/apiYoumaiProductData'
+import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
 import { DocumentDuplicateIcon } from '@heroicons/react/16/solid'
 import { App, Button, Modal, Tooltip } from 'antd'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+import {
+  readYoumaiSearchFilters,
+  writeYoumaiSearchFilters,
+  YOUMAI_PRODUCT_DATA_SEARCH_FIELDS,
+} from '@/services/youmaiSearchFields'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -53,9 +59,15 @@ export default function YoumaiProductDataPage() {
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
   const pageSize = Number(searchParamsURL.get('pageSize')) || 10
-  const [searchParams, setSearchParams] = useState<{ keyword?: string }>({
-    keyword: searchParamsURL.get('keyword') || undefined,
-  })
+  const filters = useMemo(
+    () =>
+      readYoumaiSearchFilters(
+        searchParamsURL,
+        YOUMAI_PRODUCT_DATA_SEARCH_FIELDS,
+      ),
+    [searchParamsURL],
+  )
+  const searchParams = useMemo(() => ({ filters }), [filters])
 
   const { data, isLoading, error, refetch } = useYoumaiProductDataList({
     page,
@@ -232,42 +244,45 @@ export default function YoumaiProductDataPage() {
   )
 
   const handleSearch = useCallback(
-    (params: typeof searchParams) => {
-      setSearchParams(params)
+    (params: YoumaiSearchFilters) => {
       setSelectedRowKeys([])
-
-      const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-      nextSearchParamsURL.set('page', '1')
-
-      if (params.keyword) {
-        nextSearchParamsURL.set('keyword', params.keyword)
-      }
-      else {
-        nextSearchParamsURL.delete('keyword')
-      }
-
-      setSearchParamsURL(nextSearchParamsURL)
+      setSearchParamsURL((prev) => {
+        const nextSearchParamsURL = new URLSearchParams(prev)
+        nextSearchParamsURL.set('page', '1')
+        writeYoumaiSearchFilters(
+          nextSearchParamsURL,
+          params,
+          YOUMAI_PRODUCT_DATA_SEARCH_FIELDS,
+        )
+        return nextSearchParamsURL
+      }, { replace: true })
     },
-    [searchParamsURL, setSearchParamsURL],
+    [setSearchParamsURL],
   )
 
   const handleResetSearch = useCallback(() => {
-    setSearchParams({})
     setSelectedRowKeys([])
-
-    const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-    nextSearchParamsURL.set('page', '1')
-    nextSearchParamsURL.delete('keyword')
-    setSearchParamsURL(nextSearchParamsURL)
-  }, [searchParamsURL, setSearchParamsURL])
+    setSearchParamsURL((prev) => {
+      const nextSearchParamsURL = new URLSearchParams(prev)
+      nextSearchParamsURL.set('page', '1')
+      writeYoumaiSearchFilters(
+        nextSearchParamsURL,
+        undefined,
+        YOUMAI_PRODUCT_DATA_SEARCH_FIELDS,
+      )
+      return nextSearchParamsURL
+    }, { replace: true })
+  }, [setSearchParamsURL])
 
   useEffect(() => {
     if (page > 1 && data && data.items.length === 0) {
-      const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-      nextSearchParamsURL.set('page', Math.max(page - 1, 1).toString())
-      setSearchParamsURL(nextSearchParamsURL)
+      setSearchParamsURL((prev) => {
+        const nextSearchParamsURL = new URLSearchParams(prev)
+        nextSearchParamsURL.set('page', Math.max(page - 1, 1).toString())
+        return nextSearchParamsURL
+      }, { replace: true })
     }
-  }, [data, page, searchParamsURL, setSearchParamsURL])
+  }, [data, page, setSearchParamsURL])
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -314,7 +329,7 @@ export default function YoumaiProductDataPage() {
         <YoumaiProductDataSearch
           onSearch={handleSearch}
           onReset={handleResetSearch}
-          initialValues={searchParams}
+          values={filters}
         />
       </FilterBar>
 

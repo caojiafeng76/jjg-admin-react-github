@@ -1,13 +1,19 @@
 import type { FormInstance } from 'antd'
 
 import type { YoumaiRawMaterialStockIn, YoumaiRawMaterialStockInFormValues } from '@/services/apiYoumaiRawMaterialStockIn'
+import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
 import { App, Modal } from 'antd'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+import {
+  readYoumaiSearchFilters,
+  writeYoumaiSearchFilters,
+  YOUMAI_RAW_MATERIAL_STOCK_IN_SEARCH_FIELDS,
+} from '@/services/youmaiSearchFields'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -46,9 +52,15 @@ export default function YoumaiRawMaterialStockInPage() {
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
   const pageSize = Number(searchParamsURL.get('pageSize')) || 10
-  const [searchParams, setSearchParams] = useState<{ keyword?: string }>({
-    keyword: searchParamsURL.get('keyword') || undefined,
-  })
+  const filters = useMemo(
+    () =>
+      readYoumaiSearchFilters(
+        searchParamsURL,
+        YOUMAI_RAW_MATERIAL_STOCK_IN_SEARCH_FIELDS,
+      ),
+    [searchParamsURL],
+  )
+  const searchParams = useMemo(() => ({ filters }), [filters])
 
   const { data, isLoading, error, refetch } = useYoumaiRawMaterialStockInList({
     page,
@@ -166,38 +178,45 @@ export default function YoumaiRawMaterialStockInPage() {
   )
 
   const handleSearch = useCallback(
-    (params: typeof searchParams) => {
-      setSearchParams(params)
+    (params: YoumaiSearchFilters) => {
       setSelectedRowKeys([])
-      const next = new URLSearchParams(searchParamsURL)
-      next.set('page', '1')
-      if (params.keyword) {
-        next.set('keyword', params.keyword)
-      }
-      else {
-        next.delete('keyword')
-      }
-      setSearchParamsURL(next)
+      setSearchParamsURL((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('page', '1')
+        writeYoumaiSearchFilters(
+          next,
+          params,
+          YOUMAI_RAW_MATERIAL_STOCK_IN_SEARCH_FIELDS,
+        )
+        return next
+      }, { replace: true })
     },
-    [searchParamsURL, setSearchParamsURL],
+    [setSearchParamsURL],
   )
 
   const handleResetSearch = useCallback(() => {
-    setSearchParams({})
     setSelectedRowKeys([])
-    const next = new URLSearchParams(searchParamsURL)
-    next.set('page', '1')
-    next.delete('keyword')
-    setSearchParamsURL(next)
-  }, [searchParamsURL, setSearchParamsURL])
+    setSearchParamsURL((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('page', '1')
+      writeYoumaiSearchFilters(
+        next,
+        undefined,
+        YOUMAI_RAW_MATERIAL_STOCK_IN_SEARCH_FIELDS,
+      )
+      return next
+    }, { replace: true })
+  }, [setSearchParamsURL])
 
   useEffect(() => {
     if (page > 1 && data && data.rawMaterialStockIn.length === 0) {
-      const next = new URLSearchParams(searchParamsURL)
-      next.set('page', Math.max(page - 1, 1).toString())
-      setSearchParamsURL(next)
+      setSearchParamsURL((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('page', Math.max(page - 1, 1).toString())
+        return next
+      }, { replace: true })
     }
-  }, [data, page, searchParamsURL, setSearchParamsURL])
+  }, [data, page, setSearchParamsURL])
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -225,7 +244,7 @@ export default function YoumaiRawMaterialStockInPage() {
         <YoumaiRawMaterialStockInSearch
           onSearch={handleSearch}
           onReset={handleResetSearch}
-          initialValues={searchParams}
+          values={filters}
         />
       </FilterBar>
 

@@ -30,6 +30,24 @@ describe('domain query-key factories', () => {
       'list',
       { page: 1, pageSize: 50, filters: { toolName: '铣刀' } },
     ])
+
+    expect(
+      youmaiKeys.finishedGoodsStockOut.list({
+        page: 1,
+        pageSize: 20,
+        filters: { remarks: ' 加急 ', contractNo: '   ', purchaseOrderNo: ' PO-1 ' },
+        status: '待审核',
+      }),
+    ).toEqual([
+      'youmai-finished-goods-stock-out',
+      'list',
+      {
+        page: 1,
+        pageSize: 20,
+        filters: { purchaseOrderNo: 'PO-1', remarks: '加急' },
+        status: '待审核',
+      },
+    ])
   })
 
   it('keeps options below the corresponding master-data root', () => {

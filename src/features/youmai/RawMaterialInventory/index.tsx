@@ -3,14 +3,20 @@ import type {
   YoumaiRawMaterialInventory,
   YoumaiRawMaterialInventoryFormValues,
 } from '@/services/apiYoumaiRawMaterialInventory'
+import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
 import { App, Modal } from 'antd'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
 import { getYoumaiRawMaterialInventoryForExport } from '@/services/apiYoumaiRawMaterialInventory'
+import {
+  readYoumaiSearchFilters,
+  writeYoumaiSearchFilters,
+  YOUMAI_RAW_MATERIAL_INVENTORY_SEARCH_FIELDS,
+} from '@/services/youmaiSearchFields'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -59,9 +65,15 @@ export default function YoumaiRawMaterialInventoryPage() {
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
   const pageSize = Number(searchParamsURL.get('pageSize')) || 10
-  const [searchParams, setSearchParams] = useState<{ keyword?: string }>({
-    keyword: searchParamsURL.get('keyword') || undefined,
-  })
+  const filters = useMemo(
+    () =>
+      readYoumaiSearchFilters(
+        searchParamsURL,
+        YOUMAI_RAW_MATERIAL_INVENTORY_SEARCH_FIELDS,
+      ),
+    [searchParamsURL],
+  )
+  const searchParams = useMemo(() => ({ filters }), [filters])
 
   const { data, isLoading, error, refetch } = useYoumaiRawMaterialInventoryList({
     page,
@@ -176,30 +188,35 @@ export default function YoumaiRawMaterialInventoryPage() {
   )
 
   const handleSearch = useCallback(
-    (params: typeof searchParams) => {
-      setSearchParams(params)
+    (params: YoumaiSearchFilters) => {
       setSelectedRowKeys([])
-      const next = new URLSearchParams(searchParamsURL)
-      next.set('page', '1')
-      if (params.keyword) {
-        next.set('keyword', params.keyword)
-      }
-      else {
-        next.delete('keyword')
-      }
-      setSearchParamsURL(next)
+      setSearchParamsURL((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('page', '1')
+        writeYoumaiSearchFilters(
+          next,
+          params,
+          YOUMAI_RAW_MATERIAL_INVENTORY_SEARCH_FIELDS,
+        )
+        return next
+      }, { replace: true })
     },
-    [searchParamsURL, setSearchParamsURL],
+    [setSearchParamsURL],
   )
 
   const handleResetSearch = useCallback(() => {
-    setSearchParams({})
     setSelectedRowKeys([])
-    const next = new URLSearchParams(searchParamsURL)
-    next.set('page', '1')
-    next.delete('keyword')
-    setSearchParamsURL(next)
-  }, [searchParamsURL, setSearchParamsURL])
+    setSearchParamsURL((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('page', '1')
+      writeYoumaiSearchFilters(
+        next,
+        undefined,
+        YOUMAI_RAW_MATERIAL_INVENTORY_SEARCH_FIELDS,
+      )
+      return next
+    }, { replace: true })
+  }, [setSearchParamsURL])
 
   const handleExport = useCallback(async () => {
     if (!canManageYoumai) {
@@ -216,7 +233,7 @@ export default function YoumaiRawMaterialInventoryPage() {
       setIsExporting(true)
       const [records, { exportYoumaiRawMaterialInventoryToExcel }]
         = await Promise.all([
-          getYoumaiRawMaterialInventoryForExport(searchParams.keyword),
+          getYoumaiRawMaterialInventoryForExport(filters),
           loadYoumaiRawMaterialInventoryExcel(),
         ])
       if (records.length === 0) {
@@ -234,19 +251,21 @@ export default function YoumaiRawMaterialInventoryPage() {
     }
   }, [
     canManageYoumai,
+    filters,
     message,
-    searchParams.keyword,
     viewerDenied,
     viewerOperationTip,
   ])
 
   useEffect(() => {
     if (page > 1 && data && data.rawMaterialInventory.length === 0) {
-      const next = new URLSearchParams(searchParamsURL)
-      next.set('page', Math.max(page - 1, 1).toString())
-      setSearchParamsURL(next)
+      setSearchParamsURL((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('page', Math.max(page - 1, 1).toString())
+        return next
+      }, { replace: true })
     }
-  }, [data, page, searchParamsURL, setSearchParamsURL])
+  }, [data, page, setSearchParamsURL])
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -283,7 +302,7 @@ export default function YoumaiRawMaterialInventoryPage() {
         <YoumaiRawMaterialInventorySearch
           onSearch={handleSearch}
           onReset={handleResetSearch}
-          initialValues={searchParams}
+          values={filters}
         />
       </FilterBar>
 

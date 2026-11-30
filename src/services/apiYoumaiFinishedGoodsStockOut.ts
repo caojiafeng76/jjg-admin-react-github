@@ -1,3 +1,4 @@
+import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import dayjs from 'dayjs'
 
 import { handleApiError } from '@/utils/errorHandler'
@@ -6,6 +7,10 @@ import {
   buildYoumaiProductDataOptionsQuery,
   YOUMAI_PRODUCT_DATA_OPTION_SELECT,
 } from './youmaiOptions'
+import {
+  applyYoumaiSearchFilters,
+  YOUMAI_FINISHED_GOODS_STOCK_OUT_SEARCH_FIELDS,
+} from './youmaiSearchFields'
 
 export type YoumaiFinishedGoodsStockOutStatus = '待审核' | '已审核'
 
@@ -208,26 +213,14 @@ export async function getYoumaiProductDataOptions(
 export async function getYoumaiFinishedGoodsStockOutList({
   page,
   pageSize,
-  purchaseOrderNo,
-  contractNo,
-  materialCode,
-  materialName,
-  model,
-  specification,
-  remarks,
+  filters,
   status,
   productDataId,
   signal,
 }: {
   page: number
   pageSize: number
-  purchaseOrderNo?: string
-  contractNo?: string
-  materialCode?: string
-  materialName?: string
-  model?: string
-  specification?: string
-  remarks?: string
+  filters?: YoumaiSearchFilters
   status?: YoumaiFinishedGoodsStockOutStatus
   productDataId?: string
   signal?: AbortSignal
@@ -241,22 +234,11 @@ export async function getYoumaiFinishedGoodsStockOutList({
     query = query.eq('product_data_id', productDataId)
   }
 
-  const textFilters: Array<[string, string | undefined]> = [
-    ['purchase_order_no', purchaseOrderNo],
-    ['contract_no', contractNo],
-    ['material_code', materialCode],
-    ['material_name', materialName],
-    ['model', model],
-    ['specification', specification],
-    ['remarks', remarks],
-  ]
-
-  for (const [column, value] of textFilters) {
-    const normalized = value?.trim()
-    if (normalized) {
-      query = query.ilike(column, `%${normalized}%`)
-    }
-  }
+  query = applyYoumaiSearchFilters(
+    query,
+    filters,
+    YOUMAI_FINISHED_GOODS_STOCK_OUT_SEARCH_FIELDS,
+  )
 
   if (status) {
     query = query.eq('status', status)

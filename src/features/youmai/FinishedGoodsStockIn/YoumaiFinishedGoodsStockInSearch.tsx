@@ -1,72 +1,31 @@
-import { Form, Input, Select } from 'antd'
-import { useEffect } from 'react'
-import { FilterBarActions } from '@/ui/FilterBar'
-
-interface SearchValues {
-  keyword?: string
-  status?: '待审核' | '已审核'
-}
+import type { YoumaiFieldSearchValues } from '../YoumaiFieldSearch'
+import { Form, Select } from 'antd'
+import {
+  YOUMAI_AUDIT_STATUS_OPTIONS,
+  YOUMAI_FINISHED_GOODS_STOCK_IN_SEARCH_FIELDS,
+} from '@/services/youmaiSearchFields'
+import YoumaiFieldSearch from '../YoumaiFieldSearch'
 
 interface Props {
-  onSearch: (params: { keyword?: string, status?: '待审核' | '已审核' }) => void
+  onSearch: (params: YoumaiFieldSearchValues) => void
   onReset: () => void
-  initialValues?: { keyword?: string, status?: '待审核' | '已审核' }
+  values?: YoumaiFieldSearchValues
 }
 
-export default function YoumaiFinishedGoodsStockInSearch({
-  onSearch,
-  onReset,
-  initialValues,
-}: Props) {
-  const [form] = Form.useForm<SearchValues>()
-
-  useEffect(() => {
-    form.setFieldsValue({
-      keyword: initialValues?.keyword,
-      status: initialValues?.status,
-    })
-  }, [form, initialValues])
-
-  const handleSearch = (values: SearchValues) => {
-    onSearch({
-      keyword: values.keyword?.trim() || undefined,
-      status: values.status,
-    })
-  }
-
-  const handleReset = () => {
-    form.resetFields()
-    onReset()
-  }
-
+export default function YoumaiFinishedGoodsStockInSearch(props: Props) {
   return (
-    <Form
-      form={form}
-      onFinish={handleSearch}
-      className="flex flex-1 flex-wrap items-center gap-3"
+    <YoumaiFieldSearch<YoumaiFieldSearchValues>
+      fields={YOUMAI_FINISHED_GOODS_STOCK_IN_SEARCH_FIELDS}
+      {...props}
     >
-      <Form.Item name="keyword" className="mb-0" style={{ width: 320 }}>
-        <Input
-          placeholder="请输入物料编码、名称、型号、规格或备注"
-          allowClear
-          onPressEnter={() => form.submit()}
-          className="rounded-lg"
-        />
-      </Form.Item>
-      <Form.Item name="status" className="mb-0" style={{ width: 160 }}>
+      <Form.Item name="status" className="mb-0! w-36">
         <Select
           allowClear
           placeholder="全部状态"
-          options={[
-            { value: '待审核', label: '待审核' },
-            { value: '已审核', label: '已审核' },
-          ]}
-          className="rounded-lg"
+          aria-label="状态"
+          options={YOUMAI_AUDIT_STATUS_OPTIONS}
         />
       </Form.Item>
-      <Form.Item className="mb-0">
-        <FilterBarActions onReset={handleReset} />
-      </Form.Item>
-    </Form>
+    </YoumaiFieldSearch>
   )
 }

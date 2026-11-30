@@ -1,4 +1,5 @@
 import type { FormInstance } from 'antd'
+import type { YoumaiFieldSearchValues } from '../YoumaiFieldSearch'
 import type {
   YoumaiFinishedGoodsStockOut,
   YoumaiFinishedGoodsStockOutFormValues,
@@ -18,6 +19,13 @@ import { useSearchParams } from 'react-router-dom'
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+import {
+  parseYoumaiAuditStatus,
+  readYoumaiSearchFilters,
+  writeYoumaiAuditStatus,
+  writeYoumaiSearchFilters,
+  YOUMAI_FINISHED_GOODS_STOCK_OUT_SEARCH_FIELDS,
+} from '@/services/youmaiSearchFields'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -53,16 +61,6 @@ function preloadYoumaiFinishedGoodsStockOutExport() {
   void loadYoumaiFinishedGoodsStockOutExport()
 }
 
-const SEARCH_TEXT_FIELDS = [
-  'purchaseOrderNo',
-  'contractNo',
-  'materialCode',
-  'materialName',
-  'model',
-  'specification',
-  'remarks',
-] as const
-
 export default function YoumaiFinishedGoodsStockOutPage() {
   const { message, modal } = App.useApp()
   const canManageYoumai = usePermission(YOUMAI_MANAGE_PERMISSION_KEY)
@@ -84,27 +82,20 @@ export default function YoumaiFinishedGoodsStockOutPage() {
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
   const pageSize = Number(searchParamsURL.get('pageSize')) || 10
-  const [searchParams, setSearchParams] = useState<{
-    purchaseOrderNo?: string
-    contractNo?: string
-    materialCode?: string
-    materialName?: string
-    model?: string
-    specification?: string
-    remarks?: string
-    status?: '待审核' | '已审核'
-  }>({
-    purchaseOrderNo: searchParamsURL.get('purchaseOrderNo') || undefined,
-    contractNo: searchParamsURL.get('contractNo') || undefined,
-    materialCode: searchParamsURL.get('materialCode') || undefined,
-    materialName: searchParamsURL.get('materialName') || undefined,
-    model: searchParamsURL.get('model') || undefined,
-    specification: searchParamsURL.get('specification') || undefined,
-    remarks: searchParamsURL.get('remarks') || undefined,
-    status:
-      (searchParamsURL.get('status') as '待审核' | '已审核' | null)
-      || undefined,
-  })
+  const filters = useMemo(
+    () =>
+      readYoumaiSearchFilters(
+        searchParamsURL,
+        YOUMAI_FINISHED_GOODS_STOCK_OUT_SEARCH_FIELDS,
+      ),
+    [searchParamsURL],
+  )
+  const status = parseYoumaiAuditStatus(searchParamsURL.get('status'))
+  const searchParams = useMemo(() => ({ filters, status }), [filters, status])
+  const searchValues = useMemo<YoumaiFieldSearchValues>(
+    () => ({ ...filters, status }),
+    [filters, status],
+  )
 
   const { data, isLoading, error, refetch } = useYoumaiFinishedGoodsStockOutList({
     page,
@@ -457,55 +448,47 @@ export default function YoumaiFinishedGoodsStockOutPage() {
   )
 
   const handleSearch = useCallback(
-    (params: typeof searchParams) => {
-      setSearchParams(params)
+    (params: YoumaiFieldSearchValues) => {
       setSelectedRowKeys([])
-
-      const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-      nextSearchParamsURL.set('page', '1')
-
-      for (const key of SEARCH_TEXT_FIELDS) {
-        const value = params[key]
-        if (value) {
-          nextSearchParamsURL.set(key, value)
-        }
-        else {
-          nextSearchParamsURL.delete(key)
-        }
-      }
-
-      if (params.status) {
-        nextSearchParamsURL.set('status', params.status)
-      }
-      else {
-        nextSearchParamsURL.delete('status')
-      }
-
-      setSearchParamsURL(nextSearchParamsURL)
+      setSearchParamsURL((prev) => {
+        const nextSearchParamsURL = new URLSearchParams(prev)
+        nextSearchParamsURL.set('page', '1')
+        writeYoumaiSearchFilters(
+          nextSearchParamsURL,
+          params,
+          YOUMAI_FINISHED_GOODS_STOCK_OUT_SEARCH_FIELDS,
+        )
+        writeYoumaiAuditStatus(nextSearchParamsURL, params.status)
+        return nextSearchParamsURL
+      }, { replace: true })
     },
-    [searchParamsURL, setSearchParamsURL],
+    [setSearchParamsURL],
   )
 
   const handleResetSearch = useCallback(() => {
-    setSearchParams({})
     setSelectedRowKeys([])
-
-    const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-    nextSearchParamsURL.set('page', '1')
-    for (const key of SEARCH_TEXT_FIELDS) {
-      nextSearchParamsURL.delete(key)
-    }
-    nextSearchParamsURL.delete('status')
-    setSearchParamsURL(nextSearchParamsURL)
-  }, [searchParamsURL, setSearchParamsURL])
+    setSearchParamsURL((prev) => {
+      const nextSearchParamsURL = new URLSearchParams(prev)
+      nextSearchParamsURL.set('page', '1')
+      writeYoumaiSearchFilters(
+        nextSearchParamsURL,
+        undefined,
+        YOUMAI_FINISHED_GOODS_STOCK_OUT_SEARCH_FIELDS,
+      )
+      writeYoumaiAuditStatus(nextSearchParamsURL, undefined)
+      return nextSearchParamsURL
+    }, { replace: true })
+  }, [setSearchParamsURL])
 
   useEffect(() => {
     if (page > 1 && data && data.items.length === 0) {
-      const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
-      nextSearchParamsURL.set('page', Math.max(page - 1, 1).toString())
-      setSearchParamsURL(nextSearchParamsURL)
+      setSearchParamsURL((prev) => {
+        const nextSearchParamsURL = new URLSearchParams(prev)
+        nextSearchParamsURL.set('page', Math.max(page - 1, 1).toString())
+        return nextSearchParamsURL
+      }, { replace: true })
     }
-  }, [data, page, searchParamsURL, setSearchParamsURL])
+  }, [data, page, setSearchParamsURL])
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -610,7 +593,7 @@ export default function YoumaiFinishedGoodsStockOutPage() {
         <YoumaiFinishedGoodsStockOutSearch
           onSearch={handleSearch}
           onReset={handleResetSearch}
-          initialValues={searchParams}
+          values={searchValues}
         />
       </FilterBar>
 

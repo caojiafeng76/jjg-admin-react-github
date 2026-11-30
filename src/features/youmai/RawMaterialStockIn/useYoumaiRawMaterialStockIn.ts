@@ -1,3 +1,4 @@
+import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -12,8 +13,6 @@ import {
 
 import { youmaiKeys } from '../queryKeys'
 
-const RAW_MATERIAL_STOCK_IN_KEY = 'youmai-raw-material-stock-in' as const
-
 export function useYoumaiRawMaterialStockInList({
   page,
   pageSize,
@@ -21,15 +20,19 @@ export function useYoumaiRawMaterialStockInList({
 }: {
   page: number
   pageSize: number
-  searchParams: { keyword?: string }
+  searchParams: { filters?: YoumaiSearchFilters }
 }) {
   return useQuery({
-    queryKey: [RAW_MATERIAL_STOCK_IN_KEY, page, pageSize, searchParams],
+    queryKey: youmaiKeys.rawMaterialStockIn.list({
+      page,
+      pageSize,
+      filters: searchParams.filters,
+    }),
     queryFn: ({ signal }) =>
       getYoumaiRawMaterialStockInList({
         page,
         pageSize,
-        keyword: searchParams.keyword,
+        filters: searchParams.filters,
         signal,
       }),
     placeholderData: keepPreviousData,
@@ -54,7 +57,7 @@ export function useCreateYoumaiRawMaterialStockIn() {
   return useMutationWithInvalidation({
     mutationFn: createYoumaiRawMaterialStockIn,
     invalidateQueries: [
-      [RAW_MATERIAL_STOCK_IN_KEY],
+      youmaiKeys.rawMaterialStockIn.all,
       youmaiKeys.rawMaterialInventory.all,
     ],
   })
@@ -64,7 +67,7 @@ export function useDeleteYoumaiRawMaterialStockIn() {
   return useMutationWithInvalidation({
     mutationFn: deleteYoumaiRawMaterialStockIn,
     invalidateQueries: [
-      [RAW_MATERIAL_STOCK_IN_KEY],
+      youmaiKeys.rawMaterialStockIn.all,
       youmaiKeys.rawMaterialInventory.all,
     ],
   })
@@ -73,6 +76,6 @@ export function useDeleteYoumaiRawMaterialStockIn() {
 export function useUpdateYoumaiRawMaterialStockIn() {
   return useMutationWithInvalidation({
     mutationFn: updateYoumaiRawMaterialStockIn,
-    invalidateQueries: [[RAW_MATERIAL_STOCK_IN_KEY]],
+    invalidateQueries: [youmaiKeys.rawMaterialStockIn.all],
   })
 }

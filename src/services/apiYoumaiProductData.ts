@@ -1,5 +1,10 @@
+import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
+import {
+  applyYoumaiSearchFilters,
+  YOUMAI_PRODUCT_DATA_SEARCH_FIELDS,
+} from './youmaiSearchFields'
 
 export interface YoumaiProductData {
   id: string
@@ -70,22 +75,27 @@ async function checkYoumaiProductDataExists(
 export async function getYoumaiProductDataList({
   page,
   pageSize,
-  keyword,
+  filters,
+  signal,
 }: {
   page: number
   pageSize: number
-  keyword?: string
+  filters?: YoumaiSearchFilters
+  signal?: AbortSignal
 }) {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
 
   let query = youmaiProductDataTable().select('*', { count: 'exact' })
 
-  if (keyword) {
-    const normalizedKeyword = keyword.trim()
-    query = query.or(
-      `material_code.ilike.%${normalizedKeyword}%,material_name.ilike.%${normalizedKeyword}%,model.ilike.%${normalizedKeyword}%,specification.ilike.%${normalizedKeyword}%`,
-    )
+  query = applyYoumaiSearchFilters(
+    query,
+    filters,
+    YOUMAI_PRODUCT_DATA_SEARCH_FIELDS,
+  )
+
+  if (signal) {
+    query = query.abortSignal(signal)
   }
 
   const { data, error, count } = await query
