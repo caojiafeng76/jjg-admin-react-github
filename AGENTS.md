@@ -14,9 +14,9 @@
 
 ## 验证与更新日志
 
-- 使用 Bun。运行完整测试用 `bun run test`，它包含 Node 脚本测试和 Vitest。单独调试 Vitest 测试可用 `bunx vitest run <path>`。
-- 对 ESLint 管理的改动文件先执行 `bunx eslint --fix <files>`，再运行 `bun run lint` 并确认 0 error。项目用 `@antfu/eslint-config` 格式化代码。禁止引入 Prettier、为通过检查关闭规则或扩大格式化范围。
-- 前端或 TypeScript 的应用代码改动跑 `bun run test` 和 `bun run typecheck`。涉及页面流程、路由、权限、构建配置或依赖时加跑 `bun run build`。脚本与配置、数据库及纯文档任务按[任务矩阵](.github/ai-task-matrix.md)验证。
+- 使用 Bun。日常按改动范围运行受影响测试与相关静态守卫用 `bun run test:changed`（也可传入路径 `bun run test:changed -- <path>`）；运行完整测试用 `bun run test`（包含 `bun run test:node` 与全量 Vitest）；单独调试可用 `bunx vitest run <path>`。
+- 对 ESLint 管理的改动文件先执行 `bun run lint:changed:fix`（或 `bunx eslint --fix <files>`），再运行 `bun run lint:changed` 并确认 0 error；改动 `eslint.config.js`、`src/index.css` 或依赖时会自动升级/执行全量 `bun run lint`，CI 始终运行全量 `bun run lint`。项目用 `@antfu/eslint-config` 格式化代码。禁止引入 Prettier、为通过检查关闭规则或扩大格式化范围。
+- 前端或 TypeScript 的应用代码改动默认跑 `bun run lint:changed`、`bun run typecheck`（已启用增量缓存，仍执行全库跨文件类型校验）和 `bun run test:changed`（可合并执行 `bun run check:changed`）；改动公共运行时底座、全局配置或依赖时自动升级或执行全量验证（`bun run lint`、`bun run typecheck:full`、`bun run test`），CI 始终执行全量兜底。涉及页面流程、路由、权限、构建配置或依赖时加跑 `bun run build`。脚本与配置、数据库及纯文档任务按[任务矩阵](.github/ai-task-matrix.md)验证，并在交付说明与 `CHANGELOG.MD` 中如实写明实际执行范围。
 - 用户操作流程优先用 GPT in Chrome 复用可用登录态。连接恢复失败后，依次尝试 Chrome DevTools MCP 和隔离的 Playwright。报告实际工具、操作结果及账号或环境的覆盖范围。用获准的测试环境和数据验证写入操作。
 - 每次实际改动在根目录 `CHANGELOG.MD` 的首条历史记录之前追加一条记录，填写日期、类别、范围、摘要和实际验证结果。历史记录保留原文。仅补根日志时可直接修订。CI 检查完整的新条目，本地可运行 `bun run changelog:check --base <ref> --head <ref>` 核对已提交的范围。
 - 当业务用户能看到或感受到变化时，在同一批改动中更新 `src/pages/dashboardChangelog.ts`。用普通中文说明功能、界面、权限、业务行为或明显的性能变化。同一天追加到该日期，新日期置顶。内部规则、文档、测试和 CI 等日常维护记入根日志。

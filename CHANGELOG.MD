@@ -17,6 +17,13 @@
 
 ## 2026-12-02
 
+- **类别**：性能
+- **范围**：`scripts/changed-files.mjs`、`scripts/test-changed.mjs`、`scripts/lint-changed.mjs`、`scripts/test-changed.vitest.ts`、`scripts/lint-changed.vitest.ts`、`scripts/engineering-guards.vitest.ts`、`tsconfig.app.json`、`tsconfig.node.json`、`eslint.config.js`、`package.json`、`.github/workflows/ci.yml`、`AGENTS.md`、`.github/ai-task-matrix.md`
+- **摘要**：建立「本地分层快检 + 高风险改动自动升级全量 + CI 全量兜底」验证体系：新增共享改动文件收集模块 `scripts/changed-files.mjs`、按影响范围分流执行的 `bun run test:changed`（`vitest related` 依赖链追踪 + 按路径补跑轻量静态红线守卫 + 公共底座/构建配置自动升级全量 + 默认阻止 0 用例假通过）与 `bun run lint:changed` / `bun run lint:changed:fix`（仅检受 ESLint 管理的改动文件，配置/Tailwind 入口变更时自动升级全量）；为 `tsconfig.app.json` 与 `tsconfig.node.json` 启用原生 TS 7 `incremental` 缓存（写入 `node_modules/.tmp/*.tsbuildinfo`）并新增 `bun run typecheck:full` 与一键 `bun run check:changed`；在 `eslint.config.js` 补入 `.serena/**` 忽略项消除未跟踪目录误报；将遗漏的 `aliyun-fc/syney-store-report/proxy-security.test.js` 收口进 `bun run test:node` 并在 `.github/workflows/ci.yml` 补跑该步骤；同步更新 `AGENTS.md`、`.github/ai-task-matrix.md` 与 `scripts/engineering-guards.vitest.ts`。属内部工程与规则维护，未改动业务功能界面，无需更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：已通过 `bunx eslint --fix` 与 `bunx eslint`（全部 11 个新增/改动文件 0 error / 0 warning）、全量 `bun run lint`（40.43s，0 error / 0 warning）、`bunx vitest run scripts/test-changed.vitest.ts scripts/lint-changed.vitest.ts scripts/engineering-guards.vitest.ts`（3 文件 44 项全过，2.00s）、`bun run test:node`（4 文件 43 项全过，490ms）、多场景 `test:changed` / `lint:changed` `--dry-run`、端到端实跑 `bun run lint:changed -- src/features/youmai/YoumaiFieldSearch.tsx`（3.97s）与 `bun run test:changed -- src/features/youmai/YoumaiFieldSearch.tsx`（18.10s，含 3 个关联测试 10 项 + 4 个静态守卫 1226 项）、`bun run typecheck:full`（冷 4.09s）、`bun run typecheck`（热增量 0.17s）、`bun run build`（6.26s）、`bun run check:bundle`（`gzip 33.7 KB`）与 `git diff --check`；本次未修改 `src/` 业务源码与 `vitest.config.ts`，未在本机跑全量 255 文件 Vitest（全量回归由 CI `bun run test:coverage` 兜底）。
+
+## 2026-12-02
+
 - **类别**：变更
 - **范围**：`.agents/skills/*`、`.claude/skills/*`、`skills-lock.json`、`.github/ai-task-matrix.md`
 - **摘要**：完成本项目技能库全面盘点与精简重构：清理 5 个与企业后台设计规范冲突、技术栈错位、被仓库自研技能覆盖或与全局重复的技能（`frontend-design`、`tailwind-design-system`、`mobile-responsiveness`、`find-skills`、`webapp-testing`）；精准新增 3 个核心技术栈官方/作者维护技能（`antfu/skills@vitest`、`antfu/skills@vite`、`supabase/agent-skills@supabase`）；刷新 4 个保留核心外部技能（`ant-design`、`supabase-postgres-best-practices`、`tanstack-query`、`vercel-react-best-practices`）至最新上游版本并将 `skills-lock.json` 升级至 v2 格式；更新 `.github/ai-task-matrix.md` 消除悬空引用，接入 `.github/skills/mobile-responsive-patterns`、`vitest`、`vite`、`supabase` 并重申受保护数据库 CLI 优先级。纯内部 AI 技能与规则路由维护，未改动应用代码，无需更新 `src/pages/dashboardChangelog.ts`。

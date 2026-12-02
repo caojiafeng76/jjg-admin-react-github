@@ -78,6 +78,7 @@ describe('P3 engineering guards', () => {
     expect(workflow).toMatch(/gitleaks\/gitleaks-action@/)
     expect(workflow).toMatch(/deno check supabase\/functions\/\*\/index\.ts/)
     expect(workflow).toMatch(/bun audit --production/)
+    expect(workflow).toMatch(/bun run test:node/)
     expect(workflow).toMatch(/bun run check:bundle/)
     expect(workflow).toMatch(/bun run changelog:check --github-event/)
   })
@@ -171,6 +172,20 @@ describe('P3 engineering guards', () => {
     expect(packageJson.overrides?.dompurify).toBe('3.4.17')
     expect(packageJson.scripts?.['check:bundle']).toBe(
       'bun scripts/check-bundle-budget.mjs',
+    )
+    expect(packageJson.scripts?.['check:changed']).toBe(
+      'bun run lint:changed && bun run typecheck && bun run test:changed',
+    )
+    expect(packageJson.scripts?.['typecheck:full']).toBe('tsc -b --force')
+    expect(packageJson.scripts?.['test:node']).toContain('node --test')
+    expect(packageJson.scripts?.['test:changed']).toBe(
+      'bun scripts/test-changed.mjs',
+    )
+    expect(packageJson.scripts?.['lint:changed']).toBe(
+      'bun scripts/lint-changed.mjs',
+    )
+    expect(packageJson.scripts?.['lint:changed:fix']).toBe(
+      'bun scripts/lint-changed.mjs --fix',
     )
   })
 

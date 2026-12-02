@@ -23,6 +23,7 @@ export default antfu(
       '.cursor/**',
       '.github/skills/**',
       '.opencode/**',
+      '.serena/**',
       '.superpowers/**',
       'openspec/**',
       // Supabase CLI 自动生成，禁止手动修改

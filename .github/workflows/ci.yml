@@ -52,6 +52,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Node script tests
+        run: bun run test:node
+
       - name: Test with coverage
         run: bun run test:coverage
 
