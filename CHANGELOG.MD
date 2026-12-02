@@ -17,6 +17,13 @@
 
 ## 2026-12-02
 
+- **类别**：变更
+- **范围**：`.agents/skills/*`、`.claude/skills/*`、`skills-lock.json`、`.github/ai-task-matrix.md`
+- **摘要**：完成本项目技能库全面盘点与精简重构：清理 5 个与企业后台设计规范冲突、技术栈错位、被仓库自研技能覆盖或与全局重复的技能（`frontend-design`、`tailwind-design-system`、`mobile-responsiveness`、`find-skills`、`webapp-testing`）；精准新增 3 个核心技术栈官方/作者维护技能（`antfu/skills@vitest`、`antfu/skills@vite`、`supabase/agent-skills@supabase`）；刷新 4 个保留核心外部技能（`ant-design`、`supabase-postgres-best-practices`、`tanstack-query`、`vercel-react-best-practices`）至最新上游版本并将 `skills-lock.json` 升级至 v2 格式；更新 `.github/ai-task-matrix.md` 消除悬空引用，接入 `.github/skills/mobile-responsive-patterns`、`vitest`、`vite`、`supabase` 并重申受保护数据库 CLI 优先级。纯内部 AI 技能与规则路由维护，未改动应用代码，无需更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：已通过 `bun run skills:sync`（`.claude/skills` 指向 `.agents/skills`，镜像一致）、`bunx skills check`（`All project skills are up to date`）、`skills-lock.json` JSON 解析校验、`bunx eslint --fix skills-lock.json` 与 `bunx eslint skills-lock.json`（0 error / 0 warning）、`bunx vitest run scripts/engineering-guards.vitest.ts`（1 文件 14 项全部通过）、`bun run ai:doctor`（0 error，1 warning：`docker` 命令不可用）与 `git diff --check`；仅涉及技能与规则配置，未修改前端源码与构建配置，未运行 `bun run typecheck`、全量 `bun run test` 与 `bun run build`。
+
+## 2026-12-02
+
 - **类别**：重构
 - **范围**：`.agents/skills/using-superpowers/*`、`.claude/skills/using-superpowers/*`、`skills-lock.json`、`AGENTS.md`、`.github/prompts/bugfix.prompt.md`
 - **摘要**：完成本项目是否引入 `obra/superpowers` 技能套件的评估并落地收敛方案：移除仓库中孤立残留的 `using-superpowers` 技能（同步清理 `.claude/skills/using-superpowers/*` 与 `skills-lock.json` 对应条目），避免跨环境断链及与仓库单一规则源冲突；保留 `docs/superpowers/` 历史档案不动；将 superpowers 中最具价值的“新鲜验证证据”约束吸收进 `AGENTS.md` 第 6 条，将“多组件边界取证、单变量最小修复与连续 3 次无效修复即停手重审架构”吸收进 `.github/prompts/bugfix.prompt.md`。纯内部 AI 规范与技能维护，不涉及业务用户可见变更，无需更新 `src/pages/dashboardChangelog.ts`。
