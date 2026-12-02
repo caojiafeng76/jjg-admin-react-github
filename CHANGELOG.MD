@@ -15,6 +15,13 @@
 - **验证**：执行过的检查、测试或构建命令；未执行时说明原因
 ```
 
+## 2026-12-02
+
+- **类别**：重构
+- **范围**：`.agents/skills/using-superpowers/*`、`.claude/skills/using-superpowers/*`、`skills-lock.json`、`AGENTS.md`、`.github/prompts/bugfix.prompt.md`
+- **摘要**：完成本项目是否引入 `obra/superpowers` 技能套件的评估并落地收敛方案：移除仓库中孤立残留的 `using-superpowers` 技能（同步清理 `.claude/skills/using-superpowers/*` 与 `skills-lock.json` 对应条目），避免跨环境断链及与仓库单一规则源冲突；保留 `docs/superpowers/` 历史档案不动；将 superpowers 中最具价值的“新鲜验证证据”约束吸收进 `AGENTS.md` 第 6 条，将“多组件边界取证、单变量最小修复与连续 3 次无效修复即停手重审架构”吸收进 `.github/prompts/bugfix.prompt.md`。纯内部 AI 规范与技能维护，不涉及业务用户可见变更，无需更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：已通过 `bun run skills:sync`（`.claude/skills` 指向 `.agents/skills`，镜像一致）、`skills-lock.json` JSON 解析校验、`bunx eslint --fix skills-lock.json` 与 `bunx eslint skills-lock.json`（0 error / 0 warning）、`bunx vitest run scripts/engineering-guards.vitest.ts`（1 文件 14 项全部通过）、`bun run ai:doctor`（0 error，1 warning：`docker` 命令不可用）与 `git diff --check`；全量 `bun run lint` 因工作区原有未跟踪文件 `.serena/project.yml` 存在 9 条既有 YAML 格式报错而退出码为 1（仓库内已跟踪文件 0 error，未改动范围外文件）；仅涉及文档、规则与技能清单，未修改前端源码与构建配置，未运行 `bun run typecheck`、全量 `bun run test` 与 `bun run build`。
+
 ## 2026-11-30
 
 - **类别**：变更
