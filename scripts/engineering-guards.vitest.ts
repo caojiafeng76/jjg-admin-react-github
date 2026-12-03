@@ -222,4 +222,21 @@ describe('P3 engineering guards', () => {
       existsSync(resolve(process.cwd(), 'src/types/database.types.ts')),
     ).toBe(false)
   })
+
+  it('checks rg in ai-doctor and keeps .rgignore filtering search noise without hiding database types', () => {
+    const doctorSource = readWorkspaceFile('scripts/ai-doctor.mjs')
+    expect(doctorSource).toMatch(/commandVersion\(\s*['"]rg['"]\s*\)/)
+
+    expect(existsSync(resolve(process.cwd(), '.rgignore'))).toBe(true)
+    const rgignore = readWorkspaceFile('.rgignore')
+    const rules = rgignore
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(line => line && !line.startsWith('#'))
+
+    expect(rules).toContain('bun.lock')
+    expect(rules).toContain('.claude/skills/')
+    expect(rules).toContain('.serena/')
+    expect(rules.some(rule => rule.includes('database.types.ts'))).toBe(false)
+  })
 })

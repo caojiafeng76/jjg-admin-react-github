@@ -155,6 +155,7 @@ checkEnvFromDotenv([
 
 commandVersion('bun')
 commandVersion('node')
+commandVersion('rg')
 commandVersion('supabase')
 commandVersion('graphify', ['help'])
 commandVersion('docker', ['info'])

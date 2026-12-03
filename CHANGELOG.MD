@@ -18,6 +18,13 @@
 ## 2026-12-03
 
 - **类别**：变更
+- **范围**：`.rgignore`、`scripts/ai-doctor.mjs`、`scripts/engineering-guards.vitest.ts`
+- **摘要**：补齐 `ripgrep`（`rg`）工具链配置与仓库检索规则：在 `.rgignore` 中屏蔽 `bun.lock`、`.claude/skills/` 技能镜像目录与 `.serena/` 本地缓存目录（保留 `src/services/database.types.ts` 与文档可搜），降低日常及 `--hidden` 代码搜索噪音；在 `scripts/ai-doctor.mjs` 新增 `commandVersion('rg')` 自检（缺失记 `WARN`，已安装展示版本号）；在 `scripts/engineering-guards.vitest.ts` 补齐对应工程守卫；同时在本机通过 `winget` 安装 `BurntSushi.ripgrep.MSVC` 16.0.0。属内部工程与工具链维护，无业务用户可见界面或功能变化，无需更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：已通过 `rg --version`（`ripgrep 16.0.0 (rev 669cb4c755)`）、`rg --hidden --files .` 屏蔽核验（`bun.lock`、`.claude/skills/`、`.serena/` 命中 `0` 项，且 `rg -l "sales_orders" src/services/` 正常命中 `src/services/database.types.ts`）、`bun run ai:doctor`（`[OK   ] rg - ripgrep 16.0.0`，0 error，1 既有 `docker` warning）、`bun run lint:changed:fix` 与 `bun run lint:changed`（2 个受管改动文件 0 error）、`bun run typecheck`（0 error）、`bun run test:changed`（`scripts/engineering-guards.vitest.ts` 15 项全过）与 `git diff --check`。
+
+## 2026-12-03
+
+- **类别**：变更
 - **范围**：`src/features/workshop/OrderStatusDashboard/OrderStatusDashboardSearchBar.tsx`、`src/features/workshop/OrderStatusDashboard/index.vitest.tsx`、`src/pages/dashboardChangelog.ts`
 - **摘要**：精简「订单现状」页面筛选栏布局，移除 `OrderStatusDashboardSearchBar` 中 6 个筛选控件（交货日期、项目号、客户、型号、料号、状态）左侧的外置 `<label>` 文字、多余外层包裹及不再使用的 `useId`/`id`，同步作用于「生产中」与「已结案」两个页签，保留原有控件宽度、右侧「搜索 / 重置」按钮对齐方式与既有 `placeholder` 提示；为 6 个筛选控件补齐 `aria-label`（交货日期、项目号、客户、型号、料号、生产状态）以保持无障碍语义与测试定位兼容；在 `index.vitest.tsx` 补充双页签筛选栏无外置 `<label>`、保留占位符与无障碍名称的单测断言，并同步更新首页 `src/pages/dashboardChangelog.ts`。
 - **验证**：已通过 `bun run lint:changed:fix` 与 `bun run lint:changed`（3 个受管文件 0 error）、`bun run antd:lint:changed`（3 个文件 0 阻断 / 0 提示 / 0 跳过）、`bun run typecheck`（0 error）、`bun run test:changed`（Vitest 关联测试 3 文件 10 项全过，含 `OrderStatusDashboard/index.vitest.tsx` 7 项；静态守卫 4 文件 1226 项全过，含 `uiStyleConventions.vitest.ts` 1173 项与 `iconButtonAccessibility.vitest.ts`）、`bun run build`（`tsc -b && vite build` 成功）与 `git diff --check`；并通过 Chrome DevTools MCP 复用本地管理员登录态（`https://localhost:5173/production-scheduling`，1440×900 视口）实测「生产中」「已结案」双页签 DOM 均无 `<label>` 元素、6 控件单行齐平（高度 34px、间距 8px）且 `aria-label` 完整，输入项目号回车查询与点击重置均正常同步 URL，暗色模式切换样式正常（`take_screenshot` 在当前 Windows MCP 环境下超时，改以无障碍快照与 `evaluate_script` DOM/几何校验完成页面验证）。

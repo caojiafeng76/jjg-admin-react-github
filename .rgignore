@@ -1,0 +1,11 @@
+# ripgrep 附加忽略规则（在 .gitignore 基础上进一步降低检索噪音）
+# 保留 src/services/database.types.ts 与 docs/ 可正常搜索
+
+# 依赖锁文件
+bun.lock
+
+# 技能镜像目录（源目录为 .agents/skills/，避免 --hidden 检索重复命中）
+.claude/skills/
+
+# 本地工具缓存目录
+.serena/
