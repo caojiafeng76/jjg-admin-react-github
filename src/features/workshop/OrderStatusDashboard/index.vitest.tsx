@@ -152,6 +152,31 @@ describe('OrderStatusDashboard current-page export', () => {
     expect(within(closedPanel).getByRole('textbox', { name: '项目号' })).toHaveValue('P-10')
   })
 
+  it('omits external field labels in the search bar while keeping placeholders and accessible names on both tabs', () => {
+    renderPage(1)
+
+    const assertSearchBarWithoutExternalLabels = (tabName: '生产中' | '已结案') => {
+      const panel = screen.getByRole('tabpanel', { name: tabName })
+      const filterRegion = within(panel).getByRole('region', { name: '筛选条件' })
+
+      expect(filterRegion.querySelectorAll('label')).toHaveLength(0)
+      for (const labelText of ['交货日期', '项目号', '客户', '型号', '料号', '状态']) {
+        expect(within(filterRegion).queryByText(labelText, { exact: true })).not.toBeInTheDocument()
+      }
+
+      expect(within(filterRegion).getByRole('textbox', { name: '交货日期' })).toHaveAttribute('placeholder', '交货日期')
+      for (const fieldName of ['项目号', '客户', '型号', '料号']) {
+        expect(within(filterRegion).getByRole('textbox', { name: fieldName })).toHaveAttribute('placeholder', fieldName)
+      }
+      expect(within(filterRegion).getByRole('combobox', { name: '生产状态' })).toBeInTheDocument()
+      expect(within(filterRegion).getByText('生产状态')).toBeInTheDocument()
+    }
+
+    assertSearchBarWithoutExternalLabels('生产中')
+    fireEvent.click(screen.getByRole('tab', { name: '已结案' }))
+    assertSearchBarWithoutExternalLabels('已结案')
+  })
+
   it('counts only shown orders that can be closed and gates the count by permission', async () => {
     mocks.pages[2][0].completionRate = 100
     const readOnly = renderPage(2)
