@@ -21,7 +21,7 @@ description: 强制“先查询、后动手”的页面级工作流。当用户�
 1. **现有实现**：用 `rg`、文件搜索或可用的语言服务定位该页面当前文件，阅读组件结构、Props、状态、hooks、类型定义。
 2. **路由/菜单/权限**：检查 `router`、`MainMenu`、access 配置与页面入口，确保联动一致。
 3. **字段链路**：列出页面涉及的列表/表单/详情/搜索字段，确认服务层、类型、查询、表格、表单中的字段一致。
-4. **Ant Design 组件**：若页面使用 antd 组件，运行：
+4. **Ant Design 组件**：若页面使用 antd 组件，运行项目内本地 CLI（`@ant-design/cli` 已安装在 `devDependencies`，直接用 `bunx antd` 即可，无需全局 `npm install -g @ant-design/cli`；建议设置 `NO_UPDATE_CHECK=1` 保持纯离线执行）：
    ```bash
    bunx antd info <Component> --format json
    ```
@@ -37,7 +37,9 @@ description: 强制“先查询、后动手”的页面级工作流。当用户�
 ## 验证
 
 - 按根目录 [AGENTS.md](../../../AGENTS.md) 和[任务矩阵](../../../.github/ai-task-matrix.md)选择验证。用户流程、路由或权限的改动加跑构建并验证对应入口。
-- 若改动了 antd 组件代码，运行：
+- 若改动了 antd 组件代码，运行离线分级门禁脚本（增量检查当前改动，或指定路径）：
   ```bash
-  bunx antd lint <changed-path> --format json
+  bun run antd:lint:changed
+  # 或针对指定路径：
+  bun run antd:lint -- <changed-path>
   ```

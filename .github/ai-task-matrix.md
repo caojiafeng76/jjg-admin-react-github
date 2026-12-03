@@ -18,4 +18,4 @@
 | 脚本、CLI、MCP、CI | 相关脚本或配置、现有工程守卫 | `bun run lint:changed`、`bun run test:changed`（命中对应脚本与工程守卫）及配置解析。按影响执行命令 help、dry-run 或临时环境验证 |
 | 代码评审 | diff、受影响调用链和测试 | 保持只读，按严重程度报告可定位的发现及验证缺口 |
 
-前端基础验证指 `bun run lint:changed`、`bun run typecheck`（已开启增量缓存的全库跨文件类型检查）和 `bun run test:changed`（改动公共运行时底座或全局配置时自动升级或执行全量验证；CI 始终运行全量 `lint`、`typecheck`、`test:node` 与 `test:coverage`）。涉及 Ant Design 组件用法时，按页面编辑 skill 核实组件 API 并运行针对性检查。浏览器工具的优先级见 [AGENTS.md](../AGENTS.md)。
+前端基础验证指 `bun run lint:changed`、`bun run typecheck`（已开启增量缓存的全库跨文件类型检查）和 `bun run test:changed`（改动公共运行时底座或全局配置时自动升级或执行全量验证；CI 始终运行全量 `lint`、`typecheck`、`test:node`、`test:coverage` 与 `bun run antd:lint`）。涉及 Ant Design 组件用法时，按页面编辑 skill 使用项目本地 `bunx antd info`（无需全局安装）核实组件 API，并运行 `bun run antd:lint:changed`（或 `bun run antd:lint -- <path>`）执行离线分级门禁检查。浏览器工具的优先级见 [AGENTS.md](../AGENTS.md)。

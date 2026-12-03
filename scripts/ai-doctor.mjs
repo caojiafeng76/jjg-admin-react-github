@@ -113,13 +113,40 @@ function checkGraphify() {
   add('ok', 'graphify index', `updated ${ageHours}h ago`)
 }
 
+function checkAntdCli(packageJson) {
+  const cliPkgPath = join(root, 'node_modules/@ant-design/cli/package.json')
+  if (!existsSync(cliPkgPath)) {
+    add('warn', 'antd cli', 'missing local @ant-design/cli; run bun install')
+    return
+  }
+
+  try {
+    const cliPkg = JSON.parse(readFileSync(cliPkgPath, 'utf8'))
+    const cliVersion = String(cliPkg.version || '').trim()
+    const antdSpec = String(packageJson?.dependencies?.antd || '').trim()
+    const antdVersion = antdSpec.replace(/^[\^~]/, '')
+    const cliMinor = cliVersion.match(/^(\d+\.\d+)/)?.[1]
+    const antdMinor = antdVersion.match(/^(\d+\.\d+)/)?.[1]
+
+    if (cliMinor && antdMinor && cliMinor !== antdMinor) {
+      add('warn', 'antd cli', `local v${cliVersion} mismatches antd ${antdVersion}`)
+      return
+    }
+
+    add('ok', 'antd cli', `local v${cliVersion}${antdVersion ? ` (antd ${antdVersion})` : ''}`)
+  }
+  catch (error) {
+    add('warn', 'antd cli', `failed to read package.json: ${error.message}`)
+  }
+}
+
 console.log('AI toolchain doctor\n')
 
 checkFile('package.json')
 checkFile('.github/copilot-instructions.md')
 checkFile('AGENTS.md')
 checkFile('.github/ai-task-matrix.md', false)
-readJson('package.json')
+const pkg = readJson('package.json')
 checkMcpConfig()
 checkEnvFromDotenv([
   'VITE_REACT_APP_SUPABASE_URL',
@@ -131,6 +158,7 @@ commandVersion('node')
 commandVersion('supabase')
 commandVersion('graphify', ['help'])
 commandVersion('docker', ['info'])
+checkAntdCli(pkg)
 checkGraphify()
 
 let hasError = false

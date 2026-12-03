@@ -15,6 +15,13 @@
 - **验证**：执行过的检查、测试或构建命令；未执行时说明原因
 ```
 
+## 2026-12-03
+
+- **类别**：变更
+- **范围**：`scripts/antd-lint.mjs`、`scripts/antd-lint.vitest.ts`、`scripts/ai-doctor.mjs`、`scripts/engineering-guards.vitest.ts`、`package.json`、`.github/workflows/ci.yml`、`.agents/skills/query-before-page-edit/SKILL.md`、`.claude/skills/query-before-page-edit/SKILL.md`、`.github/ai-task-matrix.md`
+- **摘要**：完成 `@ant-design/cli` 安装必要性评估并按推荐方案保留在 `devDependencies`（无需全局安装），同时修复 CI 假门禁、联网更新噪音与工具链割裂问题：新增离线分级门禁脚本 `scripts/antd-lint.mjs`（默认注入 `NO_UPDATE_CHECK=1` 静默联网检查、支持全量 `src/`、增量 `--changed`/`--base` 与显式路径、改动 `package.json`/`bun.lock` 自动升级全量，对 `severity=error`、`deprecated`、绕过 `App.useApp()` 的静态反馈 API 与解析跳过文件返回退出码 `1`，存量 4 处受控手动 `Upload` 提示保持非阻断输出）及单测 `scripts/antd-lint.vitest.ts`（11 项）；在 `package.json` 暴露 `antd:lint` 与 `antd:lint:changed`，将 `.github/workflows/ci.yml` 的 `bunx antd lint` 升级为真正的门禁 `bun run antd:lint`；在 `scripts/ai-doctor.mjs` 新增本地 `@ant-design/cli` 安装及与 `antd` 主/次版本对齐检测，并在 `scripts/engineering-guards.vitest.ts` 补齐对应守卫；同步更新 `query-before-page-edit` skill（镜像至 `.claude/skills/`）与 `.github/ai-task-matrix.md`，明确复用项目内 `bunx antd` / `bun run antd:lint:changed` 而无需全局安装。属内部工程与工具链维护，无业务界面或功能变化，无需更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：已通过 `bun run skills:sync`（`.claude/skills` 指向 `.agents/skills`，镜像一致）、`bun run ai:doctor`（0 error，1 既有 warning：`docker` 未安装；新增 `antd cli - local v6.6.6 (antd 6.6.6)` 通过）、`bun run antd:lint`（全量扫描 `src` 阻断 0 项、既有非阻断提示 4 项、跳过 0 个文件）、`bun run antd:lint -- src/ui/FilterBar.tsx`（0 阻断 / 0 提示）、`bun run antd:lint:changed -- --dry-run`（命中 `package.json` 升级全量）、全量 `bun run lint`（0 error / 0 warning）、全量 `bun run typecheck:full`（0 error）、全量 `bun run test`（Node 脚本测试 43 项 + Vitest 258 文件 2492 项全部通过，含新增 `scripts/antd-lint.vitest.ts` 11 项与 `scripts/engineering-guards.vitest.ts` 14 项）、`bun run build`、`bun run check:bundle`（`Bundle budget passed: assets/index-yRn3oPlv.js gzip 33.7 KB`）与 `git diff --check`。
+
 ## 2026-12-02
 
 - **类别**：性能

@@ -21,6 +21,8 @@
     "lint:fix": "eslint . --fix",
     "lint:changed": "bun scripts/lint-changed.mjs",
     "lint:changed:fix": "bun scripts/lint-changed.mjs --fix",
+    "antd:lint": "bun scripts/antd-lint.mjs",
+    "antd:lint:changed": "bun scripts/antd-lint.mjs --changed",
     "format": "eslint . --fix",
     "preview": "vite preview",
     "fc:package:syney-store-report": "bun scripts/package-syney-store-report-fc.mjs",

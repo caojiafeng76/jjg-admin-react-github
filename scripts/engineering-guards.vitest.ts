@@ -81,6 +81,7 @@ describe('P3 engineering guards', () => {
     expect(workflow).toMatch(/bun run test:node/)
     expect(workflow).toMatch(/bun run check:bundle/)
     expect(workflow).toMatch(/bun run changelog:check --github-event/)
+    expect(workflow).toMatch(/bun run antd:lint/)
   })
 
   it('keeps the six agents connected to the common rules', () => {
@@ -186,6 +187,12 @@ describe('P3 engineering guards', () => {
     )
     expect(packageJson.scripts?.['lint:changed:fix']).toBe(
       'bun scripts/lint-changed.mjs --fix',
+    )
+    expect(packageJson.scripts?.['antd:lint']).toBe(
+      'bun scripts/antd-lint.mjs',
+    )
+    expect(packageJson.scripts?.['antd:lint:changed']).toBe(
+      'bun scripts/antd-lint.mjs --changed',
     )
   })
 
