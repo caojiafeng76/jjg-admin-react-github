@@ -15,6 +15,13 @@
 - **验证**：执行过的检查、测试或构建命令；未执行时说明原因
 ```
 
+## 2026-12-07
+
+- **类别**：文档
+- **范围**：`AGENTS.md`、`docs/MCP最小接入方案.md`、`CHANGELOG.MD`
+- **摘要**：调整项目浏览器验证工具优先级，将“优先使用当前工具内置浏览器（如 Antigravity 内置 `browser` 子代理），默认不启用 MCP”写入 `AGENTS.md`，并将 `Chrome DevTools MCP` 与隔离的 `Playwright` 收敛为无内置浏览器、内置浏览器不可用或确需外部 Chrome DevTools 调试时的兜底顺序；同步更新 `docs/MCP最小接入方案.md` 中的页面调试工具说明。属内部开发规则与文档维护，无业务用户可见功能或界面变化，无需更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：已通过 `bun run test:changed`（`scripts/engineering-guards.vitest.ts` 15 项全部通过）、`bun run lint:changed`（未命中需 ESLint 检查的代码文件，正常跳过）与 `git diff --check`；仅涉及规则与文档文件，未改动源码、类型或构建配置，未运行 `bun run typecheck`、全量 `bun run test` 与 `bun run build`。
+
 ## 2026-12-03
 
 - **类别**：变更

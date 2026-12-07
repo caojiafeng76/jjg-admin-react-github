@@ -11,7 +11,7 @@
 | 数据库连接排查                 | `bun run db:doctor`                          |
 | 数据库类型生成                 | `bun run db:types`                           |
 | 依赖文档查询                   | Context7 或官方文档                          |
-| 页面调试                       | Chrome DevTools 或项目浏览器测试流程         |
+| 页面调试                       | 优先使用内置浏览器；兜底或需 DevTools 时用 Chrome DevTools |
 | Figma 设计上下文               | 按任务需要使用官方 Figma MCP，沿用项目规则   |
 
 `db:push:api` 仅保留旧命令兼容性，内部使用与 `db:push` 相同的标准 CLI，不再自行登记迁移历史。
