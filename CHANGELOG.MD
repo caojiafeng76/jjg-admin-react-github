@@ -17,6 +17,13 @@
 
 ## 2026-12-07
 
+- **类别**：变更
+- **范围**：`src/features/workshop/ProductionScheduling/productionSchedulingColumns.tsx`、`src/features/workshop/ProductionScheduling/productionSchedulingUtils.tsx`、`src/features/workshop/ProductionScheduling/index.tsx`、`src/features/workshop/ProductionScheduling/productionSchedulingColumns.vitest.ts`、`src/utils/productionSchedulingPlanExcel.ts`、`src/utils/productionSchedulingPlanExcel.vitest.ts`、`src/pages/dashboardChangelog.ts`
+- **摘要**：调整「订单排产」（`/order-scheduling`）表格与导出 Excel 列结构：在表格 `makeOrderColumns` 中移除 `订单编号`（`order_code`）列、清理无用 `renderOrderCode`，并在勾选列后方新增跨页连续编号的 `序号` 列（宽度 `56`、左固定、居中，按 `(page - 1) * pageSize + index + 1` 计算，表格 `scroll.x` 调整为 `2476`）；在 `productionSchedulingPlanExcel.ts` 核心详情表移除 `*订单编号` 表头、对应行值 `order.id?.slice(0, 8)` 与首列列宽 `12`（Excel 保持计划表结构未新增序号列）；补齐 `productionSchedulingColumns.vitest.ts`、更新 `productionSchedulingPlanExcel.vitest.ts` 列位置断言，并同步更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：已通过 `bun run lint:changed`（7 个受管文件 0 error）、`bun run antd:lint:changed`（7 个文件阻断 0 / 提示 0 / 跳过 0）、`bun run typecheck`（`tsc -b` 0 error）、`bun run test:changed`（依赖链关联 Vitest 5 文件 9 项 + 静态守卫 5 文件 1233 项全部通过）、`bun run build`（`tsc -b && vite build` 成功）与 `git diff --check`；并通过 Antigravity 内置浏览器（`https://localhost:5173/order-scheduling`，管理员登录态）先后实测点击「导出选中 (1)」成功触发 `精加工车间订单排产计划表_2026-12-07.xlsx` 下载，以及新增「序号」列后表头顺序（勾选 → `序号` → `订单日期` → `项目号`）、第 1/2 页连续编号（`1–20` / `21–40`）与横向滚动固定列对齐均正常（交互阶段 0 新增控制台报错；页面刷新存在既有无关 `permissions` RLS 同步 `403` 控制台错误）。
+
+## 2026-12-07
+
 - **类别**：文档
 - **范围**：`AGENTS.md`、`docs/MCP最小接入方案.md`、`CHANGELOG.MD`
 - **摘要**：调整项目浏览器验证工具优先级，将“优先使用当前工具内置浏览器（如 Antigravity 内置 `browser` 子代理），默认不启用 MCP”写入 `AGENTS.md`，并将 `Chrome DevTools MCP` 与隔离的 `Playwright` 收敛为无内置浏览器、内置浏览器不可用或确需外部 Chrome DevTools 调试时的兜底顺序；同步更新 `docs/MCP最小接入方案.md` 中的页面调试工具说明。属内部开发规则与文档维护，无业务用户可见功能或界面变化，无需更新 `src/pages/dashboardChangelog.ts`。

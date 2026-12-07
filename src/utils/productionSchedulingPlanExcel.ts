@@ -212,7 +212,6 @@ function createBasicInfoSheet(orders: ProductionSchedulingOrder[]) {
 
 function createDetailSheet(orders: ProductionSchedulingOrder[]) {
   const headers = [
-    '*订单编号',
     '*项目号',
     '*客户名称',
     '*型号',
@@ -239,7 +238,6 @@ function createDetailSheet(orders: ProductionSchedulingOrder[]) {
     ['订单排产核心详情表', ...headers.slice(1).map(() => null)],
     headers,
     ...orders.map(order => [
-      order.id?.slice(0, 8) || '',
       order.project_no || '',
       order.customer || '',
       toCellText(order.product_model),
@@ -274,7 +272,7 @@ function createDetailSheet(orders: ProductionSchedulingOrder[]) {
   applyCommonStyles(
     worksheet,
     data,
-    [12, 16, 14, 14, 14, 14, 14, 10, 10, 12, 20, 16, 16, 16, 22, 18, 20, 12, 12, 16, 18, 28],
+    [16, 14, 14, 14, 14, 14, 10, 10, 12, 20, 16, 16, 16, 22, 18, 20, 12, 12, 16, 18, 28],
     headers.length - 1,
   )
   worksheet['!merges'] = [

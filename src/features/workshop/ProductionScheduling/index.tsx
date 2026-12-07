@@ -121,8 +121,8 @@ export default function ProductionScheduling() {
   )
 
   const columns = useMemo(
-    () => makeOrderColumns({ onEdit: openEditModal }),
-    [openEditModal],
+    () => makeOrderColumns({ onEdit: openEditModal, page, pageSize }),
+    [openEditModal, page, pageSize],
   )
 
   // E3 排产表紧凑行高：固定区较高，压缩 cell 上下内边距到 2px，
@@ -307,7 +307,7 @@ export default function ProductionScheduling() {
               dataSource={orders}
               loading={tableLoading}
               pagination={false}
-              scroll={{ x: 2530, y: scrollY }}
+              scroll={{ x: 2476, y: scrollY }}
               tableLayout="fixed"
               rowSelection={rowSelection}
               components={components}

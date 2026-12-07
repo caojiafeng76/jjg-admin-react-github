@@ -4,28 +4,33 @@ import { PencilSquareIcon } from '@heroicons/react/16/solid'
 
 import { Button } from 'antd'
 import {
+  DEFAULT_PAGE_SIZE,
   getProductSpec,
   getProgressText,
   parseProjectNoDate,
   renderDate,
   renderDateTime,
-  renderOrderCode,
   renderQuantity,
   renderText,
 } from './productionSchedulingUtils'
 
 export function makeOrderColumns({
   onEdit,
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
 }: {
   onEdit: (record: ProductionSchedulingOrder) => void
+  page?: number
+  pageSize?: number
 }): TableColumnsType<ProductionSchedulingOrder> {
   return [
     {
-      title: '订单编号',
-      key: 'order_code',
-      width: 110,
+      title: '序号',
+      key: 'index',
+      width: 56,
       fixed: 'left',
-      render: (_value, record) => renderText(renderOrderCode(record)),
+      align: 'center',
+      render: (_value, _record, index) => (page - 1) * pageSize + index + 1,
     },
     {
       title: '订单日期',

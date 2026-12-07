@@ -92,10 +92,6 @@ export function renderQuantity(value: number | null | undefined) {
   return Number.isFinite(numberValue) ? numberValue.toLocaleString() : '-'
 }
 
-export function renderOrderCode(order: ProductionSchedulingOrder) {
-  return order.id ? order.id.slice(0, 8) : '-'
-}
-
 function toDatePickerValue(value: string | null | undefined) {
   return value ? dayjs(value) : null
 }
