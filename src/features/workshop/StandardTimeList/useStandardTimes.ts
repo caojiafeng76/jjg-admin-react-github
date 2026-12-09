@@ -1,12 +1,15 @@
 import type { ProcessStandardRecordType } from '@/services/apiStandardTimes'
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { queryConfig } from '@/config/queryClient'
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
 import { getJobBaseSettingOptions } from '@/services/apiJobBaseSettings'
 import { getMachineEquipmentMaintenanceOptions } from '@/services/apiMachineEquipmentMaintenances'
-import { uploadProcessStandardImage } from '@/services/apiProcessStandardImages'
-import { getSalesOrdersProjectNos } from '@/services/apiProcessStandards'
+import {
+  getProcessStandardImagePreviewUrls,
+  uploadProcessStandardImage,
+} from '@/services/apiProcessStandardImages'
 import {
   createStandardTime,
   deleteStandardTimes,
@@ -44,7 +47,8 @@ export function useStandardTimesList({
 }) {
   return useQuery({
     queryKey: [STANDARD_TIMES_KEY, page, pageSize, searchParams],
-    queryFn: () => getStandardTimes({ page, pageSize, ...searchParams }),
+    queryFn: ({ signal }) =>
+      getStandardTimes({ page, pageSize, ...searchParams, signal }),
     placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
@@ -104,13 +108,30 @@ export function useDeleteStandardTimes() {
   })
 }
 
-export function useSalesOrdersProjectNos() {
+export { useSalesOrdersProjectNos } from '@/features/production-order/useSalesOrdersProjectNos'
+
+export function useProcessStandardImagePreviewUrls(
+  filePaths: readonly (string | null | undefined)[],
+) {
+  const uniqueSortedPaths = useMemo(
+    () =>
+      Array.from(
+        new Set(filePaths.map(path => path?.trim() ?? '').filter(Boolean)),
+      ).sort(),
+    [filePaths],
+  )
+
   return useQuery({
-    queryKey: [PROCESS_STANDARDS_KEY, 'project-nos'],
-    queryFn: getSalesOrdersProjectNos,
-    // 生产号选项低变更，长 TTL 缓存；仅在表单打开挂载时刷新（refetchOnMount: 'always'），常驻页面不轮询
-    ...queryConfig.static,
-    refetchOnMount: 'always',
+    queryKey: [
+      PROCESS_STANDARDS_KEY,
+      'image-preview-urls',
+      uniqueSortedPaths,
+    ],
+    queryFn: () => getProcessStandardImagePreviewUrls(uniqueSortedPaths),
+    enabled: uniqueSortedPaths.length > 0,
+    staleTime: 4 * 60_000,
+    gcTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
   })
 }
 

@@ -380,30 +380,6 @@ export async function importYoumaiFinishedGoodsStockOut(
   const materialCodes = Array.from(
     new Set(normalizedRows.map(row => row.material_code)),
   )
-  const { data: productRows, error: productError } = await productDataTable()
-    .select(
-      'id, material_code, material_name, model, specification, specific_gravity',
-    )
-    .in('material_code', materialCodes)
-
-  if (productError) {
-    throw handleApiError(productError, '校验优迈货品资料失败')
-  }
-
-  const productMap = new Map(
-    ((productRows || []) as YoumaiProductDataOption[]).map(row => [
-      row.material_code,
-      row,
-    ]),
-  )
-
-  const missingCodes = materialCodes.filter(code => !productMap.has(code))
-  if (missingCodes.length > 0) {
-    throw new Error(
-      `以下物料编码未在优迈货品资料中维护，无法导入出库：${missingCodes.join('、')}`,
-    )
-  }
-
   const purchaseOrderNos = Array.from(
     new Set(normalizedRows.map(row => row.purchase_order_no)),
   )
@@ -426,10 +402,38 @@ export async function importYoumaiFinishedGoodsStockOut(
     )
   }
 
-  const { data: existingRows, error: existingError } = await existingQuery
+  const [
+    { data: productRows, error: productError },
+    { data: existingRows, error: existingError },
+  ] = await Promise.all([
+    productDataTable()
+      .select(
+        'id, material_code, material_name, model, specification, specific_gravity',
+      )
+      .in('material_code', materialCodes),
+    existingQuery,
+  ])
+
+  if (productError) {
+    throw handleApiError(productError, '校验优迈货品资料失败')
+  }
 
   if (existingError) {
     throw handleApiError(existingError, '查询现有优迈成品出库失败')
+  }
+
+  const productMap = new Map(
+    ((productRows || []) as YoumaiProductDataOption[]).map(row => [
+      row.material_code,
+      row,
+    ]),
+  )
+
+  const missingCodes = materialCodes.filter(code => !productMap.has(code))
+  if (missingCodes.length > 0) {
+    throw new Error(
+      `以下物料编码未在优迈货品资料中维护，无法导入出库：${missingCodes.join('、')}`,
+    )
   }
 
   const existingMap = new Map(

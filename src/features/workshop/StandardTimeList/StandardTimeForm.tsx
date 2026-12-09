@@ -14,7 +14,7 @@ import {
   Select,
   Typography,
 } from 'antd'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { calculateDailyStandardCapacity } from '@/utils/costAccounting'
 import {
   useJobBaseSettingOptions,
@@ -127,6 +127,112 @@ function formatMoney(value: number) {
   return value.toFixed(4)
 }
 
+const StandardTimeCostPreview = memo(({
+  form,
+}: {
+  form: FormInstance<StandardTimeFormValues>
+}) => {
+  const standardSeconds = Number(Form.useWatch('standard_seconds', form) || 0)
+  const theoreticalSeconds = Number(Form.useWatch('theoretical_seconds', form) || 0)
+  const laborRate = Number(Form.useWatch('labor_rate', form) || 0)
+  const rawLaborCostCoefficient = Form.useWatch('labor_cost_coefficient', form)
+  const laborCostCoefficient = Number(rawLaborCostCoefficient ?? 1)
+  const equipmentRate = Number(Form.useWatch('equipment_rate', form) || 0)
+  const toolRate = Number(Form.useWatch('tool_rate', form) || 0)
+  const cuttingFluidRate = Number(Form.useWatch('cutting_fluid_rate', form) || 0)
+  const fixtureRate = Number(Form.useWatch('fixture_rate', form) || 0)
+  const inspectionSeconds = Number(Form.useWatch('inspection_seconds', form) || 0)
+  const dailyManagementCost = Number(Form.useWatch('daily_management_cost', form) || 0)
+  const dailyTotalHours = Number(Form.useWatch('daily_total_hours', form) || 0)
+
+  const costPreview = useMemo(
+    () =>
+      calculateCostPreview({
+        standard_seconds: standardSeconds,
+        theoretical_seconds: theoreticalSeconds,
+        labor_rate: laborRate,
+        labor_cost_coefficient: laborCostCoefficient,
+        equipment_rate: equipmentRate,
+        tool_rate: toolRate,
+        cutting_fluid_rate: cuttingFluidRate,
+        fixture_rate: fixtureRate,
+        inspection_seconds: inspectionSeconds,
+        daily_management_cost: dailyManagementCost,
+        daily_total_hours: dailyTotalHours,
+      }),
+    [
+      cuttingFluidRate,
+      dailyManagementCost,
+      dailyTotalHours,
+      equipmentRate,
+      fixtureRate,
+      inspectionSeconds,
+      laborCostCoefficient,
+      laborRate,
+      standardSeconds,
+      theoreticalSeconds,
+      toolRate,
+    ],
+  )
+
+  return (
+    <div className="grid grid-cols-3 gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/60">
+      <div>
+        <Typography.Text type="secondary">日标准产能</Typography.Text>
+        <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
+          {formatMoney(costPreview.dailyStandardCapacity)}
+        </div>
+      </div>
+      <div>
+        <Typography.Text type="secondary">
+          人工成本（元/支）
+        </Typography.Text>
+        <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
+          {formatMoney(costPreview.laborCost)}
+        </div>
+      </div>
+      <div>
+        <Typography.Text type="secondary">
+          设备成本（元/支）
+        </Typography.Text>
+        <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
+          {formatMoney(costPreview.equipmentCost)}
+        </div>
+      </div>
+      <div>
+        <Typography.Text type="secondary">
+          刀具辅料成本（元/支）
+        </Typography.Text>
+        <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
+          {formatMoney(costPreview.toolingConsumableCost)}
+        </div>
+      </div>
+      <div>
+        <Typography.Text type="secondary">
+          检验成本（元/支）
+        </Typography.Text>
+        <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
+          {formatMoney(costPreview.inspectionCost)}
+        </div>
+      </div>
+      <div>
+        <Typography.Text type="secondary">
+          单品分摊额（元/支）
+        </Typography.Text>
+        <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
+          {formatMoney(costPreview.overheadCost)}
+        </div>
+      </div>
+      <div>
+        <Typography.Text type="secondary">合计（元/支）</Typography.Text>
+        <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
+          {formatMoney(costPreview.totalCost)}
+        </div>
+      </div>
+    </div>
+  )
+})
+
 export default function StandardTimeForm({
   onFinish,
   setFormRef,
@@ -146,7 +252,6 @@ export default function StandardTimeForm({
     data: salesOrderOptions = [],
     isLoading: isSalesOrderOptionsLoading,
   } = useSalesOrdersProjectNos()
-  const watchedValues = Form.useWatch([], form)
   const initialCustomer = initialValues?.customer || undefined
   const initialJobName = initialValues?.job_name || undefined
   const initialEquipmentNo = initialValues?.equipment_no || undefined
@@ -251,10 +356,6 @@ export default function StandardTimeForm({
           )
         : undefined,
     [projectNoValue, salesOrderOptions],
-  )
-  const costPreview = useMemo(
-    () => calculateCostPreview(watchedValues),
-    [watchedValues],
   )
 
   useEffect(() => {
@@ -620,60 +721,7 @@ export default function StandardTimeForm({
               </Form.Item>
 
               <Divider titlePlacement="left">成本预览</Divider>
-              <div className="grid grid-cols-3 gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/60">
-                <div>
-                  <Typography.Text type="secondary">日标准产能</Typography.Text>
-                  <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {formatMoney(costPreview.dailyStandardCapacity)}
-                  </div>
-                </div>
-                <div>
-                  <Typography.Text type="secondary">
-                    人工成本（元/支）
-                  </Typography.Text>
-                  <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {formatMoney(costPreview.laborCost)}
-                  </div>
-                </div>
-                <div>
-                  <Typography.Text type="secondary">
-                    设备成本（元/支）
-                  </Typography.Text>
-                  <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {formatMoney(costPreview.equipmentCost)}
-                  </div>
-                </div>
-                <div>
-                  <Typography.Text type="secondary">
-                    刀具辅料成本（元/支）
-                  </Typography.Text>
-                  <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {formatMoney(costPreview.toolingConsumableCost)}
-                  </div>
-                </div>
-                <div>
-                  <Typography.Text type="secondary">
-                    检验成本（元/支）
-                  </Typography.Text>
-                  <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {formatMoney(costPreview.inspectionCost)}
-                  </div>
-                </div>
-                <div>
-                  <Typography.Text type="secondary">
-                    单品分摊额（元/支）
-                  </Typography.Text>
-                  <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {formatMoney(costPreview.overheadCost)}
-                  </div>
-                </div>
-                <div>
-                  <Typography.Text type="secondary">合计（元/支）</Typography.Text>
-                  <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {formatMoney(costPreview.totalCost)}
-                  </div>
-                </div>
-              </div>
+              <StandardTimeCostPreview form={form} />
             </>
           )}
       {isTeamLeaderMode && (

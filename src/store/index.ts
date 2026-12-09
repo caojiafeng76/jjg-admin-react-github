@@ -1,6 +1,6 @@
+import type { StateCreator } from 'zustand'
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
-import { immer } from 'zustand/middleware/immer'
 
 interface State {
   isDarkMode: boolean
@@ -10,24 +10,21 @@ interface Actions {
   setIsDarkMode: () => void
 }
 
-export const useAppStore = create<State & Actions>()(
-  devtools(
-    persist(
-      immer(set => ({
-        isDarkMode: false,
+const storeCreator: StateCreator<State & Actions> = set => ({
+  isDarkMode: false,
 
-        setIsDarkMode: () => {
-          set((state) => {
-            state.isDarkMode = !state.isDarkMode
-          })
-        },
-      })),
-      {
-        name: 'darkMode',
-        partialize(state) {
-          return { isDarkMode: state.isDarkMode }
-        },
-      },
-    ),
-  ),
-)
+  setIsDarkMode: () => {
+    set(state => ({ isDarkMode: !state.isDarkMode }))
+  },
+})
+
+const persistedStore = persist(storeCreator, {
+  name: 'darkMode',
+  partialize(state) {
+    return { isDarkMode: state.isDarkMode }
+  },
+})
+
+export const useAppStore = import.meta.env.DEV
+  ? create<State & Actions>()(devtools(persistedStore))
+  : create<State & Actions>()(persistedStore)

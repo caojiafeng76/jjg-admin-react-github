@@ -5,6 +5,7 @@ import { ChevronRightIcon, MinusIcon, PlusIcon } from '@heroicons/react/24/outli
 import { App, Button, Drawer, Input } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { SYNEY_MATERIALS_STOCK_LABELS } from '@/services/apiSyneyMaterialsStock'
 import MobileBottomSelectSheet from '@/ui/mobile/MobileBottomSelectSheet'
 import MobileNumberInput from '@/ui/mobile/MobileNumberInput'
@@ -38,11 +39,14 @@ export default function SyneyMaterialsMobileStockSheet({
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword, 250)
   const [picked, setPicked] = useState<SyneyMaterialsInventoryOption | null>(null)
   const [quantity, setQuantity] = useState<number | null>(1)
   const [remarks, setRemarks] = useState('')
 
-  const { data: options = [], isFetching } = useSyneyMaterialsInventoryOptions(keyword)
+  const { data: options = [], isFetching } = useSyneyMaterialsInventoryOptions(
+    debouncedKeyword,
+  )
 
   // 只在打开时重置；列表刷新导致 presetInventory 换引用时不清空已填内容
   useEffect(() => {

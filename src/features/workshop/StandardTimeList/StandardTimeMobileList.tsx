@@ -9,10 +9,10 @@ import {
 } from '@heroicons/react/24/outline'
 import { Button, Empty, Image } from 'antd'
 
-import { useEffect, useState } from 'react'
-import { getProcessStandardImagePreviewUrl } from '@/services/apiProcessStandardImages'
+import { useMemo } from 'react'
 import { calculateDailyStandardCapacity } from '@/utils/costAccounting'
 import { formatDateTime, formatNumber } from '@/utils/format'
+import { useProcessStandardImagePreviewUrls } from './useStandardTimes'
 
 interface Props {
   loading: boolean
@@ -20,34 +20,13 @@ interface Props {
   onEdit: (record: StandardTime) => void
 }
 
-function ProcessImagePreview({ record }: { record: StandardTime }) {
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    if (!record.process_image_path) {
-      setImageUrl(null)
-      return () => {
-        cancelled = true
-      }
-    }
-
-    void getProcessStandardImagePreviewUrl(record.process_image_path)
-      .then((url) => {
-        if (!cancelled)
-          setImageUrl(url)
-      })
-      .catch(() => {
-        if (!cancelled)
-          setImageUrl(null)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [record.process_image_path])
-
+function ProcessImagePreview({
+  record,
+  imageUrl,
+}: {
+  record: StandardTime
+  imageUrl?: string
+}) {
   return imageUrl
     ? (
         <Image
@@ -71,6 +50,11 @@ export default function StandardTimeMobileList({
   data,
   onEdit,
 }: Props) {
+  const imagePaths = useMemo(
+    () => data.map(record => record.process_image_path),
+    [data],
+  )
+  const { data: imageUrlsByPath = {} } = useProcessStandardImagePreviewUrls(imagePaths)
   if (!loading && data.length === 0) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -254,7 +238,14 @@ export default function StandardTimeMobileList({
                   <div className="text-[10px] font-medium tracking-wider text-slate-400 uppercase dark:text-slate-500">
                     图示
                   </div>
-                  <ProcessImagePreview record={record} />
+                  <ProcessImagePreview
+                    record={record}
+                    imageUrl={
+                      record.process_image_path
+                        ? imageUrlsByPath[record.process_image_path]
+                        : undefined
+                    }
+                  />
                 </div>
                 <div className="col-span-2 rounded-xl bg-slate-50/80 px-3 py-2.5 dark:bg-slate-800/60">
                   <div className="text-[10px] font-medium tracking-wider text-slate-400 uppercase dark:text-slate-500">

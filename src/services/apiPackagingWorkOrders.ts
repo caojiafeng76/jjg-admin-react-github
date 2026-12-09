@@ -247,13 +247,14 @@ export async function getAllPackagingWorkOrders({
   const pageSize = 1000
   const allItems: PackagingWorkOrder[] = []
   let page = 1
+  let totalCount = 0
 
   while (true) {
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
     let query = packagingWorkOrderTable().select(
       `*, packaging_employees (name, hourly_wage, position_salary)`,
-      { count: 'exact' },
+      page === 1 ? { count: 'exact' } : undefined,
     )
 
     if (searchParams.keyword?.trim()) {
@@ -278,6 +279,10 @@ export async function getAllPackagingWorkOrders({
       throw handleApiError(error, '获取生产工单导出数据失败')
     }
 
+    if (page === 1) {
+      totalCount = count || 0
+    }
+
     const items = (data || []).map((item: PackagingWorkOrderExportRow) => ({
       ...item,
       employee_name: item.packaging_employees?.name || null,
@@ -287,7 +292,7 @@ export async function getAllPackagingWorkOrders({
     })) as PackagingWorkOrder[]
 
     allItems.push(...items)
-    if (items.length === 0 || allItems.length >= (count || 0))
+    if (items.length < pageSize || allItems.length >= totalCount)
       break
     page += 1
   }

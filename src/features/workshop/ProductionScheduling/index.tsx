@@ -6,9 +6,8 @@ import type {
   ProductionSchedulingOrder,
 } from '@/services/apiProductionScheduling'
 import { useQuery } from '@tanstack/react-query'
-import { App, ConfigProvider, Form, Pagination, Table } from 'antd'
+import { App, Form, Pagination, Table } from 'antd'
 
-import zhCN from 'antd/es/locale/zh_CN'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { queryConfig } from '@/config/queryClient'
 import { useMachineEquipmentOptions } from '@/features/production-order/useMachineEquipmentOptions'
@@ -64,11 +63,12 @@ export default function ProductionScheduling() {
 
   const { data: employees = [] } = useQuery({
     queryKey: ['employees', 'all'],
-    queryFn: getAllEmployees,
+    queryFn: ({ signal }) => getAllEmployees(signal),
+    enabled: modalOpen,
     ...queryConfig.detail,
   })
   const { data: lengthOptions = [] } = useProductionSchedulingLengthOptions()
-  const { data: machineOptions = [] } = useMachineEquipmentOptions()
+  const { data: machineOptions = [] } = useMachineEquipmentOptions(modalOpen)
   const employeeMap = useMemo(
     () => new Map(employees.map(e => [e.id, e.name])),
     [employees],
@@ -321,19 +321,17 @@ export default function ProductionScheduling() {
           ref={paginationRef}
           className="flex shrink-0 justify-end border-t border-slate-100 px-3 py-2 dark:border-slate-700"
         >
-          <ConfigProvider locale={zhCN}>
-            <Pagination
-              current={page}
-              pageSize={pageSize}
-              total={total}
-              showSizeChanger={{ getPopupContainer: () => document.body }}
-              showTotal={value => `共 ${value} 条`}
-              onChange={(nextPage, nextPageSize) => {
-                setPage(nextPage)
-                setPageSize(nextPageSize || DEFAULT_PAGE_SIZE)
-              }}
-            />
-          </ConfigProvider>
+          <Pagination
+            current={page}
+            pageSize={pageSize}
+            total={total}
+            showSizeChanger={{ getPopupContainer: () => document.body }}
+            showTotal={value => `共 ${value} 条`}
+            onChange={(nextPage, nextPageSize) => {
+              setPage(nextPage)
+              setPageSize(nextPageSize || DEFAULT_PAGE_SIZE)
+            }}
+          />
         </div>
       </div>
 

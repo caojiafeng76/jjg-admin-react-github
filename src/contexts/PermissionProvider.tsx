@@ -1,22 +1,21 @@
 import type { ReactNode } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import type { PermissionMap } from '@/types/permission'
+import { useQuery } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
 
-import { PERMISSION_REGISTRY } from '@/config/permissionRegistry'
 import { queryConfig } from '@/config/queryClient'
-import {
-  getMyPermissions,
-  syncPermissionRegistry,
-} from '@/services/apiPermissions'
+import { getMyPermissions } from '@/services/apiPermissions'
 import { useAuth } from './useAuth'
 import { PermissionContext } from './usePermissionContext'
 
-export function PermissionProvider({ children }: { children: ReactNode }) {
-  const { user, role, loading: authLoading } = useAuth()
-  const queryClient = useQueryClient()
-  const enabled = !authLoading && !!user
+const EMPTY_PERMISSIONS: PermissionMap = {}
 
-  const { data: permissions = {}, isPending } = useQuery({
+export function PermissionProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  const enabled = Boolean(user)
+
+  // 只依赖 user 是否就绪（RPC 仅使用 JWT auth.uid()），可与员工档案查询并行发起
+  const { data: permissions = EMPTY_PERMISSIONS, isPending } = useQuery({
     queryKey: ['my-permissions', user?.id ?? null],
     queryFn: getMyPermissions,
     enabled,
@@ -25,28 +24,23 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
 
   const isLoading = enabled && isPending
 
-  useEffect(() => {
-    if (role !== 'admin' || isLoading || !enabled)
-      return
-    if (PERMISSION_REGISTRY.length === 0)
-      return
-    syncPermissionRegistry(PERMISSION_REGISTRY)
-      .then(() => {
-        queryClient.invalidateQueries({
-          queryKey: ['my-permissions', user?.id ?? null],
-        })
-      })
-      .catch((err) => {
-        console.error('[PermissionContext] syncPermissionRegistry error:', err)
-      })
-  }, [role, isLoading, enabled, queryClient, user?.id])
+  const can = useCallback(
+    (key: string) => permissions[key] === true,
+    [permissions],
+  )
 
-  const can = (key: string) => permissions[key] === true
+  const canAll = useCallback(
+    (keys: string[]) => keys.every(k => permissions[k] === true),
+    [permissions],
+  )
 
-  const canAll = (keys: string[]) => keys.every(k => permissions[k] === true)
+  const value = useMemo(
+    () => ({ permissions, isLoading, can, canAll }),
+    [permissions, isLoading, can, canAll],
+  )
 
   return (
-    <PermissionContext value={{ permissions, isLoading, can, canAll }}>
+    <PermissionContext value={value}>
       {children}
     </PermissionContext>
   )

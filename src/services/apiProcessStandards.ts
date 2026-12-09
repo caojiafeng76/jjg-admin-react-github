@@ -120,8 +120,10 @@ async function fetchMatchedProcessStandards({
   partNo,
   operation,
   select,
+  signal,
 }: ProcessStandardMatchParams & {
   select: '*' | 'standard_seconds'
+  signal?: AbortSignal
 }): Promise<
   ProcessStandardMatchResult<ProcessStandard | ProcessStandardStandardSeconds>
 > {
@@ -153,11 +155,17 @@ async function fetchMatchedProcessStandards({
 
   // A 类型：按料号 + 型号 + 长度精确匹配
   if (normalizedPartNo && normalizedLength !== null) {
-    const { data, error } = await buildBaseQuery()
+    let query = buildBaseQuery()
       .eq('record_type', 'A')
       .eq('part_no', normalizedPartNo)
       .eq('length', normalizedLength)
       .order('operation', { ascending: true })
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取成本核算匹配数据失败')
@@ -174,9 +182,15 @@ async function fetchMatchedProcessStandards({
   }
 
   // B 类型：仅按型号匹配
-  const { data, error } = await buildBaseQuery()
+  let fallbackQuery = buildBaseQuery()
     .eq('record_type', 'B')
     .order('operation', { ascending: true })
+
+  if (signal) {
+    fallbackQuery = fallbackQuery.abortSignal(signal)
+  }
+
+  const { data, error } = await fallbackQuery
 
   if (error) {
     throw handleApiError(error, '获取成本核算匹配数据失败')
@@ -201,12 +215,14 @@ export async function getOperationsByModel({
   model,
   length,
   partNo,
-}: ProcessStandardMatchParams) {
+  signal,
+}: ProcessStandardMatchParams & { signal?: AbortSignal }) {
   const result = await fetchMatchedProcessStandards({
     model,
     length,
     partNo,
     select: '*',
+    signal,
   })
 
   return {
@@ -220,7 +236,8 @@ export async function getStandardSeconds({
   operation,
   length,
   partNo,
-}: ProcessStandardMatchParams) {
+  signal,
+}: ProcessStandardMatchParams & { signal?: AbortSignal }) {
   const cacheKey = buildStandardSecondsCacheKey({
     model,
     operation,
@@ -239,6 +256,7 @@ export async function getStandardSeconds({
     length,
     partNo,
     select: 'standard_seconds',
+    signal,
   })
 
   const seconds
@@ -249,11 +267,17 @@ export async function getStandardSeconds({
   return seconds
 }
 
-export async function getModels() {
-  const { data, error } = await supabase
+export async function getModels(signal?: AbortSignal) {
+  let query = supabase
     .from('process_standards')
     .select('model')
     .order('model', { ascending: true })
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error } = await query
 
   if (error) {
     throw handleApiError(error, '获取型号列表失败')
@@ -269,14 +293,14 @@ export async function getModels() {
 // 必须按 1000 一页循环拉取（同 apiMaterialTransfers 的分页模式）
 const SALES_ORDER_OPTIONS_PAGE_SIZE = 1000
 
-export async function getSalesOrdersProjectNos() {
+export async function getSalesOrdersProjectNos(signal?: AbortSignal) {
   const projectNos = new Set<string>()
   const options: SalesOrderProjectNoOption[] = []
   let from = 0
 
   while (true) {
     const to = from + SALES_ORDER_OPTIONS_PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('v_sales_order_project_options')
       .select(
         'project_no, product_model, length_mm, material_code, customer, customer_model, created_at',
@@ -285,6 +309,12 @@ export async function getSalesOrdersProjectNos() {
       .order('created_at', { ascending: false })
       .order('project_no', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取项目号列表失败')
@@ -307,8 +337,11 @@ export async function getSalesOrdersProjectNos() {
   return options
 }
 
-export async function getSalesOrderByProjectNo(projectNo: string) {
-  const { data, error } = await supabase
+export async function getSalesOrderByProjectNo(
+  projectNo: string,
+  signal?: AbortSignal,
+) {
+  let query = supabase
     .from('sales_orders')
     .select(
       'project_no, product_model, length_mm, material_code, customer, customer_model',
@@ -316,7 +349,12 @@ export async function getSalesOrderByProjectNo(projectNo: string) {
     .eq('project_no', projectNo)
     .order('created_at', { ascending: false })
     .limit(1)
-    .maybeSingle()
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error } = await query.maybeSingle()
 
   if (error) {
     throw handleApiError(error, '获取销售订单信息失败')

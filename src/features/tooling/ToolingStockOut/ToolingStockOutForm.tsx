@@ -22,7 +22,11 @@ import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import MobileBottomSelectSheet from '@/ui/mobile/MobileBottomSelectSheet'
 import MobileNumberInput from '@/ui/mobile/MobileNumberInput'
-import { buildToolingOptionKeywords } from '@/utils/toolingOptionSearch'
+import {
+  buildToolingOptionKeywords,
+  isToolingOptionPinyinLoaded,
+  loadToolingOptionPinyin,
+} from '@/utils/toolingOptionSearch'
 import {
   createToolingOptionSnapshot,
   mergeToolingOptions,
@@ -95,10 +99,30 @@ export default function ToolingStockOutForm({
   const [form] = Form.useForm<ToolingStockOutFormFields>()
   const [isToolingSheetOpen, setIsToolingSheetOpen] = useState(false)
   const [isMachineSheetOpen, setIsMachineSheetOpen] = useState(false)
+  const [pinyinReady, setPinyinReady] = useState(isToolingOptionPinyinLoaded)
   const [selectedToolingSnapshot, setSelectedToolingSnapshot]
     = useState<RemoteToolingOption>()
   const selectedToolingId = Form.useWatch('tooling_data_id', form)
   const selectedMachineId = Form.useWatch('machine_equipment_id', form)
+
+  useEffect(() => {
+    if (toolingInputMode !== 'bottom-sheet' || !isToolingSheetOpen || pinyinReady) {
+      return
+    }
+
+    let cancelled = false
+    void loadToolingOptionPinyin()
+      .then(() => {
+        if (!cancelled) {
+          setPinyinReady(true)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [isToolingSheetOpen, pinyinReady, toolingInputMode])
 
   const mergedToolingOptions = useMemo(
     () => mergeToolingOptions(toolingOptions, selectedToolingSnapshot),
@@ -110,24 +134,31 @@ export default function ToolingStockOutForm({
     [mergedToolingOptions, selectedToolingId],
   )
 
+  // 桌面端 Select 使用远程搜索（filterOption: false），无需构造本地拼音 keywords
   const toolingSelectOptions = useMemo(
-    () =>
-      mergedToolingOptions.map(item => ({
+    () => {
+      if (toolingInputMode === 'bottom-sheet') {
+        return []
+      }
+
+      return mergedToolingOptions.map(item => ({
         value: item.id,
         label: `${item.tool_code} | ${item.tool_name} | ${item.tool_spec}`,
-        keywords: buildToolingOptionKeywords([
-          item.tool_code,
-          item.tool_name,
-          item.tool_spec,
-          item.material,
-        ]),
-      })),
-    [mergedToolingOptions],
+      }))
+    },
+    [mergedToolingOptions, toolingInputMode],
   )
 
   const toolingSheetOptions = useMemo<MobileBottomSelectOption[]>(
-    () =>
-      mergedToolingOptions.map(item => ({
+    () => {
+      if (toolingInputMode !== 'bottom-sheet') {
+        return []
+      }
+
+      // pinyinReady 触发一次缓存就绪后的 keywords 重算，使拼音首字母即时生效
+      void pinyinReady
+
+      return mergedToolingOptions.map(item => ({
         value: item.id,
         label: `${item.tool_code} | ${item.tool_name}`,
         description: (
@@ -142,8 +173,9 @@ export default function ToolingStockOutForm({
           item.tool_spec,
           item.material,
         ]),
-      })),
-    [mergedToolingOptions],
+      }))
+    },
+    [mergedToolingOptions, pinyinReady, toolingInputMode],
   )
 
   const currentToolingLabel = selectedTooling
@@ -151,41 +183,53 @@ export default function ToolingStockOutForm({
     : ''
 
   const machineSelectOptions = useMemo(
-    () => [
-      NO_MACHINE_OPTION,
-      ...machineOptions.map(item => ({
-        value: item.id,
-        label: `${item.unified_device_no} | ${item.machine_name}`,
-      })),
-    ],
-    [machineOptions],
+    () => {
+      if (toolingInputMode === 'bottom-sheet') {
+        return []
+      }
+
+      return [
+        NO_MACHINE_OPTION,
+        ...machineOptions.map(item => ({
+          value: item.id,
+          label: `${item.unified_device_no} | ${item.machine_name}`,
+        })),
+      ]
+    },
+    [machineOptions, toolingInputMode],
   )
 
   const machineSheetOptions = useMemo<MobileBottomSelectOption[]>(
-    () => [
-      {
-        value: '',
-        label: '无',
-        description: '不关联任何机器',
-        keywords: '无 不关联 机器',
-      },
-      ...machineOptions.map(item => ({
-        value: item.id,
-        label: item.unified_device_no,
-        description: (
-          <div className="space-y-1">
-            <div>机器名称：{item.machine_name || '-'}</div>
-            <div>工序：{item.operation || '-'}</div>
-          </div>
-        ),
-        keywords: [
-          item.unified_device_no,
-          item.machine_name,
-          item.operation,
-        ].join(' '),
-      })),
-    ],
-    [machineOptions],
+    () => {
+      if (toolingInputMode !== 'bottom-sheet') {
+        return []
+      }
+
+      return [
+        {
+          value: '',
+          label: '无',
+          description: '不关联任何机器',
+          keywords: '无 不关联 机器',
+        },
+        ...machineOptions.map(item => ({
+          value: item.id,
+          label: item.unified_device_no,
+          description: (
+            <div className="space-y-1">
+              <div>机器名称：{item.machine_name || '-'}</div>
+              <div>工序：{item.operation || '-'}</div>
+            </div>
+          ),
+          keywords: [
+            item.unified_device_no,
+            item.machine_name,
+            item.operation,
+          ].join(' '),
+        })),
+      ]
+    },
+    [machineOptions, toolingInputMode],
   )
 
   const currentMachineLabel = useMemo(() => {

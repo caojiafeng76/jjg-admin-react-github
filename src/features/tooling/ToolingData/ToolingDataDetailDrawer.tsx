@@ -428,16 +428,20 @@ export default function ToolingDataDetailDrawer({
       >
         <div className="space-y-3">
           <FormErrorAlert error={quickError} />
-          <ToolingStockInForm
-            onFinish={handleQuickStockInFinish}
-            setFormRef={setStockInFormRef}
-            isSubmitting={createStockInMutation.isPending}
-            toolingOptions={[]}
-            isToolingOptionsLoading={false}
-            onToolingSearch={() => {}}
-            initialValues={quickStockInInitialValues}
-            lockTooling
-          />
+          {quickMode === 'stock-in'
+            ? (
+                <ToolingStockInForm
+                  onFinish={handleQuickStockInFinish}
+                  setFormRef={setStockInFormRef}
+                  isSubmitting={createStockInMutation.isPending}
+                  toolingOptions={[]}
+                  isToolingOptionsLoading={false}
+                  onToolingSearch={() => {}}
+                  initialValues={quickStockInInitialValues}
+                  lockTooling
+                />
+              )
+            : null}
         </div>
       </Modal>
 
@@ -452,18 +456,22 @@ export default function ToolingDataDetailDrawer({
       >
         <div className="space-y-3">
           <FormErrorAlert error={quickError} />
-          <ToolingStockOutForm
-            onFinish={handleQuickStockOutFinish}
-            setFormRef={setStockOutFormRef}
-            isSubmitting={createStockOutMutation.isPending}
-            toolingOptions={[]}
-            isToolingOptionsLoading={false}
-            onToolingSearch={() => {}}
-            machineOptions={machineOptions}
-            isMachineOptionsLoading={isMachineOptionsLoading}
-            initialValues={quickStockOutInitialValues}
-            lockTooling
-          />
+          {quickMode === 'stock-out'
+            ? (
+                <ToolingStockOutForm
+                  onFinish={handleQuickStockOutFinish}
+                  setFormRef={setStockOutFormRef}
+                  isSubmitting={createStockOutMutation.isPending}
+                  toolingOptions={[]}
+                  isToolingOptionsLoading={false}
+                  onToolingSearch={() => {}}
+                  machineOptions={machineOptions}
+                  isMachineOptionsLoading={isMachineOptionsLoading}
+                  initialValues={quickStockOutInitialValues}
+                  lockTooling
+                />
+              )
+            : null}
         </div>
       </Modal>
     </Drawer>

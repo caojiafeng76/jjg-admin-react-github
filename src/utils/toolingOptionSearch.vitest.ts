@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import {
   buildToolingOptionKeywords,
+  loadToolingOptionPinyin,
   matchesToolingOptionKeyword,
 } from './toolingOptionSearch'
 
 describe('tooling option search', () => {
+  beforeAll(async () => {
+    await loadToolingOptionPinyin()
+  })
+
   it('matches Chinese tooling fields by pinyin initials', () => {
     const keywords = buildToolingOptionKeywords([
       'T-001',

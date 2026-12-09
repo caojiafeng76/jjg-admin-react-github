@@ -418,14 +418,16 @@ export async function getQualityIssueRecordById(id: string) {
   return data as QualityIssueRecord
 }
 
-export async function getQualityIssueRecordOrderOptions() {
+export async function getQualityIssueRecordOrderOptions(
+  signal?: AbortSignal,
+) {
   // PostgREST 默认 db-max-rows 为 1000，选项查询必须分页循环拉取（同 getQualityIssueRecordsForExport）
   const optionMap = new Map<string, QualityIssueOrderOption>()
   let from = 0
 
   while (true) {
     const to = from + EXPORT_PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('v_sales_order_project_options')
       .select(
         'project_no, customer, product_model, length_mm, customer_model, order_quantity, created_at',
@@ -433,6 +435,12 @@ export async function getQualityIssueRecordOrderOptions() {
       .order('created_at', { ascending: false })
       .order('project_no', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取订单项目号选项失败')

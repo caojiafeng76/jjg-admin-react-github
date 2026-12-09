@@ -7,7 +7,7 @@ import type {
 import { ClipboardDocumentListIcon } from '@heroicons/react/16/solid'
 import { Modal, Table } from 'antd'
 import dayjs from 'dayjs'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { isViewerRole } from '@/config/access'
 
 import { useAuth } from '@/contexts/useAuth'
@@ -21,13 +21,253 @@ import {
 } from './dashboardRenderUtils'
 import { getColumnKey, getTableColumnWidth } from './dashboardUtils'
 
-export function ProductionDetailModal({
+const OPERATION_SUMMARY_COLUMNS: TableColumnsType<OperationSummaryRow> = [
+  {
+    title: '工序',
+    dataIndex: 'operation',
+    key: 'operation',
+    width: 160,
+    render: renderText,
+  },
+  {
+    title: '合格数量',
+    dataIndex: 'qualifiedQuantity',
+    key: 'qualifiedQuantity',
+    width: 120,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '明细数',
+    dataIndex: 'detailCount',
+    key: 'detailCount',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+]
+
+const PRODUCTION_DETAIL_BASE_COLUMNS: TableColumnsType<ProductionDetailRow> = [
+  {
+    title: '日期',
+    dataIndex: 'orderDate',
+    key: 'orderDate',
+    width: 110,
+    fixed: 'left',
+    render: renderText,
+  },
+  {
+    title: '班次',
+    dataIndex: 'shift',
+    key: 'shift',
+    width: 80,
+    render: renderText,
+  },
+  {
+    title: '操作人',
+    dataIndex: 'operatorName',
+    key: 'operatorName',
+    width: 100,
+    render: renderText,
+  },
+  {
+    title: '岗位',
+    dataIndex: 'jobName',
+    key: 'jobName',
+    width: 110,
+    render: renderText,
+  },
+  {
+    title: '工序',
+    dataIndex: 'operation',
+    key: 'operation',
+    width: 100,
+    render: renderText,
+  },
+  {
+    title: '型号',
+    dataIndex: 'productModel',
+    key: 'productModel',
+    width: 110,
+    render: renderText,
+  },
+  {
+    title: '客户型号',
+    dataIndex: 'customerModel',
+    key: 'customerModel',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '长度',
+    dataIndex: 'lengthMm',
+    key: 'lengthMm',
+    width: 90,
+    align: 'right',
+    render: renderText,
+  },
+  {
+    title: '设备',
+    key: 'machine',
+    width: 150,
+    render: (_value, item) =>
+      renderText(
+        [item.unifiedDeviceNo, item.machineName].filter(Boolean).join(' / '),
+      ),
+  },
+  {
+    title: '来料接收数',
+    dataIndex: 'incomingQualifiedQuantity',
+    key: 'incomingQualifiedQuantity',
+    width: 100,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '合格数量',
+    dataIndex: 'qualifiedQuantity',
+    key: 'qualifiedQuantity',
+    width: 100,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '不合格数量',
+    dataIndex: 'defectQuantity',
+    key: 'defectQuantity',
+    width: 100,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '加工不良',
+    dataIndex: 'defectQuantity1',
+    key: 'defectQuantity1',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '加工原因',
+    dataIndex: 'defectReason1',
+    key: 'defectReason1',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '原料不良',
+    dataIndex: 'defectQuantity2',
+    key: 'defectQuantity2',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '原料原因',
+    dataIndex: 'defectReason2',
+    key: 'defectReason2',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '外协不良',
+    dataIndex: 'outsourceDefectQuantity',
+    key: 'outsourceDefectQuantity',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '外协原因',
+    dataIndex: 'outsourceDefectReason',
+    key: 'outsourceDefectReason',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '外协单位',
+    dataIndex: 'outsourceUnit',
+    key: 'outsourceUnit',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '调机不良',
+    dataIndex: 'setupDefectQuantity',
+    key: 'setupDefectQuantity',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '调机负责人',
+    dataIndex: 'setupResponsible',
+    key: 'setupResponsible',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '标准工时(秒)',
+    dataIndex: 'standardSeconds',
+    key: 'standardSeconds',
+    width: 110,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '合格工时(h)',
+    dataIndex: 'qualifiedHours',
+    key: 'qualifiedHours',
+    width: 110,
+    align: 'right',
+    render: renderHours,
+  },
+  {
+    title: '减分工时(h)',
+    dataIndex: 'defectHours',
+    key: 'defectHours',
+    width: 110,
+    align: 'right',
+    render: renderHours,
+  },
+  {
+    title: '工时(h)',
+    dataIndex: 'workHours',
+    key: 'workHours',
+    width: 90,
+    align: 'right',
+    render: renderHours,
+  },
+  {
+    title: '数据类别',
+    dataIndex: 'dataCategory',
+    key: 'dataCategory',
+    width: 90,
+    render: renderText,
+  },
+  {
+    title: '录入时间',
+    dataIndex: 'createdAt',
+    key: 'createdAt',
+    width: 150,
+    render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm'),
+  },
+  {
+    title: '备注',
+    dataIndex: 'remark',
+    key: 'remark',
+    width: 180,
+    render: renderText,
+  },
+]
+
+export const ProductionDetailModal = memo(({
   detail,
   onClose,
 }: {
   detail: SelectedJobDetail | null
   onClose: () => void
-}) {
+}) => {
   const { role } = useAuth()
   const isViewer = isViewerRole(role)
   const rows = useMemo<ProductionDetailRow[]>(
@@ -75,253 +315,22 @@ export function ProductionDetailModal({
     }),
     [rows],
   )
-  const operationSummaryColumns: TableColumnsType<OperationSummaryRow> = [
-    {
-      title: '工序',
-      dataIndex: 'operation',
-      key: 'operation',
-      width: 160,
-      render: renderText,
-    },
-    {
-      title: '合格数量',
-      dataIndex: 'qualifiedQuantity',
-      key: 'qualifiedQuantity',
-      width: 120,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '明细数',
-      dataIndex: 'detailCount',
-      key: 'detailCount',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-  ]
-  const baseColumns: TableColumnsType<ProductionDetailRow> = [
-    {
-      title: '日期',
-      dataIndex: 'orderDate',
-      key: 'orderDate',
-      width: 110,
-      fixed: 'left',
-      render: renderText,
-    },
-    {
-      title: '班次',
-      dataIndex: 'shift',
-      key: 'shift',
-      width: 80,
-      render: renderText,
-    },
-    {
-      title: '操作人',
-      dataIndex: 'operatorName',
-      key: 'operatorName',
-      width: 100,
-      render: renderText,
-    },
-    {
-      title: '岗位',
-      dataIndex: 'jobName',
-      key: 'jobName',
-      width: 110,
-      render: renderText,
-    },
-    {
-      title: '工序',
-      dataIndex: 'operation',
-      key: 'operation',
-      width: 100,
-      render: renderText,
-    },
-    {
-      title: '型号',
-      dataIndex: 'productModel',
-      key: 'productModel',
-      width: 110,
-      render: renderText,
-    },
-    {
-      title: '客户型号',
-      dataIndex: 'customerModel',
-      key: 'customerModel',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '长度',
-      dataIndex: 'lengthMm',
-      key: 'lengthMm',
-      width: 90,
-      align: 'right',
-      render: renderText,
-    },
-    {
-      title: '设备',
-      key: 'machine',
-      width: 150,
-      render: (_value, item) =>
-        renderText(
-          [item.unifiedDeviceNo, item.machineName].filter(Boolean).join(' / '),
-        ),
-    },
-    {
-      title: '来料接收数',
-      dataIndex: 'incomingQualifiedQuantity',
-      key: 'incomingQualifiedQuantity',
-      width: 100,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '合格数量',
-      dataIndex: 'qualifiedQuantity',
-      key: 'qualifiedQuantity',
-      width: 100,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '不合格数量',
-      dataIndex: 'defectQuantity',
-      key: 'defectQuantity',
-      width: 100,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '加工不良',
-      dataIndex: 'defectQuantity1',
-      key: 'defectQuantity1',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '加工原因',
-      dataIndex: 'defectReason1',
-      key: 'defectReason1',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '原料不良',
-      dataIndex: 'defectQuantity2',
-      key: 'defectQuantity2',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '原料原因',
-      dataIndex: 'defectReason2',
-      key: 'defectReason2',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '外协不良',
-      dataIndex: 'outsourceDefectQuantity',
-      key: 'outsourceDefectQuantity',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '外协原因',
-      dataIndex: 'outsourceDefectReason',
-      key: 'outsourceDefectReason',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '外协单位',
-      dataIndex: 'outsourceUnit',
-      key: 'outsourceUnit',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '调机不良',
-      dataIndex: 'setupDefectQuantity',
-      key: 'setupDefectQuantity',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '调机负责人',
-      dataIndex: 'setupResponsible',
-      key: 'setupResponsible',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '标准工时(秒)',
-      dataIndex: 'standardSeconds',
-      key: 'standardSeconds',
-      width: 110,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '合格工时(h)',
-      dataIndex: 'qualifiedHours',
-      key: 'qualifiedHours',
-      width: 110,
-      align: 'right',
-      render: renderHours,
-    },
-    {
-      title: '减分工时(h)',
-      dataIndex: 'defectHours',
-      key: 'defectHours',
-      width: 110,
-      align: 'right',
-      render: renderHours,
-    },
-    {
-      title: '工时(h)',
-      dataIndex: 'workHours',
-      key: 'workHours',
-      width: 90,
-      align: 'right',
-      render: renderHours,
-    },
-    {
-      title: '数据类别',
-      dataIndex: 'dataCategory',
-      key: 'dataCategory',
-      width: 90,
-      render: renderText,
-    },
-    {
-      title: '录入时间',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      width: 150,
-      render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm'),
-    },
-    {
-      title: '备注',
-      dataIndex: 'remark',
-      key: 'remark',
-      width: 180,
-      render: renderText,
-    },
-  ]
-  const columns: TableColumnsType<ProductionDetailRow> = isViewer
-    ? baseColumns.filter(
-        column =>
-          !VIEWER_PRODUCTION_DETAIL_HIDDEN_COLUMN_KEYS.has(
-            getColumnKey(column),
-          ),
-      )
-    : baseColumns
-  const productionDetailScrollX = getTableColumnWidth(columns)
+  const columns = useMemo<TableColumnsType<ProductionDetailRow>>(
+    () =>
+      isViewer
+        ? PRODUCTION_DETAIL_BASE_COLUMNS.filter(
+            column =>
+              !VIEWER_PRODUCTION_DETAIL_HIDDEN_COLUMN_KEYS.has(
+                getColumnKey(column),
+              ),
+          )
+        : PRODUCTION_DETAIL_BASE_COLUMNS,
+    [isViewer],
+  )
+  const productionDetailScrollX = useMemo(
+    () => getTableColumnWidth(columns),
+    [columns],
+  )
 
   return (
     <Modal
@@ -392,7 +401,7 @@ export function ProductionDetailModal({
               rowKey="key"
               bordered
               size="small"
-              columns={operationSummaryColumns}
+              columns={OPERATION_SUMMARY_COLUMNS}
               dataSource={operationSummaryRows}
               rowClassName={zebraRowClassName}
               locale={{ emptyText: <TableEmpty title="暂无工序汇总" /> }}
@@ -424,4 +433,4 @@ export function ProductionDetailModal({
       )}
     </Modal>
   )
-}
+})

@@ -2,6 +2,7 @@ import type { WorkshopOrderStatus } from './orderStatus'
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { queryConfig } from '@/config/queryClient'
+import { SALES_ORDER_PROJECT_NOS_KEY } from '@/features/production-order/useSalesOrdersProjectNos'
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
 import {
   createWorkshopOrder,
@@ -76,7 +77,7 @@ export function useCreateWorkshopOrder() {
     mutationFn: createWorkshopOrder,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
-      ['process-standards', 'project-nos'],
+      [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
 }
@@ -86,7 +87,7 @@ export function useUpdateWorkshopOrder() {
     mutationFn: updateWorkshopOrder,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
-      ['process-standards', 'project-nos'],
+      [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
 }
@@ -96,7 +97,7 @@ export function useBatchUpdateWorkshopOrderStatuses() {
     mutationFn: updateWorkshopOrderStatuses,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
-      ['process-standards', 'project-nos'],
+      [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
 }
@@ -106,7 +107,7 @@ export function useCreateWorkshopOrdersBatch() {
     mutationFn: createWorkshopOrdersBatch,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
-      ['process-standards', 'project-nos'],
+      [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
 }
@@ -116,7 +117,7 @@ export function useDeleteWorkshopOrders() {
     mutationFn: deleteWorkshopOrders,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
-      ['process-standards', 'project-nos'],
+      [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
 }

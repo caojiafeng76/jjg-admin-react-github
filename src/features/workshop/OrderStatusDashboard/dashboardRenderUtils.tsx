@@ -315,9 +315,11 @@ export function renderJobOutputCell({
   record: OrderStatusDashboardItem
 }) {
   const quantity = Number(record.jobOutputs[jobName] || 0)
-  const detailCount = record.productionDetails.filter(
-    item => item.jobName === jobName,
-  ).length
+  const detailCount
+    = record.jobDetailCounts?.[jobName]
+      ?? record.productionDetails.filter(
+        item => item.jobName === jobName,
+      ).length
 
   if (quantity <= 0) {
     if (detailCount === 0) {

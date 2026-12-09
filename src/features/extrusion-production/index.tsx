@@ -318,16 +318,20 @@ export default function ExtrusionProductionPage() {
         </Splitter>
       </div>
 
-      <ExtrusionProductionForm
-        open={isModalOpen}
-        onCancel={handleCloseModal}
-        onSubmit={handleSubmit}
-        initialValues={editingRecord}
-        loading={isSubmitting}
-        currentUploader={currentUploader}
-        canAudit={canAudit}
-        formError={formError}
-      />
+      {isModalOpen
+        ? (
+            <ExtrusionProductionForm
+              open
+              onCancel={handleCloseModal}
+              onSubmit={handleSubmit}
+              initialValues={editingRecord}
+              loading={isSubmitting}
+              currentUploader={currentUploader}
+              canAudit={canAudit}
+              formError={formError}
+            />
+          )
+        : null}
     </div>
   )
 }

@@ -69,12 +69,14 @@ export async function getAttendanceDetails({
   name,
   startDate,
   endDate,
+  signal,
 }: {
   page: number
   pageSize: number
   name?: string
   startDate?: string
   endDate?: string
+  signal?: AbortSignal
 }) {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
@@ -93,11 +95,17 @@ export async function getAttendanceDetails({
     query = query.lte('date', endDate)
   }
 
-  const { data, error, count } = await query
+  query = query
     .order('name', { ascending: true })
     .order('date', { ascending: true })
     .order('time', { ascending: true })
     .range(from, to)
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error, count } = await query
 
   if (error) {
     throw handleApiError(error, '获取考勤明细列表失败')
@@ -164,17 +172,25 @@ export async function getAttendanceShiftStats({
   startDate,
   endDate,
   name,
+  signal,
 }: {
   startDate?: string
   endDate?: string
   name?: string
+  signal?: AbortSignal
 }) {
   const db = supabase as unknown as AttendanceDetailsTable
-  const { data, error } = await db.rpc('get_attendance_shift_stats', {
+  let query = db.rpc('get_attendance_shift_stats', {
     p_start_date: startDate || null,
     p_end_date: endDate || null,
     p_name: name || null,
   })
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error } = await query
 
   if (error) {
     throw handleApiError(error, '获取考勤统计失败')
@@ -187,17 +203,25 @@ export async function getAttendanceLateEarlyStats({
   startDate,
   endDate,
   name,
+  signal,
 }: {
   startDate?: string
   endDate?: string
   name?: string
+  signal?: AbortSignal
 }) {
   const db = supabase as unknown as AttendanceDetailsTable
-  const { data, error } = await db.rpc('get_attendance_late_early_stats', {
+  let query = db.rpc('get_attendance_late_early_stats', {
     p_start_date: startDate || null,
     p_end_date: endDate || null,
     p_name: name || null,
   })
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error } = await query
 
   if (error) {
     throw handleApiError(error, '获取迟到早退统计失败')
@@ -220,10 +244,12 @@ export async function getAttendanceMonthlyExportData({
   year,
   month,
   name,
+  signal,
 }: {
   year: number
   month: number
   name?: string
+  signal?: AbortSignal
 }) {
   const startDate = formatMonthDate(year, month, 1)
   const endDate = formatMonthDate(
@@ -249,10 +275,16 @@ export async function getAttendanceMonthlyExportData({
   let employeeIds: string[] | null = null
 
   if (normalizedName) {
-    const { data: employees, error: employeeError } = await supabase
+    let employeeQuery = supabase
       .from('employees')
       .select('id')
       .ilike('name', `%${normalizedName}%`)
+
+    if (signal) {
+      employeeQuery = employeeQuery.abortSignal(signal)
+    }
+
+    const { data: employees, error: employeeError } = await employeeQuery
 
     if (employeeError) {
       throw handleApiError(employeeError, '获取月度出勤数据失败')
@@ -282,6 +314,10 @@ export async function getAttendanceMonthlyExportData({
 
     if (employeeIds) {
       query = query.in('employee_id', employeeIds)
+    }
+
+    if (signal) {
+      query = query.abortSignal(signal)
     }
 
     const { data, error } = await query

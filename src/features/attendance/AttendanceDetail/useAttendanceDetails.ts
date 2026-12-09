@@ -30,7 +30,8 @@ export function useAttendanceDetailsList({
 }) {
   return useQuery({
     queryKey: [ATTENDANCE_DETAILS_KEY, page, pageSize, searchParams],
-    queryFn: () => getAttendanceDetails({ page, pageSize, ...searchParams }),
+    queryFn: ({ signal }) =>
+      getAttendanceDetails({ page, pageSize, ...searchParams, signal }),
     placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
@@ -75,7 +76,8 @@ export function useAttendanceShiftStats({
 }) {
   return useQuery({
     queryKey: [ATTENDANCE_DETAILS_KEY, 'stats', { startDate, endDate, name }],
-    queryFn: () => getAttendanceShiftStats({ startDate, endDate, name }),
+    queryFn: ({ signal }) =>
+      getAttendanceShiftStats({ startDate, endDate, name, signal }),
     ...queryConfig.list,
   })
 }
@@ -95,7 +97,8 @@ export function useAttendanceLateEarlyStats({
       'late-early-stats',
       { startDate, endDate, name },
     ],
-    queryFn: () => getAttendanceLateEarlyStats({ startDate, endDate, name }),
+    queryFn: ({ signal }) =>
+      getAttendanceLateEarlyStats({ startDate, endDate, name, signal }),
     ...queryConfig.list,
   })
 }
@@ -113,7 +116,8 @@ export function useAttendanceMonthlyExportData({
 }) {
   return useQuery({
     queryKey: [ATTENDANCE_DETAILS_KEY, 'monthly-export', { year, month, name }],
-    queryFn: () => getAttendanceMonthlyExportData({ year, month, name }),
+    queryFn: ({ signal }) =>
+      getAttendanceMonthlyExportData({ year, month, name, signal }),
     enabled: enabled !== false,
     ...queryConfig.detail,
   })

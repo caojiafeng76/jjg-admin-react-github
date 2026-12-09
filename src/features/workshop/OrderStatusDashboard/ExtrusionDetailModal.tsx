@@ -6,7 +6,7 @@ import type {
 import { FireIcon } from '@heroicons/react/16/solid'
 import { Modal, Table } from 'antd'
 import dayjs from 'dayjs'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import StatusPill from '@/ui/StatusPill'
 import { TableEmpty } from '@/ui/TableState'
 
@@ -16,13 +16,98 @@ import {
   renderText,
 } from './dashboardRenderUtils'
 
-export function ExtrusionDetailModal({
+const EXTRUSION_DETAIL_COLUMNS: TableColumnsType<ExtrusionDetailRow> = [
+  {
+    title: '生产日期',
+    dataIndex: 'productionDate',
+    key: 'productionDate',
+    width: 110,
+    fixed: 'left',
+    render: (value: string) => dayjs(value).format('YYYY-MM-DD'),
+  },
+  {
+    title: '班次',
+    dataIndex: 'shift',
+    key: 'shift',
+    width: 70,
+    render: renderText,
+  },
+  {
+    title: '班组长',
+    dataIndex: 'shiftLeaderName',
+    key: 'shiftLeaderName',
+    width: 100,
+    render: renderText,
+  },
+  {
+    title: '实际产出长度(mm)',
+    dataIndex: 'actualOutputLengthMm',
+    key: 'actualOutputLengthMm',
+    width: 130,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '订单要求长度(mm)',
+    dataIndex: 'orderLengthMm',
+    key: 'orderLengthMm',
+    width: 130,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '实际产出数量',
+    dataIndex: 'actualQuantity',
+    key: 'actualQuantity',
+    width: 110,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '理论支数',
+    dataIndex: 'theoreticalOutputCount',
+    key: 'theoreticalOutputCount',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '实际产出重量(kg)',
+    dataIndex: 'actualOutputWeightKg',
+    key: 'actualOutputWeightKg',
+    width: 140,
+    align: 'right',
+    render: (value: number) => Number(value || 0).toFixed(2),
+  },
+  {
+    title: '成材率(%)',
+    dataIndex: 'materialYield',
+    key: 'materialYield',
+    width: 100,
+    align: 'right',
+    render: (value: number) => (value > 0 ? `${value.toFixed(2)}%` : '-'),
+  },
+  {
+    title: '审核状态',
+    dataIndex: 'isAudited',
+    key: 'isAudited',
+    width: 90,
+    align: 'center',
+    render: (value: boolean) => (
+      <StatusPill tone={value ? 'success' : 'warning'}>
+        {value ? '已审核' : '未审核'}
+      </StatusPill>
+    ),
+  },
+]
+
+export const ExtrusionDetailModal = memo(({
   detail,
   onClose,
 }: {
   detail: SelectedExtrusionDetail | null
   onClose: () => void
-}) {
+}) => {
   const rows = useMemo<ExtrusionDetailRow[]>(
     () =>
       (detail?.record.extrusionDetails ?? []).map((item, index) => ({
@@ -46,91 +131,6 @@ export function ExtrusionDetailModal({
         0,
       ) / totalTheoreticalCount
       : 0
-
-  const columns: TableColumnsType<ExtrusionDetailRow> = [
-    {
-      title: '生产日期',
-      dataIndex: 'productionDate',
-      key: 'productionDate',
-      width: 110,
-      fixed: 'left',
-      render: (value: string) => dayjs(value).format('YYYY-MM-DD'),
-    },
-    {
-      title: '班次',
-      dataIndex: 'shift',
-      key: 'shift',
-      width: 70,
-      render: renderText,
-    },
-    {
-      title: '班组长',
-      dataIndex: 'shiftLeaderName',
-      key: 'shiftLeaderName',
-      width: 100,
-      render: renderText,
-    },
-    {
-      title: '实际产出长度(mm)',
-      dataIndex: 'actualOutputLengthMm',
-      key: 'actualOutputLengthMm',
-      width: 130,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '订单要求长度(mm)',
-      dataIndex: 'orderLengthMm',
-      key: 'orderLengthMm',
-      width: 130,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '实际产出数量',
-      dataIndex: 'actualQuantity',
-      key: 'actualQuantity',
-      width: 110,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '理论支数',
-      dataIndex: 'theoreticalOutputCount',
-      key: 'theoreticalOutputCount',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '实际产出重量(kg)',
-      dataIndex: 'actualOutputWeightKg',
-      key: 'actualOutputWeightKg',
-      width: 140,
-      align: 'right',
-      render: (value: number) => Number(value || 0).toFixed(2),
-    },
-    {
-      title: '成材率(%)',
-      dataIndex: 'materialYield',
-      key: 'materialYield',
-      width: 100,
-      align: 'right',
-      render: (value: number) => (value > 0 ? `${value.toFixed(2)}%` : '-'),
-    },
-    {
-      title: '审核状态',
-      dataIndex: 'isAudited',
-      key: 'isAudited',
-      width: 90,
-      align: 'center',
-      render: (value: boolean) => (
-        <StatusPill tone={value ? 'success' : 'warning'}>
-          {value ? '已审核' : '未审核'}
-        </StatusPill>
-      ),
-    },
-  ]
 
   return (
     <Modal
@@ -215,7 +215,7 @@ export function ExtrusionDetailModal({
               rowKey="key"
               bordered
               size="small"
-              columns={columns}
+              columns={EXTRUSION_DETAIL_COLUMNS}
               dataSource={rows}
               rowClassName={zebraRowClassName}
               locale={{ emptyText: <TableEmpty title="暂无挤压明细" /> }}
@@ -227,4 +227,4 @@ export function ExtrusionDetailModal({
       )}
     </Modal>
   )
-}
+})

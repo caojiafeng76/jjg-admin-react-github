@@ -9,6 +9,6 @@ export function useWorkshopMiscMaterialsCategories() {
     queryKey: workshopMiscMaterialsKeys.categories.all,
     queryFn: getWorkshopMiscMaterialsCategories,
     throwOnError: false,
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }

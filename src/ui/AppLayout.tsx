@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import type { PageTab } from './pageTabsUtils'
 import AppHeader from '@ui/AppHeader'
-
+import Loading from '@ui/Loading'
 import MainMenu from '@ui/MainMenu'
 import { App, Layout, Spin, theme } from 'antd'
 import {
   Activity,
-
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -18,10 +19,12 @@ import { getDefaultHomeByRole, isEmployeeSideRole } from '@/config/access'
 import { useAuth } from '@/contexts/useAuth'
 import { usePermissionContext } from '@/contexts/usePermissionContext'
 import { translateErrorMessage } from '@/utils/errorHandler'
+
 import AppLogo from './AppLogo'
-import EmployeeMobileLayout from './EmployeeMobileLayout'
 import PageTabs from './PageTabs'
 import { getLocationKey } from './pageTabsUtils'
+
+const EmployeeMobileLayout = lazy(() => import('./EmployeeMobileLayout'))
 
 const { Content, Sider } = Layout
 
@@ -32,15 +35,11 @@ export default function AppLayout() {
   const { message: messageApi } = App.useApp()
   const [collapsed, setCollapsed] = useState(false)
   const location = useLocation()
-  const [isNavigating, setIsNavigating] = useState(false)
-  const [permLoadBlock, setPermLoadBlock] = useState(false)
-  const prevPermLoadingRef = useRef(false)
-  const [pageTabs, setPageTabs] = useState<PageTab[]>([])
+  const pageTabsRef = useRef<PageTab[]>([])
+  const [tabKeys, setTabKeys] = useState<string[]>([])
   const [cachedOutlets, setCachedOutlets] = useState<Record<string, ReactNode>>(
     {},
   )
-  const prevPathnameRef = useRef(location.pathname)
-  const cachedOutletsRef = useRef(cachedOutlets)
   const {
     token: { colorBgContainer },
   } = theme.useToken()
@@ -65,17 +64,29 @@ export default function AppLayout() {
     [visibleOutlets],
   )
 
-  function onToggleCollapse() {
-    setCollapsed(!collapsed)
-  }
-
-  const handleTabsChange = useCallback((nextTabs: PageTab[]) => {
-    setPageTabs(nextTabs)
+  const onToggleCollapse = useCallback(() => {
+    setCollapsed(prev => !prev)
   }, [])
 
-  useEffect(() => {
-    cachedOutletsRef.current = cachedOutlets
-  }, [cachedOutlets])
+  // 仅在标签页 key 集合增删时同步 state；筛选/翻页导致 tab.href 变化时
+  // 只更新 ref，避免触发 AppLayout → MainMenu / AppHeader 连锁重渲染。
+  const handleTabsChange = useCallback((nextTabs: PageTab[]) => {
+    pageTabsRef.current = nextTabs
+    setTabKeys((currentKeys) => {
+      if (
+        currentKeys.length === nextTabs.length
+        && currentKeys.every((key, index) => key === nextTabs[index]?.key)
+      ) {
+        return currentKeys
+      }
+
+      return nextTabs.map(tab => tab.key)
+    })
+  }, [])
+
+  const getTabHref = useCallback((path: string) => {
+    return pageTabsRef.current.find(tab => tab.key === path)?.href
+  }, [])
 
   useEffect(() => {
     // 根路径只承载异步首页重定向，缓存后会在隐藏状态继续触发 Navigate。
@@ -94,7 +105,7 @@ export default function AppLayout() {
   }, [activeKey, location.pathname, outlet])
 
   useEffect(() => {
-    const availableKeys = new Set(pageTabs.map(tab => tab.key))
+    const availableKeys = new Set(tabKeys)
     availableKeys.add(activeKey)
 
     setCachedOutlets((currentOutlets) => {
@@ -106,31 +117,7 @@ export default function AppLayout() {
         ? currentOutlets
         : nextOutlets
     })
-  }, [activeKey, pageTabs])
-
-  useEffect(() => {
-    if (prevPathnameRef.current !== location.pathname) {
-      const nextActiveKey = getLocationKey(location, homeKey)
-      setIsNavigating(!cachedOutletsRef.current[nextActiveKey])
-      prevPathnameRef.current = location.pathname
-
-      const timer = setTimeout(() => {
-        setIsNavigating(false)
-      }, 150)
-
-      return () => clearTimeout(timer)
-    }
-  }, [homeKey, location])
-
-  useEffect(() => {
-    if (permLoading && !prevPermLoadingRef.current) {
-      setPermLoadBlock(true)
-    }
-    else if (!permLoading && prevPermLoadingRef.current) {
-      setPermLoadBlock(false)
-    }
-    prevPermLoadingRef.current = permLoading
-  }, [permLoading])
+  }, [activeKey, tabKeys])
 
   useEffect(() => {
     if (!error)
@@ -142,7 +129,11 @@ export default function AppLayout() {
   }, [error, messageApi, clearError])
 
   if (isEmployeeSideRole(role)) {
-    return <EmployeeMobileLayout />
+    return (
+      <Suspense fallback={<Loading />}>
+        <EmployeeMobileLayout />
+      </Suspense>
+    )
   }
 
   return (
@@ -158,7 +149,7 @@ export default function AppLayout() {
         <div className="flex h-full flex-col overflow-hidden">
           <AppLogo collapsed={collapsed} />
           <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
-            <MainMenu tabs={pageTabs} />
+            <MainMenu getTabHref={getTabHref} />
           </div>
         </div>
       </Sider>
@@ -177,27 +168,7 @@ export default function AppLayout() {
             position: 'relative',
           }}
         >
-          {isNavigating && (
-            <div
-              className="bg-white/80 dark:bg-black/60"
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                zIndex: 10,
-                borderRadius: 12,
-                backdropFilter: 'blur(2px)',
-              }}
-            >
-              <Spin size="large" description="切换中..." />
-            </div>
-          )}
-          {permLoadBlock && (
+          {permLoading && (
             <div
               className="bg-white/80 dark:bg-black/60"
               style={{

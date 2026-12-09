@@ -1,5 +1,4 @@
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import QRCodeImport from 'react-qr-code'
 
 import { getWorkshopOrderQrValue } from './workshopOrderQr'
@@ -65,17 +64,23 @@ export function getWorkshopOrderQrPngDataUrl(orderId: string) {
   }
 
   const qrValue = getWorkshopOrderQrValue(orderId)
-  const svgMarkup = renderToStaticMarkup(
-    createElement(QRCodeComponent, {
-      value: qrValue,
-      size: QR_IMAGE_SIZE,
-      bgColor: '#FFFFFF',
-      fgColor: '#000000',
-      level: 'M',
-    }),
-  )
+  const qrImagePromise = (async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const svgMarkup = renderToStaticMarkup(
+      createElement(QRCodeComponent, {
+        value: qrValue,
+        size: QR_IMAGE_SIZE,
+        bgColor: '#FFFFFF',
+        fgColor: '#000000',
+        level: 'M',
+      }),
+    )
+    return svgMarkupToPngDataUrl(svgMarkup)
+  })().catch((error) => {
+    qrImageCache.delete(orderId)
+    throw error
+  })
 
-  const qrImagePromise = svgMarkupToPngDataUrl(svgMarkup)
   qrImageCache.set(orderId, qrImagePromise)
 
   return qrImagePromise

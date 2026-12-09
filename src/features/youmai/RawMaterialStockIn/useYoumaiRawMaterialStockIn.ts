@@ -63,13 +63,17 @@ export function useCreateYoumaiRawMaterialStockIn() {
   })
 }
 
-export function useDeleteYoumaiRawMaterialStockIn() {
+export function useDeleteYoumaiRawMaterialStockIn(options?: {
+  skipInvalidation?: boolean
+}) {
   return useMutationWithInvalidation({
     mutationFn: deleteYoumaiRawMaterialStockIn,
-    invalidateQueries: [
-      youmaiKeys.rawMaterialStockIn.all,
-      youmaiKeys.rawMaterialInventory.all,
-    ],
+    invalidateQueries: options?.skipInvalidation
+      ? []
+      : [
+          youmaiKeys.rawMaterialStockIn.all,
+          youmaiKeys.rawMaterialInventory.all,
+        ],
   })
 }
 

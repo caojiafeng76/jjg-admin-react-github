@@ -245,6 +245,7 @@ export interface OrderStatusJobColumn {
 export interface OrderStatusDashboardItem extends WorkshopOrder {
   id: string
   jobOutputs: Record<string, number>
+  jobDetailCounts?: Record<string, number>
   productionDetails: OrderStatusProductionDetail[]
   totalIncomingQuantity: number
   totalQualifiedQuantity: number

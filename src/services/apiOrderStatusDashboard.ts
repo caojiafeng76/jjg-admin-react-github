@@ -197,27 +197,29 @@ async function getOrderStatusDashboardRpcResult({
   return (data || {}) as OrderStatusDashboardRpcResult
 }
 
-export async function getOrderStatusDashboard({
+export interface OrderStatusDashboardRawData {
+  rpcResult: OrderStatusDashboardRpcResult
+  packagingRows: PackagingDashboardWorkOrderRow[]
+}
+
+export async function getOrderStatusDashboardRaw({
   page,
   pageSize,
   filters,
-  processRows,
   signal,
 }: {
   page: number
   pageSize: number
   filters?: OrderStatusDashboardFilters
-  processRows?: ProcessStandardJobRow[]
   signal?: AbortSignal
-}): Promise<OrderStatusDashboardResult> {
-  // 外部（如 React Query 缓存）已提供岗位行时跳过全表查询；
-  // 未提供时保持原行为（内部按 1000 行/页循环拉取）。
-  const [rpcResult, resolvedProcessRows] = await Promise.all([
-    getOrderStatusDashboardRpcResult({ page, pageSize, filters, signal }),
-    processRows ?? getAllProcessStandardJobRows(signal),
-  ])
+}): Promise<OrderStatusDashboardRawData> {
+  const rpcResult = await getOrderStatusDashboardRpcResult({
+    page,
+    pageSize,
+    filters,
+    signal,
+  })
   const orders = rpcResult.items ?? []
-  const total = rpcResult.total ?? 0
   const projectNos = Array.from(
     new Set(
       orders
@@ -229,9 +231,26 @@ export async function getOrderStatusDashboard({
     = projectNos.length > 0
       ? await getPackagingWorkOrderRowsByProjectNos({ projectNos, signal })
       : []
+
+  return {
+    rpcResult,
+    packagingRows,
+  }
+}
+
+export function mergeOrderStatusDashboardData({
+  rawData,
+  processRows,
+}: {
+  rawData: OrderStatusDashboardRawData
+  processRows: ProcessStandardJobRow[]
+}): OrderStatusDashboardResult {
+  const { rpcResult, packagingRows } = rawData
+  const orders = rpcResult.items ?? []
+  const total = rpcResult.total ?? 0
   const packagingDetailsByProjectNo
     = groupPackagingRowsByProjectNo(packagingRows)
-  const processJobIndex = buildProcessJobIndex(resolvedProcessRows)
+  const processJobIndex = buildProcessJobIndex(processRows)
   const jobColumns = buildJobColumns(processJobIndex)
 
   const items = orders.map<OrderStatusDashboardItem>((order) => {
@@ -243,6 +262,7 @@ export async function getOrderStatusDashboard({
     const jobOutputs = Object.fromEntries(
       jobColumns.map(column => [column.key, 0]),
     ) as Record<string, number>
+    const jobDetailCounts: Record<string, number> = {}
     const productionDetails: OrderStatusProductionDetail[] = []
 
     for (const row of relatedRows) {
@@ -266,15 +286,18 @@ export async function getOrderStatusDashboard({
           jobOutputs[jobName] = (jobOutputs[jobName] || 0) + qualifiedQuantity
         }
 
+        jobDetailCounts[jobName] = (jobDetailCounts[jobName] || 0) + 1
         productionDetails.push(buildProductionDetail(row, jobName))
       }
     }
 
     if (packagingDetails.length > 0) {
       jobOutputs[PACKAGING_JOB_NAME] = packagingDetails.reduce(
-        (total, detail) => total + Number(detail.qualifiedQuantity || 0),
+        (sum, detail) => sum + Number(detail.qualifiedQuantity || 0),
         0,
       )
+      jobDetailCounts[PACKAGING_JOB_NAME]
+        = (jobDetailCounts[PACKAGING_JOB_NAME] || 0) + packagingDetails.length
       productionDetails.push(...packagingDetails)
     }
 
@@ -294,6 +317,7 @@ export async function getOrderStatusDashboard({
       ...order,
       id: order.id || projectNo || crypto.randomUUID(),
       jobOutputs,
+      jobDetailCounts,
       productionDetails,
       totalIncomingQuantity: Number(order.totalIncomingQuantity || 0),
       totalQualifiedQuantity: Number(order.totalQualifiedQuantity || 0),
@@ -347,6 +371,32 @@ export async function getOrderStatusDashboard({
   }
 }
 
+export async function getOrderStatusDashboard({
+  page,
+  pageSize,
+  filters,
+  processRows,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  filters?: OrderStatusDashboardFilters
+  processRows?: ProcessStandardJobRow[]
+  signal?: AbortSignal
+}): Promise<OrderStatusDashboardResult> {
+  // 外部（如 React Query 缓存）已提供岗位行时跳过全表查询；
+  // 未提供时保持原行为（内部按 1000 行/页循环拉取）。
+  const [rawData, resolvedProcessRows] = await Promise.all([
+    getOrderStatusDashboardRaw({ page, pageSize, filters, signal }),
+    processRows ?? getAllProcessStandardJobRows(signal),
+  ])
+
+  return mergeOrderStatusDashboardData({
+    rawData,
+    processRows: resolvedProcessRows,
+  })
+}
+
 // RPC get_order_status_dashboard_v2 内部对 page_size 做了 least(..., 200) 截断，
 // 导出必须按 200/页循环拉取，避免超过 200 条订单时导出不全。
 const ORDER_STATUS_DASHBOARD_EXPORT_PAGE_SIZE = 200
@@ -354,15 +404,21 @@ const ORDER_STATUS_DASHBOARD_EXPORT_PAGE_SIZE = 200
 export async function getOrderStatusDashboardForExport({
   filters,
   total,
+  processRows,
   signal,
 }: {
   filters?: OrderStatusDashboardFilters
   total: number
+  processRows?: ProcessStandardJobRow[]
   signal?: AbortSignal
 }) {
   if (total <= 0) {
     return []
   }
+
+  // 整个导出过程复用同一份岗位字典，避免每页重复全表扫描 process_standards。
+  const resolvedProcessRows
+    = processRows ?? (await getAllProcessStandardJobRows(signal))
 
   const items: OrderStatusDashboardItem[] = []
   let collected = 0
@@ -372,6 +428,7 @@ export async function getOrderStatusDashboardForExport({
       filters,
       page: collected / ORDER_STATUS_DASHBOARD_EXPORT_PAGE_SIZE + 1,
       pageSize: ORDER_STATUS_DASHBOARD_EXPORT_PAGE_SIZE,
+      processRows: resolvedProcessRows,
       signal,
     })
     const pageItems = result.items ?? []

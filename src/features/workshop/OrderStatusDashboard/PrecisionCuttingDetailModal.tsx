@@ -6,7 +6,7 @@ import type {
 import { ScissorsIcon } from '@heroicons/react/16/solid'
 import { Modal, Table } from 'antd'
 import dayjs from 'dayjs'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import StatusPill from '@/ui/StatusPill'
 import { TableEmpty } from '@/ui/TableState'
 
@@ -16,13 +16,133 @@ import {
   renderText,
 } from './dashboardRenderUtils'
 
-export function PrecisionCuttingDetailModal({
+const PRECISION_CUTTING_DETAIL_COLUMNS: TableColumnsType<PrecisionCuttingDetailRow> = [
+  {
+    title: '转移时间',
+    dataIndex: 'createdAt',
+    key: 'createdAt',
+    width: 150,
+    fixed: 'left',
+    render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm'),
+  },
+  {
+    title: '接收车间',
+    dataIndex: 'targetWorkshop',
+    key: 'targetWorkshop',
+    width: 100,
+    render: renderText,
+  },
+  {
+    title: '精切数量',
+    dataIndex: 'transferQuantity',
+    key: 'transferQuantity',
+    width: 100,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '长料长度',
+    dataIndex: 'longMaterialLengthMm',
+    key: 'longMaterialLengthMm',
+    width: 100,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '长料支数',
+    dataIndex: 'longMaterialQuantity',
+    key: 'longMaterialQuantity',
+    width: 100,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '原料不良',
+    dataIndex: 'rawMaterialDefectCount',
+    key: 'rawMaterialDefectCount',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '加工不良',
+    dataIndex: 'processingDefectCount',
+    key: 'processingDefectCount',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '外协不良',
+    dataIndex: 'outsourceDefectQuantity',
+    key: 'outsourceDefectQuantity',
+    width: 90,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '不良原因',
+    dataIndex: 'defectReason',
+    key: 'defectReason',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '责任工序',
+    dataIndex: 'responsibleProcess',
+    key: 'responsibleProcess',
+    width: 110,
+    render: renderText,
+  },
+  {
+    title: '责任人',
+    dataIndex: 'processOwner',
+    key: 'processOwner',
+    width: 100,
+    render: renderText,
+  },
+  {
+    title: '操作人',
+    dataIndex: 'operatorNames',
+    key: 'operatorNames',
+    width: 140,
+    render: (value: string[]) => renderText(value.join('、')),
+  },
+  {
+    title: '接收人',
+    dataIndex: 'recipientName',
+    key: 'recipientName',
+    width: 100,
+    render: renderText,
+  },
+  {
+    title: '审核状态',
+    dataIndex: 'isAudited',
+    key: 'isAudited',
+    width: 90,
+    align: 'center',
+    render: (value: boolean) => (
+      <StatusPill tone={value ? 'success' : 'warning'}>
+        {value ? '已审核' : '未审核'}
+      </StatusPill>
+    ),
+  },
+  {
+    title: '备注',
+    dataIndex: 'remark',
+    key: 'remark',
+    width: 160,
+    render: renderText,
+  },
+]
+
+export const PrecisionCuttingDetailModal = memo(({
   detail,
   onClose,
 }: {
   detail: SelectedPrecisionCuttingDetail | null
   onClose: () => void
-}) {
+}) => {
   const rows = useMemo<PrecisionCuttingDetailRow[]>(
     () =>
       (detail?.record.precisionCuttingDetails ?? []).map(item => ({
@@ -54,125 +174,6 @@ export function PrecisionCuttingDetailModal({
     }),
     [rows],
   )
-  const columns: TableColumnsType<PrecisionCuttingDetailRow> = [
-    {
-      title: '转移时间',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      width: 150,
-      fixed: 'left',
-      render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm'),
-    },
-    {
-      title: '接收车间',
-      dataIndex: 'targetWorkshop',
-      key: 'targetWorkshop',
-      width: 100,
-      render: renderText,
-    },
-    {
-      title: '精切数量',
-      dataIndex: 'transferQuantity',
-      key: 'transferQuantity',
-      width: 100,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '长料长度',
-      dataIndex: 'longMaterialLengthMm',
-      key: 'longMaterialLengthMm',
-      width: 100,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '长料支数',
-      dataIndex: 'longMaterialQuantity',
-      key: 'longMaterialQuantity',
-      width: 100,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '原料不良',
-      dataIndex: 'rawMaterialDefectCount',
-      key: 'rawMaterialDefectCount',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '加工不良',
-      dataIndex: 'processingDefectCount',
-      key: 'processingDefectCount',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '外协不良',
-      dataIndex: 'outsourceDefectQuantity',
-      key: 'outsourceDefectQuantity',
-      width: 90,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '不良原因',
-      dataIndex: 'defectReason',
-      key: 'defectReason',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '责任工序',
-      dataIndex: 'responsibleProcess',
-      key: 'responsibleProcess',
-      width: 110,
-      render: renderText,
-    },
-    {
-      title: '责任人',
-      dataIndex: 'processOwner',
-      key: 'processOwner',
-      width: 100,
-      render: renderText,
-    },
-    {
-      title: '操作人',
-      dataIndex: 'operatorNames',
-      key: 'operatorNames',
-      width: 140,
-      render: (value: string[]) => renderText(value.join('、')),
-    },
-    {
-      title: '接收人',
-      dataIndex: 'recipientName',
-      key: 'recipientName',
-      width: 100,
-      render: renderText,
-    },
-    {
-      title: '审核状态',
-      dataIndex: 'isAudited',
-      key: 'isAudited',
-      width: 90,
-      align: 'center',
-      render: (value: boolean) => (
-        <StatusPill tone={value ? 'success' : 'warning'}>
-          {value ? '已审核' : '未审核'}
-        </StatusPill>
-      ),
-    },
-    {
-      title: '备注',
-      dataIndex: 'remark',
-      key: 'remark',
-      width: 160,
-      render: renderText,
-    },
-  ]
 
   return (
     <Modal
@@ -251,7 +252,7 @@ export function PrecisionCuttingDetailModal({
               rowKey="key"
               bordered
               size="small"
-              columns={columns}
+              columns={PRECISION_CUTTING_DETAIL_COLUMNS}
               dataSource={rows}
               rowClassName={zebraRowClassName}
               locale={{ emptyText: <TableEmpty title="暂无精切明细" /> }}
@@ -263,4 +264,4 @@ export function PrecisionCuttingDetailModal({
       )}
     </Modal>
   )
-}
+})

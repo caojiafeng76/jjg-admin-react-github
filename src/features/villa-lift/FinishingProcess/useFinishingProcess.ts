@@ -2,7 +2,6 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
-import { getVillaLiftOrdersForSelect } from '@/services/apiVillaLiftCutting'
 import {
   batchDeleteVillaLiftFinishingRecords,
   createVillaLiftFinishingBatch,
@@ -12,16 +11,12 @@ import {
   updateVillaLiftFinishingRecord,
 } from '@/services/apiVillaLiftFinishing'
 
-export const FINISHING_RECORDS_KEY = 'villa-lift-finishing-records' as const
-export const ORDERS_FOR_SELECT_KEY = 'villa-lift-orders-for-select' as const
+export {
+  ORDERS_FOR_SELECT_KEY,
+  useVillaLiftOrdersForSelect,
+} from '../CuttingProcess/useCuttingProcess'
 
-export function useVillaLiftOrdersForSelect() {
-  return useQuery({
-    queryKey: [ORDERS_FOR_SELECT_KEY],
-    queryFn: getVillaLiftOrdersForSelect,
-    ...queryConfig.list,
-  })
-}
+export const FINISHING_RECORDS_KEY = 'villa-lift-finishing-records' as const
 
 export function useFinishingRecords({
   page,

@@ -34,7 +34,8 @@ export function useEmployeesList({
 }) {
   return useQuery({
     queryKey: [EMPLOYEES_KEY, page, pageSize, searchParams],
-    queryFn: () => getEmployees({ page, pageSize, ...searchParams }),
+    queryFn: ({ signal }) =>
+      getEmployees({ page, pageSize, ...searchParams, signal }),
     placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
@@ -43,9 +44,9 @@ export function useEmployeesList({
 export function useAllEmployees(enabled = true) {
   return useQuery({
     queryKey: [EMPLOYEES_KEY, 'all'],
-    queryFn: getAllEmployees,
+    queryFn: ({ signal }) => getAllEmployees(signal),
     enabled,
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }
 

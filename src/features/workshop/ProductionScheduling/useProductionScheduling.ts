@@ -7,7 +7,6 @@ import {
   getProductionSchedulingLengthOptions,
   getProductionSchedulingOrders,
   getProductionSchedulingOrderStandardCapacity,
-
   updateProductionSchedulingOrder,
 } from '@/services/apiProductionScheduling'
 
@@ -39,7 +38,7 @@ export function useProductionSchedulingLengthOptions() {
   return useQuery({
     queryKey: [PRODUCTION_SCHEDULING_KEY, 'length-options'],
     queryFn: ({ signal }) => getProductionSchedulingLengthOptions(signal),
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }
 

@@ -6,7 +6,7 @@ import type {
 import { ArrowsRightLeftIcon } from '@heroicons/react/16/solid'
 import { Modal, Table } from 'antd'
 import dayjs from 'dayjs'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import StatusPill from '@/ui/StatusPill'
 import { TableEmpty } from '@/ui/TableState'
 
@@ -16,13 +16,65 @@ import {
   renderText,
 } from './dashboardRenderUtils'
 
-export function TransferDetailModal({
+const TRANSFER_DETAIL_COLUMNS: TableColumnsType<TransferDetailRow> = [
+  {
+    title: '转移时间',
+    dataIndex: 'createdAt',
+    key: 'createdAt',
+    width: 150,
+    fixed: 'left',
+    render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm'),
+  },
+  {
+    title: '接收车间',
+    dataIndex: 'targetWorkshop',
+    key: 'targetWorkshop',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '转移数量',
+    dataIndex: 'transferQuantity',
+    key: 'transferQuantity',
+    width: 110,
+    align: 'right',
+    render: renderDetailQuantity,
+  },
+  {
+    title: '操作人',
+    dataIndex: 'operatorNames',
+    key: 'operatorNames',
+    width: 180,
+    render: (value: string[]) => renderText(value.join('、')),
+  },
+  {
+    title: '接收人',
+    dataIndex: 'recipientName',
+    key: 'recipientName',
+    width: 120,
+    render: renderText,
+  },
+  {
+    title: '审核状态',
+    dataIndex: 'isAudited',
+    key: 'isAudited',
+    width: 100,
+    align: 'center',
+    render: (value: boolean) => (
+      <StatusPill tone={value ? 'success' : 'warning'}>
+        {value ? '已审核' : '未审核'}
+      </StatusPill>
+    ),
+  },
+]
+
+export const TransferDetailModal = memo(({
   detail,
   onClose,
 }: {
   detail: SelectedTransferDetail | null
   onClose: () => void
-}) {
+}) => {
   const rows = useMemo<TransferDetailRow[]>(
     () =>
       (detail?.record.transferDetails ?? []).map((item, index) => ({
@@ -42,57 +94,6 @@ export function TransferDetailModal({
     }),
     [rows],
   )
-  const columns: TableColumnsType<TransferDetailRow> = [
-    {
-      title: '转移时间',
-      dataIndex: 'createdAt',
-      key: 'createdAt',
-      width: 150,
-      fixed: 'left',
-      render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm'),
-    },
-    {
-      title: '接收车间',
-      dataIndex: 'targetWorkshop',
-      key: 'targetWorkshop',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '转移数量',
-      dataIndex: 'transferQuantity',
-      key: 'transferQuantity',
-      width: 110,
-      align: 'right',
-      render: renderDetailQuantity,
-    },
-    {
-      title: '操作人',
-      dataIndex: 'operatorNames',
-      key: 'operatorNames',
-      width: 180,
-      render: (value: string[]) => renderText(value.join('、')),
-    },
-    {
-      title: '接收人',
-      dataIndex: 'recipientName',
-      key: 'recipientName',
-      width: 120,
-      render: renderText,
-    },
-    {
-      title: '审核状态',
-      dataIndex: 'isAudited',
-      key: 'isAudited',
-      width: 100,
-      align: 'center',
-      render: (value: boolean) => (
-        <StatusPill tone={value ? 'success' : 'warning'}>
-          {value ? '已审核' : '未审核'}
-        </StatusPill>
-      ),
-    },
-  ]
 
   return (
     <Modal
@@ -159,7 +160,7 @@ export function TransferDetailModal({
               rowKey="key"
               bordered
               size="small"
-              columns={columns}
+              columns={TRANSFER_DETAIL_COLUMNS}
               dataSource={rows}
               rowClassName={zebraRowClassName}
               locale={{ emptyText: <TableEmpty title="暂无物料转移明细" /> }}
@@ -171,4 +172,4 @@ export function TransferDetailModal({
       )}
     </Modal>
   )
-}
+})

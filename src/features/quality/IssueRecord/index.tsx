@@ -65,7 +65,7 @@ export default function QualityIssueRecordPage() {
 
   const { data: employees = [] } = useAllEmployees()
   const { data: orderOptions = [], isLoading: isLoadingOrders }
-    = useQualityIssueRecordOrderOptions()
+    = useQualityIssueRecordOrderOptions(isModalOpen)
   const { data, isLoading, error, refetch } = useQualityIssueRecordList({
     page,
     pageSize,

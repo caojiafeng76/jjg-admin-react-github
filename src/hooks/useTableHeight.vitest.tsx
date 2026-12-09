@@ -67,4 +67,31 @@ describe('useTableHeight', () => {
       result.current.scrollY,
     )
   })
+
+  it('attaches ResizeObserver and recalculates when a conditionally mounted container appears on rerender', () => {
+    let locked = true
+    const { result, rerender } = renderHook(() => {
+      const hook = useTableHeight({
+        reservePaginationHeight: false,
+        targetRowCount: 10,
+      })
+
+      if (!locked && !hook.tableContainerRef.current) {
+        const container = document.createElement('div')
+        Object.defineProperty(container, 'clientHeight', { value: 520 })
+        hook.tableContainerRef.current = container
+      }
+
+      return hook
+    })
+
+    expect(result.current.scrollY).toBe(400)
+
+    locked = false
+    rerender()
+
+    // headerHeight(39), available = 520 - 1 = 519, body = 519 - 39 = 480
+    expect(result.current.scrollY).toBe(480)
+    expect(result.current.rowHeight).toBe(48)
+  })
 })

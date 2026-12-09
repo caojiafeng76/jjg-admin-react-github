@@ -53,7 +53,7 @@ export function useYoumaiProductDataOptions(keyword?: string) {
     queryKey: youmaiKeys.productData.options(normalizedKeyword),
     queryFn: ({ signal }) =>
       getYoumaiProductDataOptions(normalizedKeyword, signal),
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }
 

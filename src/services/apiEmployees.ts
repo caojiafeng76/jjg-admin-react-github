@@ -107,19 +107,23 @@ async function assertEmployeesNotReferenced(ids: string[]) {
 export async function getEmployeeDeleteBlockers(
   ids: string[],
 ): Promise<EmployeeDeleteBlocker[]> {
-  const { data: employees, error: employeesError } = await supabase
-    .from('employees')
-    .select('id, name')
-    .in('id', ids)
+  const [
+    { data: employees, error: employeesError },
+    { data: referencedOrders, error: referenceError },
+  ] = await Promise.all([
+    supabase
+      .from('employees')
+      .select('id, name')
+      .in('id', ids),
+    supabase
+      .from('production_orders')
+      .select('id, employee_id, order_date')
+      .in('employee_id', ids),
+  ])
 
   if (employeesError) {
     throw handleApiError(employeesError, '检查员工引用失败')
   }
-
-  const { data: referencedOrders, error: referenceError } = await supabase
-    .from('production_orders')
-    .select('id, employee_id, order_date')
-    .in('employee_id', ids)
 
   if (referenceError) {
     throw handleApiError(referenceError, '检查员工引用失败')
@@ -164,12 +168,14 @@ export async function getEmployees({
   name,
   role,
   is_active,
+  signal,
 }: {
   page: number
   pageSize: number
   name?: string
   role?: string
   is_active?: boolean
+  signal?: AbortSignal
 }) {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
@@ -189,9 +195,15 @@ export async function getEmployees({
     query = query.eq('is_active', is_active)
   }
 
-  const { data, error, count } = await query
+  query = query
     .range(from, to)
     .order('name', { ascending: true })
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error, count } = await query
 
   if (error) {
     throw handleApiError(error, '获取员工列表失败')
@@ -366,18 +378,24 @@ export async function batchCreateEmployees(names: string[]) {
   }
 }
 
-export async function getAllEmployees() {
+export async function getAllEmployees(signal?: AbortSignal) {
   const PAGE_SIZE = 1000
   const rows: { id: string, name: string }[] = []
   let from = 0
 
   while (true) {
     const to = from + PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('employees')
       .select('id, name')
       .order('name', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取员工列表失败')

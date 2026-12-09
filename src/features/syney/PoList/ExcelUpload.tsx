@@ -18,7 +18,7 @@ import { TableEmpty } from '@/ui/TableState'
 import { zebraRowClassName } from '@/ui/tableStyles'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 
-// xlsx-js-style 约 800KB，独立 chunk 挂载即预加载（避免上传时临时拉取失败）
+// xlsx-js-style 约 800KB，按需或悬停上传区时懒加载，避免打开页面即下载
 const loadExcelUtils = () => import('@utils/excelUtils')
 
 const { Text } = Typography
@@ -61,11 +61,6 @@ const ExcelUpload: FC<ExcelUploadProps> = ({
   const [rawParsedData, setRawParsedData]
     = useState<TransformedOrderData | null>(null)
   const [previewVisible, setPreviewVisible] = useState(false)
-
-  // 挂载即预加载 Excel 解析 chunk，避免用户上传时才发起网络请求
-  useEffect(() => {
-    void loadExcelUtils()
-  }, [])
 
   const parsedData = useMemo(() => {
     if (!rawParsedData) {
@@ -243,6 +238,8 @@ const ExcelUpload: FC<ExcelUploadProps> = ({
           icon={<ArrowUpTrayIcon className="size-4" />}
           loading={loading}
           disabled={disabled}
+          onMouseEnter={() => void loadExcelUtils()}
+          onFocus={() => void loadExcelUtils()}
         >
           {loading ? '解析中...' : '选择Excel文件'}
         </Button>

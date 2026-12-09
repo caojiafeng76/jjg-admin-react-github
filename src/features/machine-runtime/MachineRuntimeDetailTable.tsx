@@ -1,4 +1,5 @@
 import type { TableColumnsType } from 'antd'
+import type { RefObject } from 'react'
 import type { MachineRuntimeItem } from '@/services/apiMachineRuntime'
 import { Pagination, Table } from 'antd'
 import dayjs from 'dayjs'
@@ -16,6 +17,7 @@ interface Props {
   onPageChange: (page: number, pageSize: number) => void
   scrollY?: number
   rowHeight?: number
+  paginationRef?: RefObject<HTMLDivElement | null>
 }
 
 export default function MachineRuntimeDetailTable({
@@ -27,6 +29,7 @@ export default function MachineRuntimeDetailTable({
   onPageChange,
   scrollY = 350,
   rowHeight = 40,
+  paginationRef,
 }: Props) {
   const columns: TableColumnsType<MachineRuntimeItem> = useMemo(
     () => [
@@ -124,7 +127,7 @@ export default function MachineRuntimeDetailTable({
         }}
         onRow={() => ({ style: { height: rowHeight } })}
       />
-      <div className="flex justify-end">
+      <div ref={paginationRef} className="flex shrink-0 justify-end">
         <Pagination
           total={total}
           current={page}

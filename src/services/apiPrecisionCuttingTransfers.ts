@@ -286,6 +286,7 @@ export async function getPrecisionCuttingTransferQuantityStats({
       const to = from + EXPORT_PAGE_SIZE - 1
       let query = getPrecisionCuttingTransfersQuery()
         .select('id, transfer_quantity')
+        .order('id', { ascending: true })
         .range(from, to)
 
       query = applyPrecisionCuttingTransferFilters(query, filters)

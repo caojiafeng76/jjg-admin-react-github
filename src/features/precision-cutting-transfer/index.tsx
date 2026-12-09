@@ -448,16 +448,20 @@ export default function MaterialTransferPage() {
         </Splitter.Panel>
       </Splitter>
 
-      <MaterialTransferForm
-        open={isModalOpen}
-        onCancel={handleCloseModal}
-        onSubmit={handleSubmit}
-        initialValues={initialFormValues}
-        loading={isSubmitting}
-        currentUploader={currentUploader}
-        canAudit
-        formError={formError}
-      />
+      {isModalOpen
+        ? (
+            <MaterialTransferForm
+              open
+              onCancel={handleCloseModal}
+              onSubmit={handleSubmit}
+              initialValues={initialFormValues}
+              loading={isSubmitting}
+              currentUploader={currentUploader}
+              canAudit
+              formError={formError}
+            />
+          )
+        : null}
     </div>
   )
 }

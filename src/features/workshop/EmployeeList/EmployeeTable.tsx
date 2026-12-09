@@ -1,8 +1,8 @@
 import type { TableColumnsType } from 'antd'
-import type { ReactNode, TdHTMLAttributes } from 'react'
+import type { CSSProperties, ReactNode, TdHTMLAttributes } from 'react'
 import type { Employee } from '@/services/apiEmployees'
 import { Table, Typography } from 'antd'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useRoleOptions } from '@/hooks/useRoleOptions'
 import StatusPill from '@/ui/StatusPill'
 import { TableEmpty } from '@/ui/TableState'
@@ -28,6 +28,24 @@ interface BoundAccountCellProps {
 
 interface TableCellProps extends TdHTMLAttributes<HTMLTableCellElement> {
   children?: ReactNode
+}
+
+const EmployeeBodyCell = memo(({ children, style, ...restProps }: TableCellProps) => (
+  <td
+    {...restProps}
+    style={{
+      ...style,
+      height: 'var(--table-row-height, 40px)',
+    }}
+  >
+    {children}
+  </td>
+))
+
+const EMPLOYEE_TABLE_COMPONENTS = {
+  body: {
+    cell: EmployeeBodyCell,
+  },
 }
 
 function BoundAccountCell({ employeeId, authUserId }: BoundAccountCellProps) {
@@ -196,44 +214,32 @@ export default function EmployeeTable({
     [selectedRowKeys, onSelect],
   )
 
-  const components = useMemo(
-    () => ({
-      body: {
-        cell: (props: TableCellProps) => {
-          const { children, ...restProps } = props
-          return (
-            <td
-              {...restProps}
-              style={{
-                ...restProps.style,
-                height: `${rowHeight}px`,
-              }}
-            >
-              {children}
-            </td>
-          )
-        },
-      },
-    }),
+  const tableStyle = useMemo(
+    () =>
+      ({
+        '--table-row-height': `${rowHeight}px`,
+      }) as CSSProperties,
     [rowHeight],
   )
 
   return (
-    <Table<Employee>
-      rowKey={record => record.id || ''}
-      rowClassName={zebraRowClassName}
-      locale={{ emptyText: <TableEmpty title="暂无员工记录" description="请新建员工或调整筛选条件" /> }}
-      loading={loading}
-      columns={columns}
-      dataSource={data}
-      rowSelection={rowSelection}
-      scroll={{ x: 1590, y: scrollY }}
-      size="small"
-      pagination={false}
-      style={{
-        fontSize: '12px',
-      }}
-      components={components}
-    />
+    <div style={tableStyle}>
+      <Table<Employee>
+        rowKey={record => record.id || ''}
+        rowClassName={zebraRowClassName}
+        locale={{ emptyText: <TableEmpty title="暂无员工记录" description="请新建员工或调整筛选条件" /> }}
+        loading={loading}
+        columns={columns}
+        dataSource={data}
+        rowSelection={rowSelection}
+        scroll={{ x: 1590, y: scrollY }}
+        size="small"
+        pagination={false}
+        style={{
+          fontSize: '12px',
+        }}
+        components={EMPLOYEE_TABLE_COMPONENTS}
+      />
+    </div>
   )
 }

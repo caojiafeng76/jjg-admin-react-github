@@ -3,7 +3,6 @@ import AppQRCode from '@ui/AppQRCode'
 import { App } from 'antd'
 
 import { useState } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { getToolingFixtureQrValue } from './fixtureDomain'
 
 const LABELS_PER_PAGE = 10
@@ -20,7 +19,8 @@ function escapeHtml(value: string) {
     .replaceAll('\'', '&#39;')
 }
 
-export function buildToolingFixtureQrLabelsHtml(items: ToolingFixture[]) {
+export async function buildToolingFixtureQrLabelsHtml(items: ToolingFixture[]) {
+  const { renderToStaticMarkup } = await import('react-dom/server')
   const pages: string[] = []
 
   for (let index = 0; index < items.length; index += LABELS_PER_PAGE) {
@@ -182,12 +182,19 @@ export function usePrintToolingFixtureQrLabels() {
         return false
       }
 
-      printWindow.document.open()
-      printWindow.document.write(buildToolingFixtureQrLabelsHtml(items))
-      printWindow.document.close()
-      message.success(`已打开打印窗口，共 ${items.length} 个二维码标签`)
+      try {
+        const html = await buildToolingFixtureQrLabelsHtml(items)
+        printWindow.document.open()
+        printWindow.document.write(html)
+        printWindow.document.close()
+        message.success(`已打开打印窗口，共 ${items.length} 个二维码标签`)
 
-      return true
+        return true
+      }
+      catch (renderError) {
+        printWindow.close()
+        throw renderError
+      }
     }
     catch (error) {
       console.error('打印工装二维码标签失败:', error)

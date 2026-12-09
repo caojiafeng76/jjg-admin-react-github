@@ -9,7 +9,7 @@ export function useAllPermissions() {
   return useQuery({
     queryKey: ['permissions-all'],
     queryFn: getAllPermissions,
-    ...queryConfig.list,
+    ...queryConfig.static,
   })
 }
 
@@ -17,6 +17,6 @@ export function useRolePermissionIds(role: string) {
   return useQuery({
     queryKey: ['role-permissions', role],
     queryFn: () => getRolePermissionIds(role),
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }

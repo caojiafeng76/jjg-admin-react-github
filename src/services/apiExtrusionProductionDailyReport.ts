@@ -2,10 +2,66 @@ import type { Database } from './database.types'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
 
-type ExtrusionProductionItem
-  = Database['public']['Tables']['extrusion_production_items']['Row']
-type ExtrusionProductionRow
-  = Database['public']['Tables']['extrusion_productions']['Row']
+type ExtrusionProductionItem = Pick<
+  Database['public']['Tables']['extrusion_production_items']['Row'],
+  | 'id'
+  | 'project_no'
+  | 'product_model'
+  | 'customer'
+  | 'customer_model'
+  | 'material_name'
+  | 'order_length_mm'
+  | 'theoretical_unit_weight_kg_per_meter'
+  | 'die_no'
+  | 'billet_quantity'
+  | 'billet_input_weight_kg'
+  | 'actual_output_length_mm'
+  | 'actual_unit_weight_kg'
+  | 'actual_quantity'
+  | 'theoretical_output_count'
+  | 'theoretical_output_weight_kg'
+  | 'actual_output_weight_kg'
+  | 'scrap_weight_kg'
+  | 'tailing_weight_kg'
+  | 'material_yield'
+  | 'remark'
+>
+type ExtrusionProductionRow = Pick<
+  Database['public']['Tables']['extrusion_productions']['Row'],
+  'id' | 'production_date' | 'shift' | 'shift_leader_name' | 'is_audited'
+>
+
+const EXTRUSION_PRODUCTION_DAILY_REPORT_SELECT = `
+  id,
+  project_no,
+  product_model,
+  customer,
+  customer_model,
+  material_name,
+  order_length_mm,
+  theoretical_unit_weight_kg_per_meter,
+  die_no,
+  billet_quantity,
+  billet_input_weight_kg,
+  actual_output_length_mm,
+  actual_unit_weight_kg,
+  actual_quantity,
+  theoretical_output_count,
+  theoretical_output_weight_kg,
+  actual_output_weight_kg,
+  scrap_weight_kg,
+  tailing_weight_kg,
+  material_yield,
+  remark,
+  extrusion_productions!extrusion_production_items_extrusion_production_id_fkey!inner(
+    id,
+    production_date,
+    shift,
+    shift_leader_name,
+    is_audited,
+    machine:machine_equipment_maintenances!extrusion_productions_machine_id_fkey(machine_name, unified_device_no)
+  )
+`
 
 const EXTRUSION_PRODUCTION_DAILY_REPORT_EXPORT_PAGE_SIZE = 1000
 
@@ -104,11 +160,7 @@ export async function getExtrusionProductionDailyReport({
   signal?: AbortSignal
 }): Promise<ExtrusionProductionDailyReportResult> {
   let query = supabase.from('extrusion_production_items').select(
-    `*,
-      extrusion_productions!extrusion_production_items_extrusion_production_id_fkey!inner(
-        *,
-        machine:machine_equipment_maintenances!extrusion_productions_machine_id_fkey(machine_name, unified_device_no)
-      )`,
+    EXTRUSION_PRODUCTION_DAILY_REPORT_SELECT,
     { count: 'exact' },
   )
 
@@ -179,13 +231,9 @@ export async function getExtrusionProductionDailyReportForExport(
   let from = 0
 
   while (true) {
-    let query = supabase.from('extrusion_production_items').select(
-      `*,
-        extrusion_productions!extrusion_production_items_extrusion_production_id_fkey!inner(
-          *,
-          machine:machine_equipment_maintenances!extrusion_productions_machine_id_fkey(machine_name, unified_device_no)
-        )`,
-    )
+    let query = supabase
+      .from('extrusion_production_items')
+      .select(EXTRUSION_PRODUCTION_DAILY_REPORT_SELECT)
 
     if (filters?.startDate) {
       query = query.gte(

@@ -1,5 +1,4 @@
 import type { TableColumnsType } from 'antd'
-import type { ColumnWidthMap } from './dashboardUtils'
 import type {
   OrderProductionStatus,
   OrderStatusDashboardItem,
@@ -24,9 +23,7 @@ import {
   renderTransferWorkshops,
 } from './dashboardRenderUtils'
 import {
-  applyColumnWidths,
   canCloseDashboardOrder,
-
   extractNumberFilters,
   extractTextFilters,
   PRODUCTION_STATUS_OPTIONS,
@@ -46,42 +43,110 @@ export const STATUS_TONE: Record<OrderProductionStatus, StatusTone> = {
 
 const JOB_OUTPUT_COLUMN_WIDTH = 72
 
+type TextFilterOptions = Array<{ text: string, value: string }>
+type NumberFilterOptions = Array<{ text: string, value: number }>
+
+export interface DashboardColumnFilters {
+  projectNo: TextFilterOptions
+  productModel: TextFilterOptions
+  lengthMm: NumberFilterOptions
+  orderQuantity: NumberFilterOptions
+  customer: TextFilterOptions
+  customerModel: TextFilterOptions
+  productDeliveryDate: TextFilterOptions
+  materialCode: TextFilterOptions
+  materialName: TextFilterOptions
+  extrusionQuantity: NumberFilterOptions
+  precisionCuttingQuantity: NumberFilterOptions
+  jobOutputs: Record<string, NumberFilterOptions>
+  yieldRate: NumberFilterOptions
+  completionRate: NumberFilterOptions
+  transferQuantity: NumberFilterOptions
+  transferWorkshops: TextFilterOptions
+  inventoryQuantity: NumberFilterOptions
+}
+
+export function createDashboardColumnFilters({
+  jobColumns,
+  modelOptions,
+  rows,
+}: {
+  jobColumns: OrderStatusJobColumn[]
+  modelOptions: string[]
+  rows: OrderStatusDashboardItem[]
+}): DashboardColumnFilters {
+  const sortedJobColumns = getDashboardJobColumns(jobColumns)
+  const jobOutputs: Record<string, NumberFilterOptions> = {}
+
+  for (const column of sortedJobColumns) {
+    jobOutputs[column.key] = extractNumberFilters(rows, r =>
+      Number(r.jobOutputs[column.key] || 0))
+  }
+
+  return {
+    projectNo: extractTextFilters(rows, r => r.project_no),
+    productModel: modelOptions.map(model => ({ text: model, value: model })),
+    lengthMm: extractNumberFilters(rows, r => Number(r.length_mm || 0)),
+    orderQuantity: extractNumberFilters(rows, r => Number(r.order_quantity || 0)),
+    customer: extractTextFilters(rows, r => r.customer),
+    customerModel: extractTextFilters(rows, r => r.customer_model),
+    productDeliveryDate: extractTextFilters(rows, r => r.product_delivery_date),
+    materialCode: extractTextFilters(rows, r => r.material_code),
+    materialName: extractTextFilters(rows, r => r.material_name),
+    extrusionQuantity: extractNumberFilters(rows, r =>
+      Number(r.extrusionQuantity || 0)),
+    precisionCuttingQuantity: extractNumberFilters(rows, r =>
+      Number(r.precisionCuttingQuantity || 0)),
+    jobOutputs,
+    yieldRate: extractNumberFilters(
+      rows,
+      r => r.yieldRate,
+      v => `${v}%`,
+    ),
+    completionRate: extractNumberFilters(
+      rows,
+      r => r.completionRate,
+      v => `${v}%`,
+    ),
+    transferQuantity: extractNumberFilters(rows, r =>
+      Number(r.transferQuantity || 0)),
+    transferWorkshops: extractTextFilters(rows, r =>
+      r.transferWorkshops?.length ? r.transferWorkshops.join('、') : null),
+    inventoryQuantity: extractNumberFilters(rows, r =>
+      Number(r.inventoryQuantity || 0)),
+  }
+}
+
 export interface OrderStatusDashboardColumnsOptions {
   canManageStatus: boolean
   closingOrderId: string | null
-  columnWidths: ColumnWidthMap
+  columnFilters: DashboardColumnFilters
   handleCloseOrder: (record: OrderStatusDashboardItem) => void
-  handleResizeColumn: (columnKey: string, width: number) => void
   isUpdatingOrderStatus: boolean
   jobColumns: OrderStatusJobColumn[]
   modelFilterValues: string[]
-  modelOptions: string[]
   openExtrusionDetail: (record: OrderStatusDashboardItem) => void
   openJobDetail: (record: OrderStatusDashboardItem, jobName: string) => void
   openPrecisionCuttingDetail: (record: OrderStatusDashboardItem) => void
   openTransferDetail: (record: OrderStatusDashboardItem) => void
   page: number
   pageSize: number
-  rows: OrderStatusDashboardItem[]
 }
 
 export function createOrderStatusDashboardColumns({
   canManageStatus,
   closingOrderId,
-  columnWidths,
+  columnFilters,
   handleCloseOrder,
-  handleResizeColumn,
   isUpdatingOrderStatus,
   jobColumns,
   modelFilterValues,
-  modelOptions,
   openExtrusionDetail,
   openJobDetail,
   openPrecisionCuttingDetail,
   openTransferDetail,
   page,
   pageSize,
-  rows,
 }: OrderStatusDashboardColumnsOptions): TableColumnsType<OrderStatusDashboardItem> {
   const baseColumns: TableColumnsType<OrderStatusDashboardItem> = [
     {
@@ -98,7 +163,7 @@ export function createOrderStatusDashboardColumns({
       key: 'project_no',
       width: 132,
       fixed: 'left',
-      filters: extractTextFilters(rows, r => r.project_no),
+      filters: columnFilters.projectNo,
       onFilter: (value, record) =>
         (record.project_no?.trim() ?? '') === (value as string),
       filterSearch: true,
@@ -120,7 +185,7 @@ export function createOrderStatusDashboardColumns({
       key: 'product_model',
       width: 94,
       fixed: 'left',
-      filters: modelOptions.map(model => ({ text: model, value: model })),
+      filters: columnFilters.productModel,
       filteredValue: modelFilterValues.length ? modelFilterValues : null,
       filterMultiple: true,
       filterSearch: true,
@@ -133,7 +198,7 @@ export function createOrderStatusDashboardColumns({
       width: 64,
       fixed: 'left',
       align: 'right',
-      filters: extractNumberFilters(rows, r => Number(r.length_mm || 0)),
+      filters: columnFilters.lengthMm,
       onFilter: (value, record) =>
         Number(record.length_mm || 0) === (value as number),
       filterSearch: true,
@@ -146,7 +211,7 @@ export function createOrderStatusDashboardColumns({
       width: 76,
       fixed: 'left',
       align: 'right',
-      filters: extractNumberFilters(rows, r => Number(r.order_quantity || 0)),
+      filters: columnFilters.orderQuantity,
       onFilter: (value, record) =>
         Number(record.order_quantity || 0) === (value as number),
       filterSearch: true,
@@ -157,7 +222,7 @@ export function createOrderStatusDashboardColumns({
       dataIndex: 'customer',
       key: 'customer',
       width: 88,
-      filters: extractTextFilters(rows, r => r.customer),
+      filters: columnFilters.customer,
       onFilter: (value, record) =>
         (record.customer?.trim() ?? '') === (value as string),
       filterSearch: true,
@@ -168,7 +233,7 @@ export function createOrderStatusDashboardColumns({
       dataIndex: 'customer_model',
       key: 'customer_model',
       width: 108,
-      filters: extractTextFilters(rows, r => r.customer_model),
+      filters: columnFilters.customerModel,
       onFilter: (value, record) =>
         (record.customer_model?.trim() ?? '') === (value as string),
       filterSearch: true,
@@ -179,7 +244,7 @@ export function createOrderStatusDashboardColumns({
       dataIndex: 'product_delivery_date',
       key: 'product_delivery_date',
       width: 88,
-      filters: extractTextFilters(rows, r => r.product_delivery_date),
+      filters: columnFilters.productDeliveryDate,
       onFilter: (value, record) =>
         (record.product_delivery_date ?? '') === (value as string),
       filterSearch: true,
@@ -190,7 +255,7 @@ export function createOrderStatusDashboardColumns({
       dataIndex: 'material_code',
       key: 'material_code',
       width: 112,
-      filters: extractTextFilters(rows, r => r.material_code),
+      filters: columnFilters.materialCode,
       onFilter: (value, record) =>
         (record.material_code?.trim() ?? '') === (value as string),
       filterSearch: true,
@@ -201,7 +266,7 @@ export function createOrderStatusDashboardColumns({
       dataIndex: 'material_name',
       key: 'material_name',
       width: 88,
-      filters: extractTextFilters(rows, r => r.material_name),
+      filters: columnFilters.materialName,
       onFilter: (value, record) =>
         (record.material_name?.trim() ?? '') === (value as string),
       filterSearch: true,
@@ -216,8 +281,7 @@ export function createOrderStatusDashboardColumns({
       key: `job-${column.key}`,
       width: JOB_OUTPUT_COLUMN_WIDTH,
       align: 'right',
-      filters: extractNumberFilters(rows, r =>
-        Number(r.jobOutputs[column.key] || 0)),
+      filters: columnFilters.jobOutputs[column.key] ?? [],
       onFilter: (value, record) =>
         Number(record.jobOutputs[column.key] || 0) === (value as number),
       filterSearch: true,
@@ -236,8 +300,7 @@ export function createOrderStatusDashboardColumns({
       key: 'extrusionQuantity',
       width: 68,
       align: 'right',
-      filters: extractNumberFilters(rows, r =>
-        Number(r.extrusionQuantity || 0)),
+      filters: columnFilters.extrusionQuantity,
       onFilter: (value, record) =>
         Number(record.extrusionQuantity || 0) === (value as number),
       filterSearch: true,
@@ -253,8 +316,7 @@ export function createOrderStatusDashboardColumns({
       key: 'precisionCuttingQuantity',
       width: 68,
       align: 'right',
-      filters: extractNumberFilters(rows, r =>
-        Number(r.precisionCuttingQuantity || 0)),
+      filters: columnFilters.precisionCuttingQuantity,
       onFilter: (value, record) =>
         Number(record.precisionCuttingQuantity || 0) === (value as number),
       filterSearch: true,
@@ -292,11 +354,7 @@ export function createOrderStatusDashboardColumns({
       key: 'yieldRate',
       width: 68,
       align: 'right',
-      filters: extractNumberFilters(
-        rows,
-        r => r.yieldRate,
-        v => `${v}%`,
-      ),
+      filters: columnFilters.yieldRate,
       onFilter: (value, record) => record.yieldRate === (value as number),
       filterSearch: true,
       render: renderPercent,
@@ -307,11 +365,7 @@ export function createOrderStatusDashboardColumns({
       key: 'completionRate',
       width: 82,
       align: 'right',
-      filters: extractNumberFilters(
-        rows,
-        r => r.completionRate,
-        v => `${v}%`,
-      ),
+      filters: columnFilters.completionRate,
       onFilter: (value, record) => record.completionRate === (value as number),
       filterSearch: true,
       render: renderPercent,
@@ -322,8 +376,7 @@ export function createOrderStatusDashboardColumns({
       key: 'transferQuantity',
       width: 94,
       align: 'right',
-      filters: extractNumberFilters(rows, r =>
-        Number(r.transferQuantity || 0)),
+      filters: columnFilters.transferQuantity,
       onFilter: (value, record) =>
         Number(record.transferQuantity || 0) === (value as number),
       filterSearch: true,
@@ -338,8 +391,7 @@ export function createOrderStatusDashboardColumns({
       dataIndex: 'transferWorkshops',
       key: 'transferWorkshops',
       width: 118,
-      filters: extractTextFilters(rows, r =>
-        r.transferWorkshops?.length ? r.transferWorkshops.join('、') : null),
+      filters: columnFilters.transferWorkshops,
       onFilter: (value, record) =>
         (record.transferWorkshops?.length
           ? record.transferWorkshops.join('、')
@@ -354,8 +406,7 @@ export function createOrderStatusDashboardColumns({
       width: 80,
       align: 'right',
       fixed: 'right',
-      filters: extractNumberFilters(rows, r =>
-        Number(r.inventoryQuantity || 0)),
+      filters: columnFilters.inventoryQuantity,
       onFilter: (value, record) =>
         Number(record.inventoryQuantity || 0) === (value as number),
       filterSearch: true,
@@ -416,9 +467,5 @@ export function createOrderStatusDashboardColumns({
     },
   ]
 
-  return applyColumnWidths(
-    [...baseColumns, ...outputColumns, ...statusColumns],
-    columnWidths,
-    handleResizeColumn,
-  )
+  return [...baseColumns, ...outputColumns, ...statusColumns]
 }

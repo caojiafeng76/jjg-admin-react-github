@@ -556,10 +556,10 @@ export default function PrecisionFinishingCuttingPage() {
             </Splitter>
           )}
 
-      {!isEmployeeView
+      {!isEmployeeView && isModalOpen
         ? (
             <PrecisionFinishingCuttingForm
-              open={isModalOpen}
+              open
               onCancel={handleCloseModal}
               onSubmit={handleSubmit}
               initialValues={initialFormValues}

@@ -13,6 +13,7 @@ import {
 } from 'antd'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useJintanMaterialsInventoryOptions } from '../MaterialsInventory/useJintanMaterialsInventory'
 
 interface Props {
@@ -48,11 +49,12 @@ export default function JintanMaterialsStockInForm({
 }: Props) {
   const [form] = Form.useForm<JintanMaterialsStockInFormValues>()
   const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword, 250)
   const {
     data: options = [],
     isFetching,
     error,
-  } = useJintanMaterialsInventoryOptions(keyword)
+  } = useJintanMaterialsInventoryOptions(debouncedKeyword)
   const selectedInventoryId = Form.useWatch('inventory_id', form)
   const selected = options.find(option => option.id === selectedInventoryId)
 

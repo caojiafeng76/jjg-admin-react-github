@@ -2,6 +2,7 @@ import type { ExtrusionProductionFilters, UpsertExtrusionProductionPayload } fro
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { queryConfig } from '@/config/queryClient'
+import { SALES_ORDER_PROJECT_NOS_KEY } from '@/features/production-order/useSalesOrdersProjectNos'
 import { ORDER_STATUS_DASHBOARD_KEY } from '@/features/workshop/OrderStatusDashboard/useOrderStatusDashboard'
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
 import {
@@ -51,11 +52,9 @@ export function useExtrusionProduction(id: string | undefined) {
 
 export function useExtrusionSalesOrdersProjectNos() {
   return useQuery({
-    queryKey: [EXTRUSION_PRODUCTIONS_KEY, 'project-no-options'],
-    queryFn: getExtrusionSalesOrdersProjectNos,
-    // 生产号选项低变更，长 TTL 缓存；仅在表单打开挂载时刷新（refetchOnMount: 'always'），常驻页面不轮询
+    queryKey: [...SALES_ORDER_PROJECT_NOS_KEY, 'extrusion'],
+    queryFn: ({ signal }) => getExtrusionSalesOrdersProjectNos(signal),
     ...queryConfig.static,
-    refetchOnMount: 'always',
   })
 }
 

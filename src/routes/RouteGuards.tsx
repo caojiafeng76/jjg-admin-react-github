@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
 import type { AppRole } from '@/config/access'
 import Loading from '@ui/Loading'
-import PageForbidden from '@ui/PageForbidden'
 
-import { useEffect, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { getDefaultHomeByRole } from '@/config/access'
 import { useAuth, usePermissionContext } from '@/contexts'
 
 import { deriveDefaultHome } from './pageHome'
+
+const PageForbidden = lazy(() => import('@ui/PageForbidden'))
 
 function buildLoginRedirectPath(targetPath: string) {
   return `/login?redirect=${encodeURIComponent(targetPath)}`
@@ -75,13 +76,6 @@ export function RoleProtectedRoute({
 export function RoleHomeRedirect() {
   const { user, loading, role, employeeProfile } = useAuth()
   const { permissions, isLoading: permLoading } = usePermissionContext()
-  const [target, setTarget] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (loading || permLoading || !user || !employeeProfile || !role)
-      return
-    setTarget(deriveDefaultHome(role, permissions))
-  }, [loading, permLoading, user, employeeProfile, role, permissions])
 
   if (loading || permLoading) {
     return <Loading />
@@ -95,11 +89,7 @@ export function RoleHomeRedirect() {
     return <Navigate to="/access-denied" replace />
   }
 
-  if (!target) {
-    return <Loading />
-  }
-
-  return <Navigate replace to={target} />
+  return <Navigate replace to={deriveDefaultHome(role, permissions)} />
 }
 
 /**
@@ -139,7 +129,11 @@ export function PermissionProtectedRoute({
   }
 
   if (!can(permissionKey)) {
-    return <PageForbidden pathname={location.pathname} />
+    return (
+      <Suspense fallback={<Loading />}>
+        <PageForbidden pathname={location.pathname} />
+      </Suspense>
+    )
   }
 
   return <>{element}</>

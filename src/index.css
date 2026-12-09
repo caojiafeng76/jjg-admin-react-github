@@ -1,5 +1,7 @@
 @layer theme, base, antd, components, utilities;
-@import 'tailwindcss';
+@import 'tailwindcss' source("../src");
+@source not "**/*.vitest.*";
+@source not "**/*.test.*";
 
 @custom-variant dark (&:is(.dark *));
 

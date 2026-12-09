@@ -15,7 +15,7 @@ import type {
 
 import { useQueryClient } from '@tanstack/react-query'
 import { App, Table, Tabs } from 'antd'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { isAdminRole } from '@/config/access'
 import { useAuth } from '@/contexts/useAuth'
@@ -28,22 +28,15 @@ import AppPagination from '@/ui/AppPagination'
 import { TableEmpty, TableState } from '@/ui/TableState'
 import { zebraRowClassName } from '@/ui/tableStyles'
 import { normalizeSearchKeywords } from '@/utils/searchKeywords'
-import { createOrderStatusDashboardColumns } from './dashboardColumns'
+import {
+  createDashboardColumnFilters,
+  createOrderStatusDashboardColumns,
+} from './dashboardColumns'
 import {
   DENSE_TABLE_COMPONENTS,
 } from './dashboardRenderUtils'
 import { renderOrderStatusSummary } from './dashboardSummary'
-import {
-  canCloseDashboardOrder,
-
-  DEFAULT_PAGE_SIZE,
-  EMPTY_SEARCH_VALUES,
-  getTableColumnWidth,
-  normalizeProductionStatusFilter,
-  normalizeStatusTab,
-
-  STATUS_TABS,
-} from './dashboardUtils'
+import { applyColumnWidths, canCloseDashboardOrder, DEFAULT_PAGE_SIZE, getTableColumnWidth, normalizeProductionStatusFilter, normalizeStatusTab, STATUS_TABS } from './dashboardUtils'
 import { applyDashboardTableView, EMPTY_TABLE_VIEW, getVisibleDashboardRows } from './dashboardView'
 import { ExtrusionDetailModal } from './ExtrusionDetailModal'
 import { OrderStatusDashboardHeader } from './OrderStatusDashboardHeader'
@@ -66,6 +59,21 @@ const TABLE_SECTION_STYLE = {
   alignContent: 'start',
   height: '100cqh',
 } satisfies CSSProperties
+
+function setOrDeleteParam(
+  params: URLSearchParams,
+  key: keyof SearchValues,
+  value: string,
+) {
+  const normalizedValue = value.trim()
+
+  if (normalizedValue) {
+    params.set(key, normalizedValue)
+  }
+  else {
+    params.delete(key)
+  }
+}
 
 export default function OrderStatusDashboard() {
   const { message, modal } = App.useApp()
@@ -103,8 +111,6 @@ export default function OrderStatusDashboard() {
     }),
     [searchParams],
   )
-  const [searchValues, setSearchValues]
-    = useState<SearchValues>(searchParamValues)
   const { data: modelOptions = [] } = useWorkshopOrderModels()
   const modelFilterValues = useMemo(
     () => normalizeSearchKeywords(searchParamValues.model) ?? [],
@@ -160,6 +166,22 @@ export default function OrderStatusDashboard() {
     },
     [],
   )
+  const closeDetailModals = useCallback(() => {
+    setSelectedJobDetail(null)
+    setSelectedPrecisionCuttingDetail(null)
+    setSelectedTransferDetail(null)
+    setSelectedExtrusionDetail(null)
+  }, [])
+  const closeJobDetail = useCallback(() => setSelectedJobDetail(null), [])
+  const closeTransferDetail = useCallback(() => setSelectedTransferDetail(null), [])
+  const closePrecisionCuttingDetail = useCallback(
+    () => setSelectedPrecisionCuttingDetail(null),
+    [],
+  )
+  const closeExtrusionDetail = useCallback(
+    () => setSelectedExtrusionDetail(null),
+    [],
+  )
   const handleResizeColumn = useCallback((columnKey: string, width: number) => {
     setColumnWidths((current) => {
       if (current[columnKey] === width) {
@@ -199,10 +221,10 @@ export default function OrderStatusDashboard() {
             })
             message.success('订单已结案')
           }
-          catch (error) {
+          catch (err) {
             message.error(
-              error instanceof Error
-                ? error.message
+              err instanceof Error
+                ? err.message
                 : '订单结案失败，请稍后重试',
             )
           }
@@ -215,45 +237,58 @@ export default function OrderStatusDashboard() {
     [message, modal, queryClient, updateOrderStatuses],
   )
 
-  const columns = useMemo(
+  const columnFilters = useMemo(
     () =>
-      applyDashboardTableView(createOrderStatusDashboardColumns({
+      createDashboardColumnFilters({
+        jobColumns,
+        modelOptions,
+        rows,
+      }),
+    [jobColumns, modelOptions, rows],
+  )
+
+  const baseColumns = useMemo(
+    () =>
+      createOrderStatusDashboardColumns({
         canManageStatus,
         closingOrderId,
-        columnWidths,
+        columnFilters,
         handleCloseOrder,
-        handleResizeColumn,
         isUpdatingOrderStatus,
         jobColumns,
         modelFilterValues,
-        modelOptions,
         openExtrusionDetail,
         openJobDetail,
         openPrecisionCuttingDetail,
         openTransferDetail,
         page,
         pageSize,
-        rows,
-      }), tableView),
+      }),
     [
       canManageStatus,
       closingOrderId,
-      columnWidths,
+      columnFilters,
       handleCloseOrder,
-      handleResizeColumn,
       isUpdatingOrderStatus,
       jobColumns,
       modelFilterValues,
-      modelOptions,
       openExtrusionDetail,
       openJobDetail,
       openPrecisionCuttingDetail,
       openTransferDetail,
       page,
       pageSize,
-      rows,
-      tableView,
     ],
+  )
+
+  const resizedColumns = useMemo(
+    () => applyColumnWidths(baseColumns, columnWidths, handleResizeColumn),
+    [baseColumns, columnWidths, handleResizeColumn],
+  )
+
+  const columns = useMemo(
+    () => applyDashboardTableView(resizedColumns, tableView),
+    [resizedColumns, tableView],
   )
 
   const tableWidth = getTableColumnWidth(columns)
@@ -268,50 +303,21 @@ export default function OrderStatusDashboard() {
     startIndex: (page - 1) * pageSize,
   })
 
-  useEffect(() => {
-    setSearchValues(searchParamValues)
-  }, [searchParamValues])
-
-  function updateSearchParamValue<TKey extends keyof SearchValues>(
-    key: TKey,
-    value: SearchValues[TKey],
-  ) {
-    setSearchValues(current => ({ ...current, [key]: value }))
-  }
-
-  function setOrDeleteParam(
-    params: URLSearchParams,
-    key: keyof SearchValues,
-    value: string,
-  ) {
-    const normalizedValue = value.trim()
-
-    if (normalizedValue) {
-      params.set(key, normalizedValue)
-    }
-    else {
-      params.delete(key)
-    }
-  }
-
-  function handleSearch() {
+  const handleSearch = useCallback((submittedValues: SearchValues) => {
     const next = new URLSearchParams(searchParams)
 
-    setOrDeleteParam(next, 'customer', searchValues.customer)
-    setOrDeleteParam(next, 'materialCode', searchValues.materialCode)
-    setOrDeleteParam(next, 'orderDate', searchValues.orderDate)
-    setOrDeleteParam(next, 'productionStatus', searchValues.productionStatus)
-    setOrDeleteParam(next, 'projectNo', searchValues.projectNo)
-    setOrDeleteParam(next, 'model', searchValues.model)
+    setOrDeleteParam(next, 'customer', submittedValues.customer)
+    setOrDeleteParam(next, 'materialCode', submittedValues.materialCode)
+    setOrDeleteParam(next, 'orderDate', submittedValues.orderDate)
+    setOrDeleteParam(next, 'productionStatus', submittedValues.productionStatus)
+    setOrDeleteParam(next, 'projectNo', submittedValues.projectNo)
+    setOrDeleteParam(next, 'model', submittedValues.model)
     next.set('page', '1')
     setSearchParams(next)
-    setSelectedJobDetail(null)
-    setSelectedPrecisionCuttingDetail(null)
-    setSelectedTransferDetail(null)
-    setSelectedExtrusionDetail(null)
-  }
+    closeDetailModals()
+  }, [closeDetailModals, searchParams, setSearchParams])
 
-  function handleResetSearch() {
+  const handleResetSearch = useCallback(() => {
     setTableView(EMPTY_TABLE_VIEW)
     const next = new URLSearchParams(searchParams)
 
@@ -322,13 +328,9 @@ export default function OrderStatusDashboard() {
     next.delete('projectNo')
     next.delete('model')
     next.set('page', '1')
-    setSearchValues(EMPTY_SEARCH_VALUES)
     setSearchParams(next)
-    setSelectedJobDetail(null)
-    setSelectedPrecisionCuttingDetail(null)
-    setSelectedTransferDetail(null)
-    setSelectedExtrusionDetail(null)
-  }
+    closeDetailModals()
+  }, [closeDetailModals, searchParams, setSearchParams])
 
   const handleTableChange: TableProps<OrderStatusDashboardItem>['onChange'] = (
     _pagination,
@@ -339,8 +341,8 @@ export default function OrderStatusDashboard() {
     const activeSorter = Array.isArray(sorter) ? sorter[0] : sorter
     setTableView({
       filters: tableFilters,
-      sortColumnKey: activeSorter.columnKey === undefined ? null : String(activeSorter.columnKey),
-      sortOrder: activeSorter.order ?? null,
+      sortColumnKey: activeSorter?.columnKey === undefined ? null : String(activeSorter.columnKey),
+      sortOrder: activeSorter?.order ?? null,
     })
     if (extra.action !== 'filter') {
       return
@@ -358,12 +360,8 @@ export default function OrderStatusDashboard() {
 
     setOrDeleteParam(next, 'model', modelValue)
     next.set('page', '1')
-    setSearchValues(current => ({ ...current, model: modelValue }))
     setSearchParams(next)
-    setSelectedJobDetail(null)
-    setSelectedPrecisionCuttingDetail(null)
-    setSelectedTransferDetail(null)
-    setSelectedExtrusionDetail(null)
+    closeDetailModals()
   }
 
   function handleStatusTabChange(nextStatus: string) {
@@ -379,10 +377,7 @@ export default function OrderStatusDashboard() {
 
     next.set('page', '1')
     setSearchParams(next)
-    setSelectedJobDetail(null)
-    setSelectedPrecisionCuttingDetail(null)
-    setSelectedTransferDetail(null)
-    setSelectedExtrusionDetail(null)
+    closeDetailModals()
   }
 
   const tabContent = (
@@ -391,8 +386,7 @@ export default function OrderStatusDashboard() {
         isSearching={isUserFetching && !isLoading}
         onReset={handleResetSearch}
         onSearch={handleSearch}
-        onUpdateValue={updateSearchParamValue}
-        searchValues={searchValues}
+        searchValues={searchParamValues}
       />
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-text-secondary tabular-nums">
@@ -472,29 +466,41 @@ export default function OrderStatusDashboard() {
         )}
       />
 
-      {/* 模态框：生产明细 */}
-      <ProductionDetailModal
-        detail={selectedJobDetail}
-        onClose={() => setSelectedJobDetail(null)}
-      />
+      {selectedJobDetail
+        ? (
+            <ProductionDetailModal
+              detail={selectedJobDetail}
+              onClose={closeJobDetail}
+            />
+          )
+        : null}
 
-      {/* 模态框：物料转移 */}
-      <TransferDetailModal
-        detail={selectedTransferDetail}
-        onClose={() => setSelectedTransferDetail(null)}
-      />
+      {selectedTransferDetail
+        ? (
+            <TransferDetailModal
+              detail={selectedTransferDetail}
+              onClose={closeTransferDetail}
+            />
+          )
+        : null}
 
-      {/* 模态框：精切明细 */}
-      <PrecisionCuttingDetailModal
-        detail={selectedPrecisionCuttingDetail}
-        onClose={() => setSelectedPrecisionCuttingDetail(null)}
-      />
+      {selectedPrecisionCuttingDetail
+        ? (
+            <PrecisionCuttingDetailModal
+              detail={selectedPrecisionCuttingDetail}
+              onClose={closePrecisionCuttingDetail}
+            />
+          )
+        : null}
 
-      {/* 模态框：挤压明细 */}
-      <ExtrusionDetailModal
-        detail={selectedExtrusionDetail}
-        onClose={() => setSelectedExtrusionDetail(null)}
-      />
+      {selectedExtrusionDetail
+        ? (
+            <ExtrusionDetailModal
+              detail={selectedExtrusionDetail}
+              onClose={closeExtrusionDetail}
+            />
+          )
+        : null}
     </div>
   )
 }

@@ -1,17 +1,14 @@
 import type { SearchValues } from './dashboardUtils'
 import { DatePicker, Input, Select } from 'antd'
 import dayjs from 'dayjs'
+import { memo, useCallback, useEffect, useState } from 'react'
 import FilterBar, { FilterBarActions } from '@/ui/FilterBar'
-import { PRODUCTION_STATUS_OPTIONS } from './dashboardUtils'
+import { EMPTY_SEARCH_VALUES, PRODUCTION_STATUS_OPTIONS } from './dashboardUtils'
 
 export interface OrderStatusDashboardSearchBarProps {
   isSearching: boolean
   onReset: () => void
-  onSearch: () => void
-  onUpdateValue: <TKey extends keyof SearchValues>(
-    key: TKey,
-    value: SearchValues[TKey],
-  ) => void
+  onSearch: (values: SearchValues) => void
   searchValues: SearchValues
 }
 
@@ -22,13 +19,34 @@ const TEXT_FILTERS = [
   { key: 'materialCode', label: '料号', width: 144 },
 ] as const
 
-export function OrderStatusDashboardSearchBar({
+export const OrderStatusDashboardSearchBar = memo(({
   isSearching,
   onReset,
   onSearch,
-  onUpdateValue,
   searchValues,
-}: OrderStatusDashboardSearchBarProps) {
+}: OrderStatusDashboardSearchBarProps) => {
+  const [draftValues, setDraftValues] = useState<SearchValues>(searchValues)
+
+  useEffect(() => {
+    setDraftValues(searchValues)
+  }, [searchValues])
+
+  const updateDraftValue = useCallback(<TKey extends keyof SearchValues>(
+    key: TKey,
+    value: SearchValues[TKey],
+  ) => {
+    setDraftValues(current => ({ ...current, [key]: value }))
+  }, [])
+
+  const handleSubmit = useCallback(() => {
+    onSearch(draftValues)
+  }, [draftValues, onSearch])
+
+  const handleReset = useCallback(() => {
+    setDraftValues(EMPTY_SEARCH_VALUES)
+    onReset()
+  }, [onReset])
+
   return (
     <FilterBar className="shrink-0">
       <div className="flex flex-wrap items-center gap-2">
@@ -37,8 +55,8 @@ export function OrderStatusDashboardSearchBar({
           allowClear
           format="YYYY-MM-DD"
           placeholder="交货日期"
-          value={searchValues.orderDate ? dayjs(searchValues.orderDate) : null}
-          onChange={date => onUpdateValue('orderDate', date ? date.format('YYYY-MM-DD') : '')}
+          value={draftValues.orderDate ? dayjs(draftValues.orderDate) : null}
+          onChange={date => updateDraftValue('orderDate', date ? date.format('YYYY-MM-DD') : '')}
           style={{ width: 144 }}
         />
 
@@ -48,9 +66,9 @@ export function OrderStatusDashboardSearchBar({
             aria-label={label}
             allowClear
             placeholder={label}
-            value={searchValues[key]}
-            onChange={event => onUpdateValue(key, event.target.value)}
-            onPressEnter={onSearch}
+            value={draftValues[key]}
+            onChange={event => updateDraftValue(key, event.target.value)}
+            onPressEnter={handleSubmit}
             style={{ width }}
           />
         ))}
@@ -59,19 +77,19 @@ export function OrderStatusDashboardSearchBar({
           aria-label="生产状态"
           allowClear
           placeholder="生产状态"
-          value={searchValues.productionStatus || undefined}
+          value={draftValues.productionStatus || undefined}
           options={PRODUCTION_STATUS_OPTIONS}
-          onChange={value => onUpdateValue('productionStatus', value ?? '')}
+          onChange={value => updateDraftValue('productionStatus', value ?? '')}
           style={{ width: 128 }}
         />
 
         <FilterBarActions
           className="ml-auto flex items-center gap-2"
           isLoading={isSearching}
-          onSearch={onSearch}
-          onReset={onReset}
+          onSearch={handleSubmit}
+          onReset={handleReset}
         />
       </div>
     </FilterBar>
   )
-}
+})

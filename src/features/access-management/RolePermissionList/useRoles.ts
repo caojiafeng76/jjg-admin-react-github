@@ -1,15 +1,7 @@
 import { useMutationWithMessage } from '@hooks/useMutationWithMessage'
-import { useQuery } from '@tanstack/react-query'
-import { queryConfig } from '@/config/queryClient'
-import { createRole, deleteRole, getRoles } from '@/services/apiRoles'
+import { createRole, deleteRole } from '@/services/apiRoles'
 
-export function useRoles() {
-  return useQuery({
-    queryKey: ['roles'],
-    queryFn: getRoles,
-    ...queryConfig.list,
-  })
-}
+export { useRolesQuery as useRoles } from '@/hooks/useRoleOptions'
 
 export function useCreateRole() {
   return useMutationWithMessage({

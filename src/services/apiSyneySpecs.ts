@@ -50,16 +50,17 @@ export async function getSyneySpecs({
   // 按 1000/页循环拉取，避免规格数据超过 1000 条时被截断。
   const PAGE_SIZE = 1000
   const allSpecs: ISyneySpec[] = []
-  let totalCount: number
+  let totalCount = 0
   let from = 0
 
   while (true) {
     const to = from + PAGE_SIZE - 1
     let pageQuery = supabase
       .from('syney-specs')
-      .select('id, PartNo, ParamSpec, PartName, Spec, Unit, created_at', {
-        count: 'exact',
-      })
+      .select(
+        'id, PartNo, ParamSpec, PartName, Spec, Unit, created_at',
+        from === 0 ? { count: 'exact' } : undefined,
+      )
       .order('PartNo')
       .range(from, to)
 
@@ -75,7 +76,9 @@ export async function getSyneySpecs({
 
     const pageRows = (syneySpecs || []) as ISyneySpec[]
     allSpecs.push(...pageRows)
-    totalCount = count ?? 0
+    if (from === 0) {
+      totalCount = count ?? 0
+    }
 
     if (pageRows.length < PAGE_SIZE) {
       break

@@ -87,9 +87,9 @@ export function formatNumberWithCache(number: number): string {
  * @param items 原始项目数据
  * @returns 处理后的表格行数据
  */
-export function processTableData(items: ISyneyItem[]): string[][] {
-  // 先排序，再映射，避免多次遍历
-  return items
+export function processTableData(items: readonly ISyneyItem[]): string[][] {
+  // 先拷贝再排序与映射，避免原地打乱调用方传入数组
+  return [...items]
     .sort((a, b) => a.PartNo?.localeCompare(b.PartNo!) || 0)
     .map((item: ISyneyItem, index: number) => [
       (index + 1).toString(),
@@ -237,6 +237,28 @@ export async function processBatchWithProgress<T, R>(
   return results
 }
 
+const FALLBACK_OBJECT_URL_REVOKE_MS = 60_000
+
+function attachWindowUrlRevoke(url: string, targetWindow: Window | null) {
+  let revoked = false
+  const revokeOnce = () => {
+    if (revoked) {
+      return
+    }
+    revoked = true
+    URL.revokeObjectURL(url)
+  }
+
+  if (targetWindow && typeof targetWindow.addEventListener === 'function') {
+    targetWindow.addEventListener('beforeunload', revokeOnce, { once: true })
+    targetWindow.addEventListener('pagehide', revokeOnce, { once: true })
+    return revokeOnce
+  }
+
+  window.setTimeout(revokeOnce, FALLBACK_OBJECT_URL_REVOKE_MS)
+  return revokeOnce
+}
+
 /**
  * 在新窗口中打开 PDF
  * @param doc PDF 文档实例
@@ -246,10 +268,12 @@ export function openPDFInNewWindow(doc: jsPDF) {
   const openedWindow = window.open('', '_blank')
 
   if (!openedWindow) {
-    window.open(url, '_blank')
+    const fallbackWindow = window.open(url, '_blank')
+    attachWindowUrlRevoke(url, fallbackWindow)
     return
   }
 
+  attachWindowUrlRevoke(url, openedWindow)
   openedWindow.document.title = 'PDF 预览'
   openedWindow.document.body.style.margin = '0'
   openedWindow.document.body.style.height = '100vh'
@@ -276,16 +300,19 @@ export function previewPDF(doc: jsPDF, filename: string) {
     link.href = url
     link.download = filename
     link.click()
+    attachWindowUrlRevoke(url, null)
     return
   }
 
+  const safeTitle = escapeHtml(filename)
+  attachWindowUrlRevoke(url, openedWindow)
   openedWindow.document.write(`
     <!DOCTYPE html>
     <html lang="zh-CN">
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>${filename}</title>
+        <title>${safeTitle}</title>
         <style>
           html, body {
             height: 100%;
@@ -302,7 +329,7 @@ export function previewPDF(doc: jsPDF, filename: string) {
         </style>
       </head>
       <body>
-        <iframe src="${url}" title="${filename}"></iframe>
+        <iframe src="${url}" title="${safeTitle}"></iframe>
       </body>
     </html>
   `)
@@ -329,7 +356,6 @@ export function printPDF(
   filename: string,
   targetWindow?: Window | null,
 ) {
-  const url = URL.createObjectURL(doc.output('blob'))
   const openedWindow
     = targetWindow && !targetWindow.closed
       ? targetWindow
@@ -340,6 +366,7 @@ export function printPDF(
     return false
   }
 
+  const url = URL.createObjectURL(doc.output('blob'))
   const safeTitle = escapeHtml(filename)
   const revokeUrl = () => URL.revokeObjectURL(url)
 

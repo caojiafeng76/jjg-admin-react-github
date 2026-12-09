@@ -72,7 +72,7 @@ export function usePos() {
           endDate,
           keyword,
         }),
-        queryFn: () =>
+        queryFn: ({ signal }) =>
           getSyneyPos({
             page: page + 1,
             pageSize,
@@ -80,6 +80,7 @@ export function usePos() {
             startDate,
             endDate,
             SONo: keyword,
+            signal,
           }),
       })
     }
@@ -94,7 +95,7 @@ export function usePos() {
           endDate,
           keyword,
         }),
-        queryFn: () =>
+        queryFn: ({ signal }) =>
           getSyneyPos({
             page: page - 1,
             pageSize,
@@ -102,6 +103,7 @@ export function usePos() {
             startDate,
             endDate,
             SONo: keyword,
+            signal,
           }),
       })
     }

@@ -5,7 +5,7 @@ import type {
 } from '@/services/apiJobBaseSettings'
 import { Form, Input, InputNumber, Typography } from 'antd'
 
-import { useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 
 interface Props {
   onFinish: (values: JobBaseSettingFormValues) => void
@@ -25,19 +25,16 @@ function formatAmount(value: number, digits = 2) {
   return value.toFixed(digits)
 }
 
-export default function JobBaseSettingForm({
-  onFinish,
-  setFormRef,
-  isCreating,
-  initialValues,
-}: Props) {
-  const [form] = Form.useForm<JobBaseSettingFormValues>()
-  const watchedValues = Form.useWatch([], form)
+const JobBaseSettingRatePreview = memo(({
+  form,
+}: {
+  form: FormInstance<JobBaseSettingFormValues>
+}) => {
+  const standardIncome = Number(Form.useWatch('standard_income', form) || 0)
+  const dailyWorkHours = Number(Form.useWatch('daily_work_hours', form) || 0)
+  const workingDays = Number(Form.useWatch('working_days', form) || 0)
 
   const preview = useMemo(() => {
-    const standardIncome = Number(watchedValues?.standard_income || 0)
-    const dailyWorkHours = Number(watchedValues?.daily_work_hours || 0)
-    const workingDays = Number(watchedValues?.working_days || 0)
     const monthlyStandardHours = dailyWorkHours * workingDays
     const hourlyFee
       = monthlyStandardHours > 0 ? standardIncome / monthlyStandardHours : 0
@@ -46,7 +43,39 @@ export default function JobBaseSettingForm({
       monthlyStandardHours,
       hourlyFee,
     }
-  }, [watchedValues])
+  }, [dailyWorkHours, standardIncome, workingDays])
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-900/50">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div>
+          <Typography.Text type="secondary">
+            月标准工作时间（小时）
+          </Typography.Text>
+          <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+            {formatAmount(preview.monthlyStandardHours)}
+          </div>
+        </div>
+        <div>
+          <Typography.Text type="secondary">
+            工时费（元/小时）
+          </Typography.Text>
+          <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+            {formatAmount(preview.hourlyFee, 8)}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+})
+
+export default function JobBaseSettingForm({
+  onFinish,
+  setFormRef,
+  isCreating,
+  initialValues,
+}: Props) {
+  const [form] = Form.useForm<JobBaseSettingFormValues>()
 
   useEffect(() => {
     setFormRef(form)
@@ -189,26 +218,7 @@ export default function JobBaseSettingForm({
         />
       </Form.Item>
 
-      <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-900/50">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <Typography.Text type="secondary">
-              月标准工作时间（小时）
-            </Typography.Text>
-            <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-              {formatAmount(preview.monthlyStandardHours)}
-            </div>
-          </div>
-          <div>
-            <Typography.Text type="secondary">
-              工时费（元/小时）
-            </Typography.Text>
-            <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-              {formatAmount(preview.hourlyFee, 8)}
-            </div>
-          </div>
-        </div>
-      </div>
+      <JobBaseSettingRatePreview form={form} />
     </Form>
   )
 }

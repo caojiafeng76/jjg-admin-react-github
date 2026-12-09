@@ -183,13 +183,24 @@ async function getProductionDailyReportPage(
   filters: ProductionDailyReportFilters,
   page: number,
   pageSize: number,
+  options?: {
+    withCount?: boolean
+    signal?: AbortSignal
+  },
 ) {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
+  const withCount = options?.withCount ?? true
 
-  const { data, error, count } = await applyProductionDailyReportOrdering(
-    buildProductionDailyReportQuery(filters, true),
+  let query = applyProductionDailyReportOrdering(
+    buildProductionDailyReportQuery(filters, withCount),
   ).range(from, to)
+
+  if (options?.signal) {
+    query = query.abortSignal(options.signal)
+  }
+
+  const { data, error, count } = await query
 
   if (error) {
     throw handleApiError(error, '获取生产日报表数据失败')
@@ -211,7 +222,10 @@ function chunkArray<T>(items: T[], size: number) {
   return chunks
 }
 
-async function getProjectWeightMap(projectNos: string[]) {
+async function getProjectWeightMap(
+  projectNos: string[],
+  signal?: AbortSignal,
+) {
   const weightMap = new Map<string, number>()
   const uniqueProjectNos = Array.from(new Set(projectNos.filter(Boolean)))
 
@@ -220,10 +234,16 @@ async function getProjectWeightMap(projectNos: string[]) {
   }
 
   for (const chunk of chunkArray(uniqueProjectNos, FETCH_BATCH_SIZE)) {
-    const { data, error } = await supabase
+    let query = supabase
       .from('sales_orders')
       .select('project_no, weight_per_meter_kg')
       .in('project_no', chunk)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取项目比重失败')
@@ -257,9 +277,11 @@ function calculateQualifiedRate(
 
 async function buildProductionDailyReportRows(
   items: ProductionDailyReportItemRow[],
+  signal?: AbortSignal,
 ) {
   const weightMap = await getProjectWeightMap(
     items.map(item => item.project_no),
+    signal,
   )
   const operations = new Set<string>()
 
@@ -353,15 +375,19 @@ async function buildProductionDailyReportRows(
 }
 
 export async function getProductionDailyReport(
-  params: ProductionDailyReportQueryParams,
+  params: ProductionDailyReportQueryParams & { signal?: AbortSignal },
 ): Promise<ProductionDailyReportResult> {
-  const { page, pageSize, ...filters } = params
+  const { page, pageSize, signal, ...filters } = params
   const { items, total } = await getProductionDailyReportPage(
     filters,
     page,
     pageSize,
+    { withCount: true, signal },
   )
-  const { rows, operations } = await buildProductionDailyReportRows(items)
+  const { rows, operations } = await buildProductionDailyReportRows(
+    items,
+    signal,
+  )
 
   return {
     rows,
@@ -382,11 +408,15 @@ export async function getProductionDailyReportForExportChunked(
   options?: {
     pageSize?: number
     onProgress?: (progress: ProductionDailyReportExportProgress) => void
+    signal?: AbortSignal
   },
 ): Promise<ProductionDailyReportResult> {
   const pageSize
     = options?.pageSize ?? PRODUCTION_DAILY_REPORT_CHUNKED_EXPORT_PAGE_SIZE
-  const firstPage = await getProductionDailyReportPage(filters, 1, pageSize)
+  const firstPage = await getProductionDailyReportPage(filters, 1, pageSize, {
+    withCount: true,
+    signal: options?.signal,
+  })
   const total = firstPage.total
   const items: ProductionDailyReportItemRow[] = [...firstPage.items]
 
@@ -404,13 +434,17 @@ export async function getProductionDailyReportForExportChunked(
       filters,
       page,
       pageSize,
+      { withCount: false, signal: options?.signal },
     )
 
     items.push(...pageResult.items)
     options?.onProgress?.({ loaded: Math.min(items.length, total), total })
   }
 
-  const { rows, operations } = await buildProductionDailyReportRows(items)
+  const { rows, operations } = await buildProductionDailyReportRows(
+    items,
+    options?.signal,
+  )
 
   return {
     rows,

@@ -3,8 +3,9 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react'
 import type { PageLocation, PageTab } from './pageTabsUtils'
 import { Skeleton, Tabs, theme } from 'antd'
 import {
-
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -59,6 +60,8 @@ const tabsStyles: TabsProps['styles'] = {
   content: { display: 'none' },
 }
 
+const TABS_MORE_CONFIG: TabsProps['more'] = { trigger: 'click' }
+
 const tabLabelStyle: CSSProperties = {
   display: 'inline-block',
   maxWidth: 132,
@@ -66,6 +69,14 @@ const tabLabelStyle: CSSProperties = {
   textOverflow: 'ellipsis',
   verticalAlign: 'bottom',
   whiteSpace: 'nowrap',
+}
+
+function handleTabMouseDown(event: ReactMouseEvent<HTMLSpanElement>) {
+  if (event.button !== 1)
+    return
+
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 interface PageTabsProps {
@@ -149,7 +160,7 @@ export default function PageTabs({ onTabsChange }: PageTabsProps) {
     onTabsChange?.(tabs)
   }, [onTabsChange, tabs])
 
-  function handleChange(nextActiveKey: string) {
+  const handleChange = useCallback((nextActiveKey: string) => {
     const targetTab = tabs.find(tab => tab.key === nextActiveKey)
     const targetHref = targetTab?.href || nextActiveKey
 
@@ -157,17 +168,17 @@ export default function PageTabs({ onTabsChange }: PageTabsProps) {
       return
 
     navigate(targetHref)
-  }
+  }, [activeHref, activeKey, navigate, tabs])
 
-  const handleTabClick: TabsProps['onTabClick'] = (nextActiveKey, event) => {
+  const handleTabClick: TabsProps['onTabClick'] = useCallback((nextActiveKey: string, event: React.MouseEvent | React.KeyboardEvent) => {
     if (nextActiveKey !== activeKey)
       return
 
     event.preventDefault()
     event.stopPropagation()
-  }
+  }, [activeKey])
 
-  function handleRemove(targetKey: string) {
+  const handleRemove = useCallback((targetKey: string) => {
     const targetTab = tabs.find(tab => tab.key === targetKey)
     if (!targetTab?.closable)
       return
@@ -185,33 +196,44 @@ export default function PageTabs({ onTabsChange }: PageTabsProps) {
         navigate(nextActiveTab.href)
       }
     }
-  }
+  }, [activeKey, navigate, tabs])
 
-  const handleEdit: TabsProps['onEdit'] = (targetKey, action) => {
+  const handleEdit: TabsProps['onEdit'] = useCallback((targetKey: React.MouseEvent | React.KeyboardEvent | string, action: 'add' | 'remove') => {
     if (action === 'remove' && typeof targetKey === 'string') {
       handleRemove(targetKey)
     }
-  }
+  }, [handleRemove])
 
-  function handleTabMouseDown(event: ReactMouseEvent<HTMLSpanElement>) {
-    if (event.button !== 1)
-      return
-
-    event.preventDefault()
-    event.stopPropagation()
-  }
-
-  function handleTabAuxClick(
+  const handleTabAuxClick = useCallback((
     targetKey: string,
     event: ReactMouseEvent<HTMLSpanElement>,
-  ) {
+  ) => {
     if (event.button !== 1)
       return
 
     event.preventDefault()
     event.stopPropagation()
     handleRemove(targetKey)
-  }
+  }, [handleRemove])
+
+  const items = useMemo<NonNullable<TabsProps['items']>>(
+    () =>
+      tabs.map(tab => ({
+        key: tab.key,
+        label: (
+          <span
+            style={tabLabelStyle}
+            title={tab.label}
+            onAuxClick={event => handleTabAuxClick(tab.key, event)}
+            onMouseDown={handleTabMouseDown}
+          >
+            {tab.label}
+          </span>
+        ),
+        closable: tab.closable,
+      })),
+    [handleTabAuxClick, tabs],
+  )
 
   if (authLoading) {
     return (
@@ -230,21 +252,6 @@ export default function PageTabs({ onTabsChange }: PageTabsProps) {
     )
   }
 
-  const items: TabsProps['items'] = tabs.map(tab => ({
-    key: tab.key,
-    label: (
-      <span
-        style={tabLabelStyle}
-        title={tab.label}
-        onAuxClick={event => handleTabAuxClick(tab.key, event)}
-        onMouseDown={handleTabMouseDown}
-      >
-        {tab.label}
-      </span>
-    ),
-    closable: tab.closable,
-  }))
-
   return (
     <div
       className="px-2 py-1"
@@ -258,7 +265,7 @@ export default function PageTabs({ onTabsChange }: PageTabsProps) {
         activeKey={activeKey}
         hideAdd
         items={items}
-        more={{ trigger: 'click' }}
+        more={TABS_MORE_CONFIG}
         size="small"
         styles={tabsStyles}
         type="editable-card"

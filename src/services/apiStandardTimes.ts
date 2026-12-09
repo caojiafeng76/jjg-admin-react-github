@@ -223,16 +223,16 @@ async function applyDefaultLaborRate(
 async function applyMachineEquipmentDefaults(
   values: StandardTimeFormValues,
 ): Promise<StandardTimeFormValues> {
-  const normalizedValues = await applyDefaultLaborRate(values)
+  const normalizedEquipmentNo = values.equipment_no?.trim() || null
+  const [normalizedValues, equipmentHourlyRate] = await Promise.all([
+    applyDefaultLaborRate(values),
+    normalizedEquipmentNo && values.equipment_rate == null
+      ? getMachineEquipmentHourlyRate(normalizedEquipmentNo)
+      : Promise.resolve(null),
+  ])
 
-  if (normalizedValues.equipment_no) {
-    const equipmentHourlyRate = await getMachineEquipmentHourlyRate(
-      normalizedValues.equipment_no,
-    )
-
-    if (values.equipment_rate == null && equipmentHourlyRate !== null) {
-      normalizedValues.equipment_rate = equipmentHourlyRate
-    }
+  if (values.equipment_rate == null && equipmentHourlyRate !== null) {
+    normalizedValues.equipment_rate = equipmentHourlyRate
   }
 
   return normalizedValues
@@ -249,16 +249,18 @@ export async function getStandardTimes({
   updatedStartDate,
   updatedEndDate,
   recordType,
+  signal,
 }: {
   page: number
   pageSize: number
+  signal?: AbortSignal
 } & StandardTimeFilters) {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
 
   const buildBaseQuery = () => {
     return applyStandardTimeFilters(
-      supabase.from('process_standards').select('*', { count: 'exact' }),
+      supabase.from('process_standards').select('*'),
       {
         operation,
         model,
@@ -290,13 +292,18 @@ export async function getStandardTimes({
     )
   }
 
+  let totalCountQuery = buildCountQuery()
+  let zeroCountQuery = buildCountQuery().eq('standard_seconds', 0)
+
+  if (signal) {
+    totalCountQuery = totalCountQuery.abortSignal(signal)
+    zeroCountQuery = zeroCountQuery.abortSignal(signal)
+  }
+
   const [
     { count: total, error: totalError },
     { count: zeroCount, error: zeroCountError },
-  ] = await Promise.all([
-    buildCountQuery(),
-    buildCountQuery().eq('standard_seconds', 0),
-  ])
+  ] = await Promise.all([totalCountQuery, zeroCountQuery])
 
   if (totalError || zeroCountError) {
     throw handleApiError(totalError || zeroCountError, '获取成本核算列表失败')
@@ -309,11 +316,17 @@ export async function getStandardTimes({
   if (from < normalizedZeroCount) {
     fetchTasks.push(
       (async () => {
-        const { data, error } = await buildBaseQuery()
+        let query = buildBaseQuery()
           .eq('standard_seconds', 0)
           .order('operation', { ascending: true })
           .order('model', { ascending: true })
           .range(from, Math.min(to, normalizedZeroCount - 1))
+
+        if (signal) {
+          query = query.abortSignal(signal)
+        }
+
+        const { data, error } = await query
 
         return {
           data: (data || []) as StandardTime[],
@@ -329,11 +342,17 @@ export async function getStandardTimes({
 
     fetchTasks.push(
       (async () => {
-        const { data, error } = await buildBaseQuery()
+        let query = buildBaseQuery()
           .gt('standard_seconds', 0)
           .order('operation', { ascending: true })
           .order('model', { ascending: true })
           .range(nonZeroFrom, nonZeroTo)
+
+        if (signal) {
+          query = query.abortSignal(signal)
+        }
+
+        const { data, error } = await query
 
         return {
           data: (data || []) as StandardTime[],

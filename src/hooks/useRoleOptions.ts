@@ -10,7 +10,7 @@ export function useRolesQuery() {
   return useQuery({
     queryKey: ['roles'],
     queryFn: getRoles,
-    ...queryConfig.list,
+    ...queryConfig.static,
   })
 }
 

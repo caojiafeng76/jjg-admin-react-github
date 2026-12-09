@@ -109,16 +109,61 @@ export async function uploadProcessStandardImage({
   return data as StandardTime
 }
 
+const SIGNED_URL_BATCH_SIZE = 100
+const SIGNED_URL_EXPIRES_IN_SECONDS = 5 * 60
+
 export async function getProcessStandardImagePreviewUrl(filePath: string) {
   const { data, error } = await supabase.storage
     .from(PROCESS_STANDARD_IMAGE_BUCKET)
-    .createSignedUrl(filePath, 5 * 60)
+    .createSignedUrl(filePath, SIGNED_URL_EXPIRES_IN_SECONDS)
 
   if (error) {
     throw handleApiError(error, '工艺图示预览地址获取失败')
   }
 
   return data.signedUrl
+}
+
+export async function getProcessStandardImagePreviewUrls(
+  filePaths: readonly string[],
+): Promise<Record<string, string>> {
+  const uniquePaths = Array.from(
+    new Set(filePaths.map(path => path.trim()).filter(Boolean)),
+  )
+
+  if (uniquePaths.length === 0) {
+    return {}
+  }
+
+  const batches: string[][] = []
+  for (let index = 0; index < uniquePaths.length; index += SIGNED_URL_BATCH_SIZE) {
+    batches.push(uniquePaths.slice(index, index + SIGNED_URL_BATCH_SIZE))
+  }
+
+  const batchResults = await Promise.all(
+    batches.map(async (batch) => {
+      const { data, error } = await supabase.storage
+        .from(PROCESS_STANDARD_IMAGE_BUCKET)
+        .createSignedUrls(batch, SIGNED_URL_EXPIRES_IN_SECONDS)
+
+      if (error) {
+        throw handleApiError(error, '工艺图示预览地址批量获取失败')
+      }
+
+      return data ?? []
+    }),
+  )
+
+  const urlMap: Record<string, string> = {}
+  for (const entries of batchResults) {
+    for (const entry of entries) {
+      if (!entry.error && entry.path && entry.signedUrl) {
+        urlMap[entry.path] = entry.signedUrl
+      }
+    }
+  }
+
+  return urlMap
 }
 
 export async function getProcessStandardImageExportFile({

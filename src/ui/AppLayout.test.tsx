@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppLayout from './AppLayout'
 
-const { mockNavigate, routerState } = vi.hoisted(() => ({
+const { headerRenderSpy, menuRenderSpy, mockNavigate, routerState } = vi.hoisted(() => ({
+  headerRenderSpy: vi.fn(),
+  menuRenderSpy: vi.fn(),
   mockNavigate: vi.fn(),
   routerState: {
     location: {
@@ -64,11 +66,17 @@ vi.mock('antd', () => {
 })
 
 vi.mock('@ui/MainMenu', () => ({
-  default: () => <nav>menu</nav>,
+  default: () => {
+    menuRenderSpy()
+    return <nav>menu</nav>
+  },
 }))
 
 vi.mock('@ui/AppHeader', () => ({
-  default: () => <header>header</header>,
+  default: () => {
+    headerRenderSpy()
+    return <header>header</header>
+  },
 }))
 
 vi.mock('./AppLogo', () => ({
@@ -170,5 +178,37 @@ describe('AppLayout', () => {
     await waitFor(() => {
       expect(onPollingPause).toHaveBeenCalledTimes(1)
     })
+  })
+
+  it('does not show a 150ms blur transition overlay or duplicate layout rerenders on query param updates', async () => {
+    routerState.location = {
+      pathname: '/material-transfer',
+      search: '?page=1',
+      hash: '',
+    }
+    routerState.outlet = <div>tracked outlet</div>
+
+    const { rerender } = render(<AppLayout />)
+    expect(screen.queryByText('loading...')).not.toBeInTheDocument()
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const headerRendersBefore = headerRenderSpy.mock.calls.length
+    const menuRendersBefore = menuRenderSpy.mock.calls.length
+
+    await act(async () => {
+      routerState.location = {
+        pathname: '/material-transfer',
+        search: '?page=2',
+        hash: '',
+      }
+      rerender(<AppLayout />)
+    })
+
+    // 仅由外层 rerender 触发 1 次渲染，PageTabs 同步 href 不再触发 AppLayout 二次重渲染
+    expect(headerRenderSpy.mock.calls.length).toBe(headerRendersBefore + 1)
+    expect(menuRenderSpy.mock.calls.length).toBe(menuRendersBefore + 1)
   })
 })

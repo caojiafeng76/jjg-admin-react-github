@@ -30,7 +30,8 @@ export function useJintanProfilesStockOutList({
       filters,
       itemType,
     }),
-    queryFn: () => getJintanProfilesStockOutList({ page, pageSize, filters, itemType }),
+    queryFn: ({ signal }) =>
+      getJintanProfilesStockOutList({ page, pageSize, filters, itemType, signal }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

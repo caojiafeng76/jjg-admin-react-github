@@ -6,7 +6,7 @@ import {
 import DarkModeButton from '@ui/DarkModeButton'
 import { App, Button, Form, Input, Modal, theme } from 'antd'
 import { Header } from 'antd/es/layout/layout'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 
 import { useLocation, useNavigate } from 'react-router-dom'
 import { getRoleLabel } from '@/config/access'
@@ -15,18 +15,20 @@ import { usePermission } from '@/hooks/usePermission'
 import { getRouteLabel } from '@/routes/routeLabels'
 import { updateAdminManagementPassword } from '@/services/apiAdminManagementPassword'
 
-export default function AppHeader({
-  colorBgContainer,
-  collapsed,
-  onToggleCollapse,
-}: {
+interface AppHeaderProps {
   colorBgContainer: string
   collapsed: boolean
   onToggleCollapse: () => void
-}) {
+}
+
+const AppHeaderContent = memo(({
+  colorBgContainer,
+  collapsed,
+  onToggleCollapse,
+  pathname,
+}: AppHeaderProps & { pathname: string }) => {
   const { message } = App.useApp()
   const { token } = theme.useToken()
-  const location = useLocation()
   const navigate = useNavigate()
   const { user, role, employeeProfile, signOut } = useAuth()
   const [isManagementPasswordModalOpen, setIsManagementPasswordModalOpen]
@@ -38,7 +40,7 @@ export default function AppHeader({
     nextPassword: string
     confirmPassword: string
   }>()
-  const pageName = getRouteLabel(location.pathname)
+  const pageName = getRouteLabel(pathname)
   const displayName = employeeProfile?.name || user?.email || '未登录用户'
   const roleLabel = getRoleLabel(role)
   const canChangeManagementPassword = usePermission(
@@ -200,4 +202,9 @@ export default function AppHeader({
       </Modal>
     </>
   )
+})
+
+export default function AppHeader(props: AppHeaderProps) {
+  const { pathname } = useLocation()
+  return <AppHeaderContent {...props} pathname={pathname} />
 }

@@ -9,6 +9,7 @@ import { App, Modal } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
@@ -38,6 +39,60 @@ import {
   useUpdateToolingInventory,
 } from './useToolingInventory'
 
+interface ToolingInventoryFormModalProps {
+  title: string
+  confirmLoading: boolean
+  okDisabled: boolean
+  isSubmitting: boolean
+  initialValues?: ToolingInventory
+  formError: unknown
+  onFinish: (values: ToolingInventoryFormValues) => void
+  onCancel: () => void
+}
+
+function ToolingInventoryFormModal({
+  title,
+  confirmLoading,
+  okDisabled,
+  isSubmitting,
+  initialValues,
+  formError,
+  onFinish,
+  onCancel,
+}: ToolingInventoryFormModalProps) {
+  const [formRef, setFormRef]
+    = useState<FormInstance<ToolingInventoryFormValues> | null>(null)
+  const [toolingOptionsKeyword, setToolingOptionsKeyword] = useState('')
+  const debouncedToolingKeyword = useDebouncedValue(toolingOptionsKeyword, 300)
+  const { data: toolingOptions = [], isFetching: isToolingOptionsLoading }
+    = useToolingDataOptions(debouncedToolingKeyword)
+
+  return (
+    <Modal
+      title={title}
+      open
+      destroyOnHidden
+      confirmLoading={confirmLoading}
+      okButtonProps={{ disabled: okDisabled }}
+      onOk={() => formRef?.submit()}
+      onCancel={onCancel}
+    >
+      <div className="space-y-4">
+        <FormErrorAlert error={formError} />
+        <ToolingInventoryForm
+          onFinish={onFinish}
+          setFormRef={setFormRef}
+          isSubmitting={isSubmitting}
+          toolingOptions={toolingOptions}
+          isToolingOptionsLoading={isToolingOptionsLoading}
+          onToolingSearch={setToolingOptionsKeyword}
+          initialValues={initialValues}
+        />
+      </div>
+    </Modal>
+  )
+}
+
 export default function ToolingInventoryPage() {
   const { message } = App.useApp()
   const canManageTooling = usePermission(TOOLING_MANAGE_PERMISSION_KEY)
@@ -52,10 +107,7 @@ export default function ToolingInventoryPage() {
   const [editingRecord, setEditingRecord] = useState<ToolingInventory | null>(
     null,
   )
-  const [formRef, setFormRef]
-    = useState<FormInstance<ToolingInventoryFormValues> | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
-  const [toolingOptionsKeyword, setToolingOptionsKeyword] = useState('')
 
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
@@ -75,8 +127,6 @@ export default function ToolingInventoryPage() {
     pageSize,
     searchParams,
   })
-  const { data: toolingOptions = [], isFetching: isToolingOptionsLoading }
-    = useToolingDataOptions(toolingOptionsKeyword)
 
   const createMutation = useCreateToolingInventory()
   const updateMutation = useUpdateToolingInventory()
@@ -94,20 +144,16 @@ export default function ToolingInventoryPage() {
     setEditingRecord(null)
     setFormError(null)
     setSelectedRowKeys([])
-    setToolingOptionsKeyword('')
-    formRef?.resetFields()
-  }, [formRef])
+  }, [])
 
   const handleCreate = useCallback(() => {
     setIsEdit(false)
     setEditingRecord(null)
     setFormError(null)
     setSelectedRowKeys([])
-    setToolingOptionsKeyword('')
     setModalTitle('新建刀具库存')
     setIsModalOpen(true)
-    formRef?.resetFields()
-  }, [formRef])
+  }, [])
 
   const handleEdit = useCallback(() => {
     if (selectedRowKeys.length !== 1) {
@@ -122,7 +168,6 @@ export default function ToolingInventoryPage() {
     }
 
     setEditingRecord(record)
-    setToolingOptionsKeyword('')
     setFormError(null)
     setIsEdit(true)
     setModalTitle('编辑刀具库存')
@@ -333,28 +378,20 @@ export default function ToolingInventoryPage() {
         </div>
       </div>
 
-      <Modal
-        title={modalTitle}
-        open={isModalOpen}
-        destroyOnHidden
-        confirmLoading={createMutation.isPending || updateMutation.isPending}
-        okButtonProps={{ disabled: viewerDenied || !canManageTooling }}
-        onOk={() => formRef?.submit()}
-        onCancel={resetFormState}
-      >
-        <div className="space-y-4">
-          <FormErrorAlert error={formError} />
-          <ToolingInventoryForm
-            onFinish={handleFinish}
-            setFormRef={setFormRef}
-            isSubmitting={createMutation.isPending || updateMutation.isPending}
-            toolingOptions={toolingOptions}
-            isToolingOptionsLoading={isToolingOptionsLoading}
-            onToolingSearch={setToolingOptionsKeyword}
-            initialValues={isEdit && editingRecord ? editingRecord : undefined}
-          />
-        </div>
-      </Modal>
+      {isModalOpen
+        ? (
+            <ToolingInventoryFormModal
+              title={modalTitle}
+              confirmLoading={createMutation.isPending || updateMutation.isPending}
+              okDisabled={viewerDenied || !canManageTooling}
+              isSubmitting={createMutation.isPending || updateMutation.isPending}
+              initialValues={isEdit && editingRecord ? editingRecord : undefined}
+              formError={formError}
+              onFinish={handleFinish}
+              onCancel={resetFormState}
+            />
+          )
+        : null}
     </div>
   )
 }

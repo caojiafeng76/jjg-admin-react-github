@@ -310,6 +310,7 @@ export async function getProductionOrdersForExportByFilters(
         getProductionOrderIdsPageByFilters({
           page,
           pageSize: PRODUCTION_ORDER_FILTER_EXPORT_PAGE_SIZE,
+          withCount: false,
           ...filters,
         }),
       ),

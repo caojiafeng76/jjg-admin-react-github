@@ -13,6 +13,7 @@ import {
 import dayjs from 'dayjs'
 import { useMemo, useState } from 'react'
 import { useMachineEquipmentOptions } from '@/features/production-order/useMachineEquipmentOptions'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import ToolingStockOutForm from './ToolingStockOutForm'
 import {
   useCreatePublicToolingStockOut,
@@ -32,13 +33,14 @@ export default function ToolingStockOutPublicPage() {
   const [formRef, setFormRef] = useState<FormInstance | null>(null)
   const [submitted, setSubmitted] = useState<SubmissionSnapshot | null>(null)
   const [toolingOptionsKeyword, setToolingOptionsKeyword] = useState('')
+  const debouncedToolingKeyword = useDebouncedValue(toolingOptionsKeyword, 300)
   const [selectedTooling, setSelectedTooling] = useState<RemoteToolingOption>()
 
   const {
     data: toolingOptions = [],
     isLoading: isToolingOptionsQueryLoading,
     isFetching: isToolingOptionsLoading,
-  } = usePublicToolingDataOptions(toolingOptionsKeyword)
+  } = usePublicToolingDataOptions(debouncedToolingKeyword)
   const { data: machineOptions = [], isLoading: isMachineOptionsLoading }
     = useMachineEquipmentOptions()
   const createMutation = useCreatePublicToolingStockOut()
@@ -89,10 +91,13 @@ export default function ToolingStockOutPublicPage() {
 
   const hasToolingOptions
     = toolingOptionsKeyword.trim().length > 0
+      || debouncedToolingKeyword.trim().length > 0
       || toolingOptions.length > 0
       || Boolean(selectedTooling)
   const isToolingOptionsInitialLoading
-    = toolingOptionsKeyword.trim().length === 0 && isToolingOptionsQueryLoading
+    = toolingOptionsKeyword.trim().length === 0
+      && debouncedToolingKeyword.trim().length === 0
+      && isToolingOptionsQueryLoading
 
   return (
     <PublicQrPageShell

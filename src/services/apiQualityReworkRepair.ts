@@ -255,13 +255,15 @@ export async function getQualityReworkRepairList({
 // PostgREST 默认 db-max-rows 为 1000，选项查询必须按此大小分页循环拉取
 const QUALITY_ORDER_OPTIONS_PAGE_SIZE = 1000
 
-export async function getQualityReworkRepairOrderOptions() {
+export async function getQualityReworkRepairOrderOptions(
+  signal?: AbortSignal,
+) {
   const optionMap = new Map<string, QualityReworkRepairOrderOption>()
   let from = 0
 
   while (true) {
     const to = from + QUALITY_ORDER_OPTIONS_PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('v_sales_order_project_options')
       .select(
         'project_no, product_model, length_mm, material_code, customer, customer_model',
@@ -269,6 +271,12 @@ export async function getQualityReworkRepairOrderOptions() {
       .order('created_at', { ascending: false })
       .order('project_no', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取订单项目号选项失败')

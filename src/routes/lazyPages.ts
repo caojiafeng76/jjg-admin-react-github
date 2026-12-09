@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 
+export const AppLayout = lazy(() => import('@ui/AppLayout'))
 export const Dashboard = lazy(() => import('@pages/Dashboard'))
 export const Login = lazy(() => import('@pages/Login'))
 export const PageNotFound = lazy(() => import('@pages/PageNotFound'))

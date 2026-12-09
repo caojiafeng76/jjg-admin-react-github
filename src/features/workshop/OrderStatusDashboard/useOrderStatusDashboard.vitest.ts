@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-
+import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getAllProcessStandardJobRows,
-  getOrderStatusDashboard,
+  getOrderStatusDashboardRaw,
+  mergeOrderStatusDashboardData,
 } from '@/services/apiOrderStatusDashboard'
 import {
   ORDER_STATUS_DASHBOARD_KEY,
@@ -24,14 +25,16 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 vi.mock('@/services/apiOrderStatusDashboard', () => ({
   getAllProcessStandardJobRows: vi.fn(),
-  getOrderStatusDashboard: vi.fn(),
+  getOrderStatusDashboardRaw: vi.fn(),
+  mergeOrderStatusDashboardData: vi.fn(),
   REWORK_REPAIR_STATUS_COLORS: {},
   REWORK_REPAIR_STATUS_LABELS: {},
 }))
 
 const useQueryMock = vi.mocked(useQuery)
 const getAllProcessStandardJobRowsMock = vi.mocked(getAllProcessStandardJobRows)
-const getOrderStatusDashboardMock = vi.mocked(getOrderStatusDashboard)
+const getOrderStatusDashboardRawMock = vi.mocked(getOrderStatusDashboardRaw)
+const mergeOrderStatusDashboardDataMock = vi.mocked(mergeOrderStatusDashboardData)
 
 describe('useProcessStandardJobRows', () => {
   beforeEach(() => {
@@ -82,39 +85,48 @@ describe('useOrderStatusDashboard', () => {
     vi.clearAllMocks()
   })
 
-  it('passes cached process rows into getOrderStatusDashboard', async () => {
+  it('fetches process rows and raw dashboard data in parallel, then merges them', async () => {
     const processRows = [{ job_name: 'CNC', operation: 'CNC' }]
+    const rawData = { rpcResult: { items: [], total: 0 }, packagingRows: [] }
+    const mergedResult = { items: [], total: 0, jobColumns: [] }
+    mergeOrderStatusDashboardDataMock.mockReturnValue(mergedResult as never)
+
     useQueryMock
-      .mockReturnValueOnce({ data: processRows } as never)
-      .mockReturnValueOnce({ data: { items: [] } } as never)
+      .mockReturnValueOnce({ data: processRows, isLoading: false, isError: false, error: null, refetch: vi.fn() } as never)
+      .mockReturnValueOnce({ data: rawData, isLoading: false, isPlaceholderData: false, error: null, refetch: vi.fn() } as never)
 
-    useOrderStatusDashboard({ page: 1, pageSize: 20 })
+    const { result } = renderHook(() => useOrderStatusDashboard({ page: 1, pageSize: 20 }))
 
-    // 手动执行 dashboard 查询的 queryFn（mock useQuery 不会自动执行）
     const options = useQueryMock.mock.calls.at(-1)?.[0]
-    const queryFn = options?.queryFn
+    expect(options?.enabled).not.toBe(false)
 
+    const queryFn = options?.queryFn
     if (typeof queryFn !== 'function') {
       throw new TypeError('Expected the latest query to define a query function')
     }
 
-    await queryFn({ signal: new AbortController().signal } as never)
+    const signal = new AbortController().signal
+    await queryFn({ signal } as never)
 
-    expect(getOrderStatusDashboardMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        page: 1,
-        pageSize: 20,
-        processRows,
-      }),
-    )
+    expect(getOrderStatusDashboardRawMock).toHaveBeenCalledWith({
+      page: 1,
+      pageSize: 20,
+      filters: undefined,
+      signal,
+    })
+    expect(mergeOrderStatusDashboardDataMock).toHaveBeenCalledWith({
+      rawData,
+      processRows,
+    })
+    expect(result.current.data).toBe(mergedResult)
   })
 
   it('keeps the dashboard list cache config and key', () => {
     useQueryMock
-      .mockReturnValueOnce({ data: [] } as never)
-      .mockReturnValueOnce({ data: { items: [] } } as never)
+      .mockReturnValueOnce({ data: [], isLoading: false, isError: false, error: null, refetch: vi.fn() } as never)
+      .mockReturnValueOnce({ data: undefined, isLoading: true, isPlaceholderData: false, error: null, refetch: vi.fn() } as never)
 
-    useOrderStatusDashboard({ page: 2, pageSize: 50 })
+    renderHook(() => useOrderStatusDashboard({ page: 2, pageSize: 50 }))
 
     const options = useQueryMock.mock.calls.at(-1)?.[0]
     expect(options?.queryKey[0]).toBe(ORDER_STATUS_DASHBOARD_KEY)
@@ -122,14 +134,16 @@ describe('useOrderStatusDashboard', () => {
     expect(options?.staleTime).toBe(1000 * 30)
   })
 
-  it('is disabled until process rows are available', () => {
+  it('does not block dashboard query while process rows are still undefined', () => {
     useQueryMock
-      .mockReturnValueOnce({ data: undefined } as never)
-      .mockReturnValueOnce({ data: undefined } as never)
+      .mockReturnValueOnce({ data: undefined, isLoading: true, isError: false, error: null, refetch: vi.fn() } as never)
+      .mockReturnValueOnce({ data: undefined, isLoading: true, isPlaceholderData: false, error: null, refetch: vi.fn() } as never)
 
-    useOrderStatusDashboard({ page: 1, pageSize: 20 })
+    const { result } = renderHook(() => useOrderStatusDashboard({ page: 1, pageSize: 20 }))
 
     const options = useQueryMock.mock.calls.at(-1)?.[0]
-    expect(options?.enabled).toBe(false)
+    expect(options?.enabled).not.toBe(false)
+    expect(result.current.data).toBeUndefined()
+    expect(result.current.isLoading).toBe(true)
   })
 })

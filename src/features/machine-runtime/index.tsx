@@ -31,10 +31,23 @@ export default function MachineRuntime() {
   const [detailPage, setDetailPage] = useState(1)
   const [detailPageSize, setDetailPageSize] = useState(20)
 
-  const { tableContainerRef: summaryContainerRef, scrollY: summaryScrollY }
-    = useTableHeight({ targetRowCount: 6 })
-  const { tableContainerRef: detailContainerRef, scrollY: detailScrollY }
-    = useTableHeight({ targetRowCount: 8 })
+  const {
+    tableContainerRef: summaryContainerRef,
+    scrollY: summaryScrollY,
+    rowHeight: summaryRowHeight,
+  } = useTableHeight({
+    targetRowCount: 6,
+    reservePaginationHeight: false,
+  })
+  const {
+    tableContainerRef: detailContainerRef,
+    paginationRef: detailPaginationRef,
+    scrollY: detailScrollY,
+    rowHeight: detailRowHeight,
+  } = useTableHeight({
+    targetRowCount: 8,
+    gap: 8,
+  })
 
   const {
     data: summaryData,
@@ -115,6 +128,7 @@ export default function MachineRuntime() {
                     selectedId={selectedMachineId}
                     onSelect={handleSelectMachine}
                     scrollY={summaryScrollY}
+                    rowHeight={summaryRowHeight}
                   />
                 </TableState>
               </div>
@@ -149,6 +163,8 @@ export default function MachineRuntime() {
                     pageSize={detailPageSize}
                     onPageChange={handleDetailPageChange}
                     scrollY={detailScrollY}
+                    rowHeight={detailRowHeight}
+                    paginationRef={detailPaginationRef}
                   />
                 </TableState>
               </div>

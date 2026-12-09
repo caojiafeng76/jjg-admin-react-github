@@ -4,6 +4,7 @@ import type {
   YoumaiRawMaterialInventoryFormValues,
 } from '@/services/apiYoumaiRawMaterialInventory'
 import type { YoumaiSearchFilters } from '@/services/youmaiSearchFields'
+import { useQueryClient } from '@tanstack/react-query'
 import { App, Modal } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
@@ -26,6 +27,7 @@ import FilterBar from '@/ui/FilterBar'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import { TableState } from '@/ui/TableState'
 import { YOUMAI_MANAGE_PERMISSION_KEY } from '../permissions'
+import { youmaiKeys } from '../queryKeys'
 import {
   useCreateYoumaiRawMaterialInventory,
   useDeleteYoumaiRawMaterialInventory,
@@ -59,7 +61,9 @@ export default function YoumaiRawMaterialInventoryPage() {
     = useState<YoumaiRawMaterialInventory | null>(null)
   const [formRef, setFormRef]
     = useState<FormInstance<YoumaiRawMaterialInventoryFormValues> | null>(null)
+  const queryClient = useQueryClient()
   const [isExporting, setIsExporting] = useState(false)
+  const [isBatchDeleting, setIsBatchDeleting] = useState(false)
   const [formError, setFormError] = useState<unknown>(null)
 
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
@@ -83,7 +87,9 @@ export default function YoumaiRawMaterialInventoryPage() {
 
   const createMutation = useCreateYoumaiRawMaterialInventory()
   const updateMutation = useUpdateYoumaiRawMaterialInventory()
-  const deleteMutation = useDeleteYoumaiRawMaterialInventory()
+  const deleteMutation = useDeleteYoumaiRawMaterialInventory({
+    skipInvalidation: true,
+  })
 
   const { tableContainerRef, paginationRef, scrollY, rowHeight }
     = useTableHeight({ targetRowCount: 10 })
@@ -129,9 +135,12 @@ export default function YoumaiRawMaterialInventoryPage() {
       message.warning('请选择至少一条数据')
       return
     }
+    setIsBatchDeleting(true)
+    let deletedCount = 0
     try {
       for (const id of selectedRowKeys as string[]) {
         await deleteMutation.mutateAsync(id)
+        deletedCount += 1
       }
       message.success('原料库存删除成功')
       setSelectedRowKeys([])
@@ -144,7 +153,15 @@ export default function YoumaiRawMaterialInventoryPage() {
         message.error('删除原料库存失败，请稍后重试')
       }
     }
-  }, [deleteMutation, message, selectedRowKeys])
+    finally {
+      if (deletedCount > 0) {
+        await queryClient.invalidateQueries({
+          queryKey: youmaiKeys.rawMaterialInventory.all,
+        })
+      }
+      setIsBatchDeleting(false)
+    }
+  }, [deleteMutation, message, queryClient, selectedRowKeys])
 
   const handleFinish = useCallback(
     async (values: YoumaiRawMaterialInventoryFormValues) => {
@@ -290,7 +307,7 @@ export default function YoumaiRawMaterialInventoryPage() {
         </ExportButton>
         <DeleteButton
           onConfirm={handleDelete}
-          isDeleting={deleteMutation.isPending}
+          isDeleting={isBatchDeleting || deleteMutation.isPending}
           count={selectedRowKeys.length}
           title="删除原料库存"
           itemName="原料库存"

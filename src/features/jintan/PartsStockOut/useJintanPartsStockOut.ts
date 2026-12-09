@@ -35,7 +35,15 @@ export function useJintanPartsStockOutList({
       partCategory,
       itemType,
     }),
-    queryFn: () => getJintanPartsStockOutList({ page, pageSize, filters, partCategory, itemType }),
+    queryFn: ({ signal }) =>
+      getJintanPartsStockOutList({
+        page,
+        pageSize,
+        filters,
+        partCategory,
+        itemType,
+        signal,
+      }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

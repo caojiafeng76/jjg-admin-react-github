@@ -26,18 +26,24 @@ export * from './apiMaterialTransfersTypes'
 
 const MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE = 1000
 
-export async function getMaterialTransferProjectNos() {
+export async function getMaterialTransferProjectNos(signal?: AbortSignal) {
   const values = new Set<string>()
   let from = 0
 
   while (true) {
     const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('material_transfers')
       .select('project_no')
       .not('project_no', 'is', null)
       .order('project_no', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error)
       throw handleApiError(error, '获取项目号选项失败')
@@ -56,18 +62,24 @@ export async function getMaterialTransferProjectNos() {
   return Array.from(values).sort((a, b) => a.localeCompare(b))
 }
 
-export async function getMaterialTransferModels() {
+export async function getMaterialTransferModels(signal?: AbortSignal) {
   const values = new Set<string>()
   let from = 0
 
   while (true) {
     const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('material_transfers')
       .select('product_model')
       .not('product_model', 'is', null)
       .order('product_model', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error)
       throw handleApiError(error, '获取型号选项失败')
@@ -86,18 +98,24 @@ export async function getMaterialTransferModels() {
   return Array.from(values).sort((a, b) => a.localeCompare(b))
 }
 
-export async function getMaterialTransferLengths() {
+export async function getMaterialTransferLengths(signal?: AbortSignal) {
   const values = new Set<number>()
   let from = 0
 
   while (true) {
     const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('material_transfers')
       .select('length_mm')
       .not('length_mm', 'is', null)
       .order('length_mm', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error)
       throw handleApiError(error, '获取长度选项失败')
@@ -118,6 +136,7 @@ export async function getMaterialTransferLengths() {
 
 async function attachOrderAppearance(
   rows: MaterialTransferWithEmployee[],
+  signal?: AbortSignal,
 ): Promise<MaterialTransferWithEmployee[]> {
   const projectNos = [
     ...new Set(rows.map(row => row.project_no.trim()).filter(Boolean)),
@@ -128,10 +147,16 @@ async function attachOrderAppearance(
   >()
 
   for (let offset = 0; offset < projectNos.length; offset += 100) {
-    const { data, error } = await supabase
+    let query = supabase
       .from('sales_orders')
       .select('project_no, product_category, color_name')
       .in('project_no', projectNos.slice(offset, offset + 100))
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error)
       throw handleApiError(error, '获取订单表面处理和颜色失败')
@@ -155,10 +180,12 @@ async function attachOrderAppearance(
 export async function getMaterialTransfers({
   page,
   pageSize,
+  signal,
   ...filters
 }: {
   page: number
   pageSize: number
+  signal?: AbortSignal
 } & MaterialTransferFilters) {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
@@ -172,9 +199,13 @@ export async function getMaterialTransfers({
     )
     .order('created_at', { ascending: false })
 
-  query = applyMaterialTransferFilters(query, filters)
+  query = applyMaterialTransferFilters(query, filters).range(from, to)
 
-  const { data, error, count } = await query.range(from, to)
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error, count } = await query
 
   if (error) {
     throw handleApiError(error, '获取物料转移单列表失败')
@@ -183,17 +214,26 @@ export async function getMaterialTransfers({
   return {
     items: await attachOrderAppearance(
       (data || []) as unknown as MaterialTransferWithEmployee[],
+      signal,
     ),
     total: count || 0,
   }
 }
 
-export async function getMaterialTransferById(id: string) {
-  const { data, error } = await supabase
+export async function getMaterialTransferById(
+  id: string,
+  signal?: AbortSignal,
+) {
+  let query = supabase
     .from('material_transfers')
     .select('*')
     .eq('id', id)
-    .single()
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error } = await query.single()
 
   if (error) {
     throw handleApiError(error, '获取物料转移单详情失败')
@@ -274,17 +314,25 @@ export async function getMaterialTransfersForExport({
 export async function getMaterialTransferQuantityStats({
   ids,
   filters,
+  signal,
 }: {
   ids?: string[]
   filters?: MaterialTransferFilters
+  signal?: AbortSignal
 } = {}): Promise<MaterialTransferQuantityStats> {
   const rows: Array<{ transfer_quantity: number | null }> = []
 
   if (ids && ids.length > 0) {
-    const { data, error } = await supabase
+    let query = supabase
       .from('material_transfers')
       .select('id, transfer_quantity')
       .in('id', ids)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取物料转移单数量统计失败')
@@ -300,9 +348,14 @@ export async function getMaterialTransferQuantityStats({
       let query = supabase
         .from('material_transfers')
         .select('id, transfer_quantity')
+        .order('id', { ascending: true })
         .range(from, to)
 
       query = applyMaterialTransferFilters(query, filters)
+
+      if (signal) {
+        query = query.abortSignal(signal)
+      }
 
       const { data, error } = await query
 
@@ -486,15 +539,22 @@ export async function getTransferStatsByProjectNo(
  */
 export async function getOrderQuantitiesByProjectNos(
   projectNos: string[],
+  signal?: AbortSignal,
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>()
   if (projectNos.length === 0)
     return map
 
-  const { data, error } = await supabase
+  let query = supabase
     .from('sales_orders')
     .select('project_no, order_quantity')
     .in('project_no', projectNos)
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error } = await query
 
   if (error) {
     throw handleApiError(error, '获取订单数量失败')
@@ -518,6 +578,7 @@ export async function getOrderQuantitiesByProjectNos(
  */
 export async function getTransferTotalByProjectNos(
   projectNos: string[],
+  signal?: AbortSignal,
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>()
   if (projectNos.length === 0)
@@ -529,12 +590,19 @@ export async function getTransferTotalByProjectNos(
 
   while (true) {
     const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('material_transfers')
       .select('project_no, transfer_quantity')
       .in('project_no', projectNos)
       .order('project_no', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取转移数量聚合失败')

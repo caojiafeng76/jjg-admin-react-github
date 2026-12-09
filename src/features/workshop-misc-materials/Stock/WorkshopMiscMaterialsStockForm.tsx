@@ -7,6 +7,7 @@ import type {
 import { Alert, Form, Input, InputNumber, Select } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { WORKSHOP_MISC_MATERIALS_STOCK_LABELS } from '@/services/apiWorkshopMiscMaterialsStock'
 import { formatQuantity, formatWorkshopMiscMaterialLabel } from '../display'
 import { useWorkshopMiscMaterialsInventoryOptions } from '../Inventory/useWorkshopMiscMaterialsInventory'
@@ -50,13 +51,14 @@ export default function WorkshopMiscMaterialsStockForm({
   const label = WORKSHOP_MISC_MATERIALS_STOCK_LABELS[direction]
   const [form] = Form.useForm<WorkshopMiscMaterialsStockFormValues>()
   const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword, 250)
   const showPicker = !editingRecord && !quickInventory
 
   const {
     data: options = [],
     isFetching,
     error,
-  } = useWorkshopMiscMaterialsInventoryOptions(keyword)
+  } = useWorkshopMiscMaterialsInventoryOptions(debouncedKeyword)
 
   const selectedInventoryId = Form.useWatch('inventory_id', form)
   const watchedRaw = Form.useWatch('raw_material_quantity', form) ?? 0

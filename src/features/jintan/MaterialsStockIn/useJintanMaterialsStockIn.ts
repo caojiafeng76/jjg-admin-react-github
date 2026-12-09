@@ -30,7 +30,8 @@ export function useJintanMaterialsStockInList({
       filters,
       itemType,
     }),
-    queryFn: () => getJintanMaterialsStockInList({ page, pageSize, filters, itemType }),
+    queryFn: ({ signal }) =>
+      getJintanMaterialsStockInList({ page, pageSize, filters, itemType, signal }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

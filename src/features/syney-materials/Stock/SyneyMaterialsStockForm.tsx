@@ -7,6 +7,7 @@ import type {
 import { Alert, Form, Input, InputNumber, Select } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { SYNEY_MATERIALS_STOCK_LABELS } from '@/services/apiSyneyMaterialsStock'
 import { formatSyneyMaterialLabel } from '../display'
 import { useSyneyMaterialsInventoryOptions } from '../Inventory/useSyneyMaterialsInventory'
@@ -45,12 +46,13 @@ export default function SyneyMaterialsStockForm({
   const label = SYNEY_MATERIALS_STOCK_LABELS[direction]
   const [form] = Form.useForm<SyneyMaterialsStockFormValues>()
   const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword, 250)
   const showPicker = !editingRecord && !quickInventory
   const {
     data: options = [],
     isFetching,
     error,
-  } = useSyneyMaterialsInventoryOptions(keyword)
+  } = useSyneyMaterialsInventoryOptions(debouncedKeyword)
   const selectedInventoryId = Form.useWatch('inventory_id', form)
   const selected = options.find(option => option.id === selectedInventoryId)
 

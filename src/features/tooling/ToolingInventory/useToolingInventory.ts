@@ -46,7 +46,7 @@ export function useToolingDataOptions(keyword?: string) {
   return useQuery({
     queryKey: toolingKeys.data.options(keyword),
     queryFn: ({ signal }) => getToolingDataOptions(keyword, signal),
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }
 

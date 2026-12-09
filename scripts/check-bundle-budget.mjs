@@ -3,11 +3,14 @@ import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const ENTRY_GZIP_LIMIT_BYTES = 600 * 1024
+const ENTRY_STATIC_GRAPH_GZIP_LIMIT_BYTES = 450 * 1024
 const HEAVY_DOCUMENT_PATTERN = /pdf|xlsx|excel|jspdf|html2canvas/i
 const DOCUMENT_ACTION_PATTERN
   = /pdf|xlsx|excel|document|workbook|export|print/i
 const EAGER_HEAVY_DOCUMENT_PATTERN
   = /jspdf|html2canvas|xlsx(?:\.min)?|pdfdocument|exceldocument|workbook/i
+const FORBIDDEN_INITIAL_CODE_PATTERN
+  = /renderToStaticMarkup|pinyin-pro|@rc-component[\\/](?:table|picker)/i
 const distDirectory = resolve(
   process.env.BUNDLE_BUDGET_DIST_DIR ?? resolve(process.cwd(), 'dist'),
 )
@@ -97,6 +100,7 @@ function resolveManifestChunk(reference) {
 
 const entrySummaries = []
 const heavyStaticDependencies = []
+const forbiddenInitialDependencies = []
 const heavyLazyPageDependencies = []
 
 for (const [entryKey, entry] of entries) {
@@ -106,9 +110,6 @@ for (const [entryKey, entry] of entries) {
 
   const entrySource = readFileSync(resolve(distDirectory, entry.file))
   const entryGzipBytes = gzipSync(entrySource).byteLength
-  entrySummaries.push(
-    `${entry.file} gzip ${(entryGzipBytes / 1024).toFixed(1)} KB`,
-  )
 
   if (entryGzipBytes > ENTRY_GZIP_LIMIT_BYTES) {
     throw new Error(
@@ -116,19 +117,51 @@ for (const [entryKey, entry] of entries) {
     )
   }
 
+  let staticGraphGzipBytes = 0
   for (const chunkKey of collectStaticGraph(entryKey)) {
     const chunk = manifest[chunkKey]
+    if (chunk.file) {
+      const chunkPath = resolve(distDirectory, chunk.file)
+      if (existsSync(chunkPath)) {
+        const chunkBuffer = readFileSync(chunkPath)
+        staticGraphGzipBytes += gzipSync(chunkBuffer).byteLength
+        const chunkText = chunkBuffer.toString('utf8')
+        const forbiddenMatch = chunkText.match(FORBIDDEN_INITIAL_CODE_PATTERN)
+        if (forbiddenMatch) {
+          forbiddenInitialDependencies.push(
+            `${entryKey} -> ${chunk.file} (${forbiddenMatch[0]})`,
+          )
+        }
+      }
+    }
+
     if (isHeavyDocumentChunk(chunkKey, chunk)) {
       heavyStaticDependencies.push(
         `${entryKey} -> ${chunkDescription(chunkKey, chunk)}`,
       )
     }
   }
+
+  entrySummaries.push(
+    `${entry.file} gzip ${(entryGzipBytes / 1024).toFixed(1)} KB (静态依赖图 ${(staticGraphGzipBytes / 1024).toFixed(1)} KB)`,
+  )
+
+  if (staticGraphGzipBytes > ENTRY_STATIC_GRAPH_GZIP_LIMIT_BYTES) {
+    throw new Error(
+      `入口 ${entry.file} 首屏静态依赖图 JS gzip ${(staticGraphGzipBytes / 1024).toFixed(1)} KB，超过 450 KB 门槛`,
+    )
+  }
 }
 
 if (heavyStaticDependencies.length > 0) {
   throw new Error(
     `入口静态依赖图不应包含 PDF/XLSX 模块：${heavyStaticDependencies.join(', ')}`,
+  )
+}
+
+if (forbiddenInitialDependencies.length > 0) {
+  throw new Error(
+    `入口静态依赖图不应包含禁用重模块：${forbiddenInitialDependencies.join(', ')}`,
   )
 }
 

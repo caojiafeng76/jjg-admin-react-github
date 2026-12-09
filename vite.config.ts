@@ -9,6 +9,44 @@ import { syneyDeliveryOrderProxy } from './server/viteSyneyDeliveryOrderProxy'
 import { syneyStoreReportProxy } from './server/viteSyneyStoreReportProxy'
 import { youmaiPurchaseOrderProxy } from './server/viteYoumaiPurchaseOrderProxy'
 
+function supabasePreconnect(env: Record<string, string>) {
+  const rawUrl
+    = env.VITE_REACT_APP_SUPABASE_PROXY_URL?.trim()
+      || env.VITE_REACT_APP_SUPABASE_URL?.trim()
+  let origin: string | null = null
+
+  if (rawUrl) {
+    try {
+      origin = new URL(rawUrl).origin
+    }
+    catch {
+      origin = null
+    }
+  }
+
+  return {
+    name: 'supabase-preconnect',
+    transformIndexHtml() {
+      if (!origin) {
+        return []
+      }
+
+      return [
+        {
+          tag: 'link',
+          attrs: { rel: 'dns-prefetch', href: origin },
+          injectTo: 'head' as const,
+        },
+        {
+          tag: 'link',
+          attrs: { rel: 'preconnect', href: origin, crossorigin: '' },
+          injectTo: 'head' as const,
+        },
+      ]
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -42,6 +80,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       mkcert(),
+      supabasePreconnect(env),
       syneyStoreReportProxy(env),
       syneyDeliveryOrderProxy(env),
       youmaiPurchaseOrderProxy(env),
@@ -58,29 +97,40 @@ export default defineConfig(({ mode }) => {
       // Excel workers and spreadsheet libraries are intentionally large and loaded on demand.
       chunkSizeWarningLimit: 900,
       // Vite 8 (Rolldown) 手动分包：manualChunks 已移除/弃用，改用 codeSplitting.groups。
-      // 目标：核心 vendor 稳定 chunk（缓存友好）；重型组件（table/date-picker/select）
-      // 与 PDF/XLSX 库不分组，保持按需懒加载拆分，避免首屏拉取整包 antd。
+      // 通过 tags: ['$initial'] + includeDependenciesRecursively: false 严格限制仅入口静态链路
+      // 依赖进入首屏 vendor chunk，防止 react-dom/server、@rc-component/table|picker、dayjs 插件
+      // 等懒加载模块被递归吸回首屏。
       rolldownOptions: {
         output: {
           codeSplitting: {
             groups: [
-              // React 生态核心：入口与所有页面共享
+              // React 生态核心：入口与所有页面共享（显式排除 react-dom/server，避免按需打印依赖回流首屏）
               {
                 name: 'vendor-react',
-                test: /node_modules[\\/](?:react|react-dom|scheduler|react-router|react-router-dom|zustand|immer)[\\/]/,
+                test: /node_modules[\\/](?:react|react-dom(?!.*server)|scheduler|react-router|react-router-dom|zustand)[\\/]/,
                 priority: 30,
+                tags: ['$initial'],
               },
-              // antd 基础组件（入口/绝大多数页面使用）
+              // 日期库核心及中文 locale（优先级高于 antd 依赖，避免被 @rc-component/picker 吸走）
+              {
+                name: 'vendor-dayjs',
+                test: /node_modules[\\/]dayjs[\\/]/,
+                priority: 25,
+                tags: ['$initial'],
+              },
+              // 入口实际静态引用的 antd 核心组件（仅 $initial 链路，表格/选择器/表单等按路由懒加载）
               {
                 name: 'vendor-antd-core',
-                test: /node_modules[\\/]antd[\\/]es[\\/](?:app|button|modal|form|input|message|notification|config-provider|typography|tabs|card|spin|space|tag|skeleton|empty|alert|result|popconfirm|dropdown|tooltip|badge|avatar|divider|flex|grid|checkbox|radio|switch|input-number|descriptions|progress|pagination|watermark|drawer|popover|list|statistic|wave|locale|version)[\\/]/,
+                test: /node_modules[\\/]antd[\\/]es[\\/]/,
                 priority: 20,
+                tags: ['$initial'],
               },
-              // antd 体系依赖（icons、cssinjs、@rc-component、rc-*）
+              // 入口实际静态引用的 antd 运行时基础依赖（@ant-design/cssinjs、@rc-component/util 等）
               {
                 name: 'vendor-antd-deps',
-                test: /node_modules[\\/](?:@ant-design|@rc-component|rc-)[\\/]/,
+                test: /node_modules[\\/](?:@ant-design|@rc-component|rc-|@babel[\\/]runtime)[\\/]/,
                 priority: 15,
+                tags: ['$initial'],
               },
               // 服务端状态与数据请求
               {
@@ -92,12 +142,6 @@ export default defineConfig(({ mode }) => {
                 name: 'vendor-supabase',
                 test: /node_modules[\\/]@supabase[\\/]/,
                 priority: 15,
-              },
-              // 日期库
-              {
-                name: 'vendor-dayjs',
-                test: /node_modules[\\/]dayjs[\\/]/,
-                priority: 10,
               },
             ],
           },

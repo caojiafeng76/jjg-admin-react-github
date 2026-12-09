@@ -17,6 +17,11 @@ export interface MutationWithInvalidationOptions<TData, TError, TVariables> {
   invalidateQueries?: QueryKey[]
 
   /**
+   * 失效查询时是否等待 refetch 完成再 resolve mutateAsync（默认 true）
+   */
+  awaitInvalidation?: boolean
+
+  /**
    * 成功时的回调
    */
   onSuccess?: (data: TData, variables: TVariables) => void | Promise<void>
@@ -52,6 +57,7 @@ export interface MutationWithInvalidationOptions<TData, TError, TVariables> {
 export function useMutationWithInvalidation<TData, TError, TVariables>({
   mutationFn,
   invalidateQueries = [],
+  awaitInvalidation = true,
   onSuccess,
   onError,
   mutationOptions,
@@ -59,6 +65,7 @@ export function useMutationWithInvalidation<TData, TError, TVariables>({
   return useMutationWithMessage<TData, TError, TVariables>({
     mutationFn,
     invalidateQueries,
+    awaitInvalidation,
     onSuccess,
     onError,
     mutationOptions,

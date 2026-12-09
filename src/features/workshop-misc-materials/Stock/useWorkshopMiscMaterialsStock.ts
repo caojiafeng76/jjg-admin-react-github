@@ -43,12 +43,13 @@ export function useWorkshopMiscMaterialsStockList(
     queryKey: workshopMiscMaterialsKeys
       .stock(direction)
       .list({ page, pageSize, filters, keyword }),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       getWorkshopMiscMaterialsStockList(direction, {
         page,
         pageSize,
         filters,
         keyword,
+        signal,
       }),
     placeholderData: keepPreviousData,
     throwOnError: false,

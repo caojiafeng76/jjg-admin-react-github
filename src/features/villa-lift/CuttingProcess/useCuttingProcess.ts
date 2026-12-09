@@ -18,7 +18,7 @@ export function useVillaLiftOrdersForSelect() {
   return useQuery({
     queryKey: [ORDERS_FOR_SELECT_KEY],
     queryFn: getVillaLiftOrdersForSelect,
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }
 

@@ -76,7 +76,7 @@ describe('RouteGuards', () => {
     expect(screen.queryByText('protected content')).not.toBeInTheDocument()
   })
 
-  it('renders in-layout 403 instead of redirecting when the page permission is missing', () => {
+  it('renders in-layout 403 instead of redirecting when the page permission is missing', async () => {
     mockUseAuth.mockReturnValue({
       user: { id: 'user-1' },
       loading: false,
@@ -96,7 +96,7 @@ describe('RouteGuards', () => {
       />,
     )
 
-    expect(screen.getByTestId('page-forbidden')).toHaveTextContent('/production-order')
+    expect(await screen.findByTestId('page-forbidden')).toHaveTextContent('/production-order')
     expect(screen.queryByTestId('navigate')).not.toBeInTheDocument()
     expect(screen.queryByText('protected content')).not.toBeInTheDocument()
   })

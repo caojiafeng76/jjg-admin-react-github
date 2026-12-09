@@ -6,10 +6,13 @@ import {
   getModels,
   getOperationsByModel,
   getSalesOrderByProjectNo,
-  getSalesOrdersProjectNos,
   getStandardSeconds,
-
 } from '@/services/apiProcessStandards'
+
+export {
+  SALES_ORDER_PROJECT_NOS_KEY,
+  useSalesOrdersProjectNos,
+} from './useSalesOrdersProjectNos'
 
 const PROCESS_STANDARDS_KEY = 'process-standards' as const
 
@@ -28,9 +31,10 @@ export function useOperationsByModel({
 }: ProcessStandardMatchInput) {
   return useQuery({
     queryKey: [PROCESS_STANDARDS_KEY, 'operations', model, length ?? null, partNo ?? null],
-    queryFn: () => getOperationsByModel({ model: model!, length, partNo }),
+    queryFn: ({ signal }) =>
+      getOperationsByModel({ model: model!, length, partNo, signal }),
     enabled: !!model,
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }
 
@@ -48,41 +52,32 @@ export function useStandardSeconds(
       options?.length ?? null,
       options?.partNo ?? null,
     ],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       getStandardSeconds({
         model: model!,
         operation: operation!,
         length: options?.length,
         partNo: options?.partNo,
+        signal,
       }),
     enabled: !!model && !!operation,
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }
 
 export function useModels() {
   return useQuery({
     queryKey: [PROCESS_STANDARDS_KEY, 'models'],
-    queryFn: getModels,
-    ...queryConfig.list,
-  })
-}
-
-export function useSalesOrdersProjectNos() {
-  return useQuery({
-    queryKey: [PROCESS_STANDARDS_KEY, 'project-nos'],
-    queryFn: getSalesOrdersProjectNos,
-    // 与 workshop StandardTimeList 共享同一查询键；生产号选项低变更，长 TTL 缓存 + 挂载时刷新
+    queryFn: ({ signal }) => getModels(signal),
     ...queryConfig.static,
-    refetchOnMount: 'always',
   })
 }
 
 export function useSalesOrderByProjectNo(projectNo: string | undefined) {
   return useQuery({
     queryKey: [PROCESS_STANDARDS_KEY, 'sales-order', projectNo],
-    queryFn: () => getSalesOrderByProjectNo(projectNo!),
+    queryFn: ({ signal }) => getSalesOrderByProjectNo(projectNo!, signal),
     enabled: !!projectNo,
-    ...queryConfig.list,
+    ...queryConfig.detail,
   })
 }

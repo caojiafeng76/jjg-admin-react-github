@@ -199,4 +199,36 @@ describe('shared mutation invalidation', () => {
     })
     expect(internalMessageApi.error).not.toHaveBeenCalled()
   })
+
+  it('does not block completion when awaitInvalidation is false', async () => {
+    const queryClient = new QueryClient()
+    const invalidation = deferred()
+    const events: string[] = []
+
+    vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(
+      () => invalidation.promise,
+    )
+
+    const { result } = renderHook(
+      () =>
+        useMutationWithMessage({
+          mutationFn: async () => 'created',
+          invalidateQueries: [['items']],
+          awaitInvalidation: false,
+          onSuccess: () => {
+            events.push('callback')
+          },
+        }),
+      { wrapper: createWrapper(queryClient) },
+    )
+
+    await act(async () => {
+      await result.current.mutateAsync(undefined)
+    })
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledOnce()
+    expect(events).toEqual(['callback'])
+
+    invalidation.resolve()
+  })
 })

@@ -1,11 +1,12 @@
 import type { OrderStatusDashboardFilters } from '@/services/apiOrderStatusDashboard'
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
 import { queryConfig } from '@/config/queryClient'
 import {
   getAllProcessStandardJobRows,
-  getOrderStatusDashboard,
-
+  getOrderStatusDashboardRaw,
+  mergeOrderStatusDashboardData,
   REWORK_REPAIR_STATUS_COLORS,
   REWORK_REPAIR_STATUS_LABELS,
 } from '@/services/apiOrderStatusDashboard'
@@ -44,16 +45,43 @@ export function useOrderStatusDashboard({
   pageSize: number
   filters?: OrderStatusDashboardFilters
 }) {
-  const { data: processRows } = useProcessStandardJobRows()
-
-  return useQuery({
+  const processQuery = useProcessStandardJobRows()
+  const dashboardQuery = useQuery({
     queryKey: [ORDER_STATUS_DASHBOARD_KEY, { page, pageSize, filters }],
     queryFn: ({ signal }) =>
-      getOrderStatusDashboard({ page, pageSize, filters, processRows, signal }),
-    enabled: processRows !== undefined,
+      getOrderStatusDashboardRaw({ page, pageSize, filters, signal }),
     placeholderData: keepPreviousData,
     ...queryConfig.list,
     refetchInterval: ORDER_STATUS_DASHBOARD_REFETCH_INTERVAL,
     refetchOnWindowFocus: true,
   })
+
+  const data = useMemo(() => {
+    if (!dashboardQuery.data || !processQuery.data) {
+      return undefined
+    }
+
+    return mergeOrderStatusDashboardData({
+      rawData: dashboardQuery.data,
+      processRows: processQuery.data,
+    })
+  }, [dashboardQuery.data, processQuery.data])
+
+  const refetch = useCallback(async () => {
+    if (processQuery.isError) {
+      return Promise.all([processQuery.refetch(), dashboardQuery.refetch()])
+    }
+
+    return dashboardQuery.refetch()
+  }, [dashboardQuery, processQuery])
+
+  return {
+    data,
+    isLoading:
+      dashboardQuery.isLoading
+      || (processQuery.isLoading && !processQuery.data),
+    isPlaceholderData: dashboardQuery.isPlaceholderData,
+    error: dashboardQuery.error ?? processQuery.error ?? null,
+    refetch,
+  }
 }

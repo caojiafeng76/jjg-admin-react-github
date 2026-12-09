@@ -20,14 +20,20 @@ export function useProductionOrderItems(orderId: string | undefined) {
   })
 }
 
-export function useAddProductionOrderItem() {
+interface MutationBehaviorOptions {
+  skipInvalidation?: boolean
+}
+
+export function useAddProductionOrderItem(options?: MutationBehaviorOptions) {
   return useMutationWithInvalidation({
     mutationFn: addProductionOrderItem,
-    invalidateQueries: [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
+    invalidateQueries: options?.skipInvalidation
+      ? []
+      : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
   })
 }
 
-export function useUpdateProductionOrderItem() {
+export function useUpdateProductionOrderItem(options?: MutationBehaviorOptions) {
   return useMutationWithInvalidation({
     mutationFn: ({
       id,
@@ -36,13 +42,17 @@ export function useUpdateProductionOrderItem() {
       id: string
       values: Parameters<typeof updateProductionOrderItem>[0]['values']
     }) => updateProductionOrderItem({ id, values }),
-    invalidateQueries: [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
+    invalidateQueries: options?.skipInvalidation
+      ? []
+      : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
   })
 }
 
-export function useDeleteProductionOrderItems() {
+export function useDeleteProductionOrderItems(options?: MutationBehaviorOptions) {
   return useMutationWithInvalidation({
     mutationFn: deleteProductionOrderItems,
-    invalidateQueries: [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
+    invalidateQueries: options?.skipInvalidation
+      ? []
+      : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
   })
 }

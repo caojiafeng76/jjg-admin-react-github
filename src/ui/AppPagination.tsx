@@ -1,5 +1,5 @@
 import type { PaginationProps } from 'antd'
-import { ConfigProvider, Pagination } from 'antd'
+import { Pagination } from 'antd'
 import zhCN from 'antd/es/locale/zh_CN'
 import { useSearchParams } from 'react-router-dom'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/config/pagination'
@@ -9,6 +9,13 @@ const PAGINATION_LOCALE = {
   items_per_page: '条/页',
   page_size: '每页条数',
 } satisfies NonNullable<PaginationProps['locale']>
+
+// 将下拉菜单渲染到 body，避免被父容器的 overflow-hidden 裁剪
+const getBodyPopupContainer = () => document.body
+
+const SHOW_SIZE_CHANGER_CONFIG = {
+  getPopupContainer: getBodyPopupContainer,
+}
 
 interface Props {
   total: number
@@ -45,28 +52,18 @@ export default function AppPagination({
 
   return (
     <div className="flex justify-end">
-      <ConfigProvider
-        locale={zhCN}
-        getPopupContainer={(_triggerNode) => {
-          // 将下拉菜单渲染到 body，避免被父容器的 overflow-hidden 裁剪
-          return document.body
-        }}
-      >
-        <Pagination
-          defaultCurrent={1}
-          defaultPageSize={defaultPageSize}
-          current={currentPage}
-          pageSize={currentPageSize}
-          onChange={onChange}
-          total={total}
-          locale={PAGINATION_LOCALE}
-          showSizeChanger={{
-            getPopupContainer: () => document.body,
-          }}
-          pageSizeOptions={normalizedPageSizeOptions}
-          showTotal={total => `共 ${total} 条`}
-        />
-      </ConfigProvider>
+      <Pagination
+        defaultCurrent={1}
+        defaultPageSize={defaultPageSize}
+        current={currentPage}
+        pageSize={currentPageSize}
+        onChange={onChange}
+        total={total}
+        locale={PAGINATION_LOCALE}
+        showSizeChanger={SHOW_SIZE_CHANGER_CONFIG}
+        pageSizeOptions={normalizedPageSizeOptions}
+        showTotal={total => `共 ${total} 条`}
+      />
     </div>
   )
 }

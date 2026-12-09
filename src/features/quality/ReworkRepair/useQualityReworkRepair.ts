@@ -2,6 +2,7 @@ import type { QualityReworkRepairSearchParams } from '@/services/apiQualityRewor
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { queryConfig } from '@/config/queryClient'
+import { SALES_ORDER_PROJECT_NOS_KEY } from '@/features/production-order/useSalesOrdersProjectNos'
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
 import {
   createQualityReworkRepair,
@@ -39,13 +40,13 @@ export function useQualityReworkRepairList({
   })
 }
 
-export function useQualityReworkRepairOrderOptions() {
+export function useQualityReworkRepairOrderOptions(enabled = true) {
   return useQuery({
-    queryKey: [QUALITY_REWORK_REPAIR_KEY, 'order-options'],
-    queryFn: getQualityReworkRepairOrderOptions,
-    // 订单项目号选项低变更，长 TTL 缓存；仅在页面挂载时刷新（refetchOnMount: 'always'），常驻不轮询
+    queryKey: [...SALES_ORDER_PROJECT_NOS_KEY, 'quality-rework'],
+    queryFn: ({ signal }) => getQualityReworkRepairOrderOptions(signal),
+    enabled,
+    // 订单项目号选项低变更，长 TTL 缓存；仅在弹窗开启时加载，常驻不轮询
     ...queryConfig.static,
-    refetchOnMount: 'always',
   })
 }
 

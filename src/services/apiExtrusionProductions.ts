@@ -342,14 +342,14 @@ function applyExtrusionProductionFilters<
   return nextQuery
 }
 
-export async function getExtrusionSalesOrdersProjectNos() {
+export async function getExtrusionSalesOrdersProjectNos(signal?: AbortSignal) {
   // PostgREST 默认 db-max-rows 为 1000，单次查询会截断生产中订单选项，必须分页循环拉取
   const options: ExtrusionSalesOrderOption[] = []
   let from = 0
 
   while (true) {
     const to = from + SALES_ORDER_OPTIONS_PAGE_SIZE - 1
-    const { data, error } = await supabase
+    let query = supabase
       .from('v_sales_order_project_options')
       .select(
         'project_no, product_model, length_mm, material_code, customer, customer_model, weight_per_meter_kg, created_at',
@@ -358,6 +358,12 @@ export async function getExtrusionSalesOrdersProjectNos() {
       .order('created_at', { ascending: false })
       .order('project_no', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
 
     if (error) {
       throw handleApiError(error, '获取挤压项目号列表失败')

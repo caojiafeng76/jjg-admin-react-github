@@ -126,12 +126,6 @@ export async function getMachineRuntimeSummary(
     )
   }
 
-  const { data: allMachines, error: machineError } = await machineQuery
-
-  if (machineError) {
-    throw handleApiError(machineError, '获取设备列表失败')
-  }
-
   // 2. 按 machine_equipment_id 分组聚合 runtime_seconds（SQL 侧 GROUP BY，不拉全量明细）
   let query = supabase
     .from('v_machine_runtime_items')
@@ -145,7 +139,15 @@ export async function getMachineRuntimeSummary(
     query = query.lte('order_date', filters.dateTo)
   }
 
-  const { data: runtimeRows, error: runtimeError } = await query
+  // 1 和 2 无依赖关系，并行拉取设备基础列表与运行时间聚合
+  const [
+    { data: allMachines, error: machineError },
+    { data: runtimeRows, error: runtimeError },
+  ] = await Promise.all([machineQuery, query])
+
+  if (machineError) {
+    throw handleApiError(machineError, '获取设备列表失败')
+  }
 
   if (runtimeError) {
     throw handleApiError(runtimeError, '获取设备运行汇总失败')

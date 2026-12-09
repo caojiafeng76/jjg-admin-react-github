@@ -1,11 +1,15 @@
 import type { PermissionRow } from '@/services/apiPermissions'
 import type { StatusTone } from '@/ui/StatusPill'
-import { Input, Select, Table } from 'antd'
+import { ArrowPathIcon } from '@heroicons/react/16/solid'
+import { useQueryClient } from '@tanstack/react-query'
+import { App, Button, Input, Select, Table } from 'antd'
 import { useMemo, useState } from 'react'
+import { syncPermissionRegistry } from '@/services/apiPermissions'
 import FilterBar from '@/ui/FilterBar'
 import StatusPill from '@/ui/StatusPill'
 import { TableEmpty } from '@/ui/TableState'
 import { zebraRowClassName } from '@/ui/tableStyles'
+import { getUserErrorMessage } from '@/utils/errorHandler'
 import { useAllPermissions } from '../RolePermissionList/useRolePermissions'
 
 const SCOPE_LABELS: Record<string, string> = {
@@ -22,12 +26,35 @@ const SURFACE_TONES: Record<string, StatusTone> = {
 }
 
 export default function PermissionRegistry() {
+  const { message } = App.useApp()
+  const queryClient = useQueryClient()
   const [keyword, setKeyword] = useState('')
   const [scopeFilter, setScopeFilter] = useState<string | undefined>()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const [isSyncing, setIsSyncing] = useState(false)
 
   const { data: allPermissions = [], isLoading } = useAllPermissions()
+
+  const handleSyncRegistry = async () => {
+    setIsSyncing(true)
+
+    try {
+      const { PERMISSION_REGISTRY } = await import('@/config/permissionRegistry')
+      await syncPermissionRegistry(PERMISSION_REGISTRY)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['permissions-all'] }),
+        queryClient.invalidateQueries({ queryKey: ['my-permissions'] }),
+      ])
+      message.success('权限注册表已同步')
+    }
+    catch (error) {
+      message.error(getUserErrorMessage(error, '同步权限注册表失败'))
+    }
+    finally {
+      setIsSyncing(false)
+    }
+  }
 
   const filtered = useMemo(
     () =>
@@ -125,6 +152,13 @@ export default function PermissionRegistry() {
         <span className="text-sm text-slate-400 dark:text-slate-500">
           共 {filtered.length} / {allPermissions.length} 项
         </span>
+        <Button
+          icon={<ArrowPathIcon className="size-4" />}
+          loading={isSyncing}
+          onClick={handleSyncRegistry}
+        >
+          同步权限注册表
+        </Button>
       </FilterBar>
 
       <Table<PermissionRow>

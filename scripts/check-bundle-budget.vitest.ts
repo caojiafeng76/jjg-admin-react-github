@@ -224,4 +224,58 @@ describe('bundle budget guard', () => {
     expect(result.output).toContain('动态页面静态依赖图')
     expect(result.output).toContain('xlsx')
   })
+
+  it('rejects oversized static vendor dependencies even when the root entry file is tiny', () => {
+    const distDirectory = createDistFixture({
+      files: {
+        'assets/main.js': 'import "./vendor.js"',
+        'assets/vendor.js': randomBytes(480 * 1024),
+      },
+      manifest: {
+        'src/main.tsx': {
+          file: 'assets/main.js',
+          imports: ['_vendor.js'],
+          isEntry: true,
+          src: 'src/main.tsx',
+        },
+        '_vendor.js': {
+          file: 'assets/vendor.js',
+          name: 'vendor',
+        },
+      },
+    })
+
+    const result = runBundleBudget(distDirectory)
+
+    expect(result.status).not.toBe(0)
+    expect(result.output).toContain('首屏静态依赖图 JS gzip')
+    expect(result.output).toContain('超过 450 KB 门槛')
+  })
+
+  it('rejects forbidden heavy modules such as renderToStaticMarkup in the static graph', () => {
+    const distDirectory = createDistFixture({
+      files: {
+        'assets/main.js': 'import "./vendor.js"',
+        'assets/vendor.js': 'export function renderToStaticMarkup() {}',
+      },
+      manifest: {
+        'src/main.tsx': {
+          file: 'assets/main.js',
+          imports: ['_vendor.js'],
+          isEntry: true,
+          src: 'src/main.tsx',
+        },
+        '_vendor.js': {
+          file: 'assets/vendor.js',
+          name: 'vendor',
+        },
+      },
+    })
+
+    const result = runBundleBudget(distDirectory)
+
+    expect(result.status).not.toBe(0)
+    expect(result.output).toContain('入口静态依赖图不应包含禁用重模块')
+    expect(result.output).toContain('renderToStaticMarkup')
+  })
 })

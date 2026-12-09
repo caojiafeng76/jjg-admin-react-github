@@ -1,15 +1,13 @@
-import AppLayout from '@ui/AppLayout'
 import Loading from '@ui/Loading'
-
 import { Suspense } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { JINTAN_PARTS_STOCK_OUT_PUBLIC_QR_PATH } from '@/features/jintan/PartsStockOut/jintanPartsStockOutPublicQr'
 import { LABOR_PROTECTION_PUBLIC_QR_PATH } from '@/features/labor-protection/LaborProtectionRequisition/laborProtectionPublicQr'
 import { TOOLING_FIXTURE_PUBLIC_QR_PATH } from '@/features/tooling-fixture/toolingFixturePublicQr'
 import { TOOLING_STOCK_OUT_PUBLIC_QR_PATH } from '@/features/tooling/ToolingStockOut/toolingStockOutPublicQr'
-import RouteErrorPage from '@/pages/RouteErrorPage'
 import {
   AccessDenied,
+  AppLayout,
   JintanPartsStockOutPublicPage,
   LaborProtectionPublicRequisitionPage,
   Login,
@@ -29,6 +27,7 @@ import { syneyRoutes } from './modules/syneyRoutes'
 import { systemRoutes } from './modules/systemRoutes'
 import { toolingRoutes } from './modules/toolingRoutes'
 import { workshopRoutes } from './modules/workshopRoutes'
+import RouteErrorFallback from './RouteErrorFallback'
 import { ProtectedRoute, RoleHomeRedirect } from './RouteGuards'
 import { publicRoute } from './routeHelpers'
 
@@ -37,7 +36,7 @@ import { publicRoute } from './routeHelpers'
 export const router = createBrowserRouter([
   {
     path: '/',
-    errorElement: <RouteErrorPage />,
+    errorElement: <RouteErrorFallback />,
     element: (
       <Suspense fallback={<Loading />}>
         <ProtectedRoute element={<AppLayout />} />

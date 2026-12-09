@@ -12,7 +12,6 @@ import { App } from 'antd'
 import { useCallback } from 'react'
 import {
   checkEmployeeOrderExistsOnDate,
-
 } from '@/services/apiProductionOrders'
 import { isAuditedRecord } from './productionOrderPageUtils'
 import {
@@ -25,7 +24,7 @@ import {
   useUpdateProductionOrder,
 } from './useProductionOrders'
 
-async function syncOrderItemsSequentially({
+async function syncOrderItemsBatch({
   items,
   orderId,
   addItem,
@@ -59,34 +58,47 @@ async function syncOrderItemsSequentially({
     values: Partial<ProductionOrderItem>
   }) => Promise<unknown>
 }) {
+  const updateTasks: Promise<unknown>[] = []
+  const newItems: typeof items = []
+
   for (const item of items) {
     if (item.id) {
-      await updateItem({
-        id: item.id,
-        values: {
-          project_no: item.project_no,
-          product_model: item.product_model,
-          length_mm: item.length_mm,
-          customer_model: item.customer_model,
-          data_category: item.data_category || 'A',
-          operation: item.operation,
-          standard_seconds: item.standard_seconds,
-          incoming_qualified_quantity: item.incoming_qualified_quantity,
-          qualified_quantity: item.qualified_quantity,
-          defect_reason_1: item.defect_reason_1,
-          defect_quantity_1: item.defect_quantity_1,
-          defect_reason_2: item.defect_reason_2,
-          defect_quantity_2: item.defect_quantity_2,
-          outsource_defect_quantity: item.outsource_defect_quantity,
-          outsource_defect_reason: item.outsource_defect_reason,
-          outsource_unit: item.outsource_unit,
-          setup_defect_quantity: item.setup_defect_quantity,
-          setup_responsible: item.setup_responsible,
-        },
-      })
+      updateTasks.push(
+        updateItem({
+          id: item.id,
+          values: {
+            project_no: item.project_no,
+            product_model: item.product_model,
+            length_mm: item.length_mm,
+            customer_model: item.customer_model,
+            data_category: item.data_category || 'A',
+            operation: item.operation,
+            standard_seconds: item.standard_seconds,
+            incoming_qualified_quantity: item.incoming_qualified_quantity,
+            qualified_quantity: item.qualified_quantity,
+            defect_reason_1: item.defect_reason_1,
+            defect_quantity_1: item.defect_quantity_1,
+            defect_reason_2: item.defect_reason_2,
+            defect_quantity_2: item.defect_quantity_2,
+            outsource_defect_quantity: item.outsource_defect_quantity,
+            outsource_defect_reason: item.outsource_defect_reason,
+            outsource_unit: item.outsource_unit,
+            setup_defect_quantity: item.setup_defect_quantity,
+            setup_responsible: item.setup_responsible,
+          },
+        }),
+      )
       continue
     }
 
+    newItems.push(item)
+  }
+
+  if (updateTasks.length > 0) {
+    await Promise.all(updateTasks)
+  }
+
+  for (const item of newItems) {
     await addItem({
       ...item,
       data_category: item.data_category || 'A',
@@ -94,6 +106,7 @@ async function syncOrderItemsSequentially({
     })
   }
 }
+
 export function useProductionOrderSubmit({
   detailData,
   editingRecord,
@@ -111,11 +124,16 @@ export function useProductionOrderSubmit({
 }) {
   const { message } = App.useApp()
   const queryClient = useQueryClient()
-  const createMutation = useCreateProductionOrder()
-  const updateMutation = useUpdateProductionOrder()
-  const addItemMutation = useAddProductionOrderItem()
-  const updateItemMutation = useUpdateProductionOrderItem()
-  const deleteItemMutation = useDeleteProductionOrderItems()
+  const createMutation = useCreateProductionOrder({ skipInvalidation: true })
+  const updateMutation = useUpdateProductionOrder({ skipInvalidation: true })
+  const addItemMutation = useAddProductionOrderItem({ skipInvalidation: true })
+  const updateItemMutation = useUpdateProductionOrderItem({
+    skipInvalidation: true,
+  })
+  const deleteItemMutation = useDeleteProductionOrderItems({
+    skipInvalidation: true,
+  })
+
   const handleFinish = useCallback(
     async (values: {
       order: Partial<ProductionOrder>
@@ -141,6 +159,9 @@ export function useProductionOrderSubmit({
         setup_responsible: string | null
       }[]
     }) => {
+      let hasPersistedMutation = false
+      let createdOrder = false
+
       try {
         let orderId: string
 
@@ -157,6 +178,7 @@ export function useProductionOrderSubmit({
             id: editingRecord.id,
             values: values.order,
           })
+          hasPersistedMutation = true
           orderId = editingRecord.id
 
           const existingItems = detailData?.items || []
@@ -174,7 +196,7 @@ export function useProductionOrderSubmit({
             await deleteItemMutation.mutateAsync(deletedIds)
           }
 
-          await syncOrderItemsSequentially({
+          await syncOrderItemsBatch({
             items: currentItems,
             orderId,
             addItem: addItemMutation.mutateAsync,
@@ -202,10 +224,12 @@ export function useProductionOrderSubmit({
           const newOrder = await createMutation.mutateAsync(
             values.order as Parameters<typeof createMutation.mutateAsync>[0],
           )
+          hasPersistedMutation = true
+          createdOrder = true
           orderId = newOrder.id
 
           if (values.items.length > 0) {
-            await syncOrderItemsSequentially({
+            await syncOrderItemsBatch({
               items: values.items,
               orderId,
               addItem: addItemMutation.mutateAsync,
@@ -214,9 +238,6 @@ export function useProductionOrderSubmit({
           }
 
           message.success('工单创建成功')
-          queryClient.invalidateQueries({
-            queryKey: ['production-orders-today-check'],
-          })
         }
 
         resetFormState()
@@ -227,6 +248,24 @@ export function useProductionOrderSubmit({
         }
         else {
           message.error('操作失败，请稍后重试')
+        }
+      }
+      finally {
+        if (hasPersistedMutation) {
+          const invalidations = [
+            queryClient.invalidateQueries({ queryKey: ['production-orders'] }),
+            queryClient.invalidateQueries({
+              queryKey: ['production-order-items'],
+            }),
+          ]
+          if (createdOrder) {
+            invalidations.push(
+              queryClient.invalidateQueries({
+                queryKey: ['production-orders-today-check'],
+              }),
+            )
+          }
+          await Promise.all(invalidations)
         }
       }
     },

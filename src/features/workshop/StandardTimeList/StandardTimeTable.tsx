@@ -1,18 +1,16 @@
 import type { TableColumnsType } from 'antd'
-import type { MouseEvent as ReactMouseEvent, TdHTMLAttributes, ThHTMLAttributes } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, TdHTMLAttributes, ThHTMLAttributes } from 'react'
 import type { StandardTime } from '@/services/apiStandardTimes'
 import { Button, Image, Table, Upload } from 'antd'
 import {
   memo,
 
   useCallback,
-  useEffect,
   useMemo,
   useState,
 } from 'react'
 
 import {
-  getProcessStandardImagePreviewUrl,
   PROCESS_STANDARD_IMAGE_ACCEPT,
 } from '@/services/apiProcessStandardImages'
 import { TableEmpty } from '@/ui/TableState'
@@ -20,6 +18,7 @@ import { zebraRowClassName } from '@/ui/tableStyles'
 import { calculateDailyStandardCapacity } from '@/utils/costAccounting'
 import { formatNumber } from '@/utils/format'
 import { createKeyboardTableRowProps } from '@/utils/keyboardTableRow'
+import { useProcessStandardImagePreviewUrls } from './useStandardTimes'
 
 interface Props {
   loading: boolean
@@ -69,16 +68,31 @@ function ResizableHeaderCell({
     const startWidth = width
     const originalCursor = document.body.style.cursor
     const originalUserSelect = document.body.style.userSelect
+    let latestWidth = startWidth
+    let rafId: number | null = null
 
     const handleResizeMove = (moveEvent: MouseEvent) => {
-      const nextWidth = Math.max(
+      latestWidth = Math.max(
         minWidth,
         Math.round(startWidth + moveEvent.clientX - startX),
       )
-      onResizeColumn(columnKey, nextWidth)
+
+      if (rafId !== null) {
+        return
+      }
+
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        onResizeColumn(columnKey, latestWidth)
+      })
     }
 
     const handleResizeEnd = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+        rafId = null
+        onResizeColumn(columnKey, latestWidth)
+      }
       document.body.style.cursor = originalCursor
       document.body.style.userSelect = originalUserSelect
       window.removeEventListener('mousemove', handleResizeMove)
@@ -128,6 +142,27 @@ function ResizableHeaderCell({
 
 interface TableCellProps extends TdHTMLAttributes<HTMLTableCellElement> {
   children?: React.ReactNode
+}
+
+const StandardTimeBodyCell = memo(({ children, style, ...restProps }: TableCellProps) => (
+  <td
+    {...restProps}
+    style={{
+      ...style,
+      height: 'var(--table-row-height, 40px)',
+    }}
+  >
+    {children}
+  </td>
+))
+
+const STANDARD_TIME_TABLE_COMPONENTS = {
+  body: {
+    cell: StandardTimeBodyCell,
+  },
+  header: {
+    cell: ResizableHeaderCell,
+  },
 }
 
 function getColumnKey<RecordType>(
@@ -197,39 +232,11 @@ const StandardTimeTable = memo(({
   uploadingImageId = null,
 }: Props) => {
   const [columnWidths, setColumnWidths] = useState<ColumnWidthMap>({})
-  const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
-
-  useEffect(() => {
-    let cancelled = false
-    const recordsWithImages = data.filter(
-      record => record.id && record.process_image_path,
-    )
-
-    void Promise.all(
-      recordsWithImages.map(async (record) => {
-        try {
-          const url = await getProcessStandardImagePreviewUrl(
-            record.process_image_path as string,
-          )
-          return [record.id as string, url] as const
-        }
-        catch (error) {
-          console.warn('工艺图示预览地址获取失败:', error)
-          return null
-        }
-      }),
-    ).then((entries) => {
-      if (cancelled)
-        return
-      setImageUrls(
-        Object.fromEntries(entries.filter(Boolean) as [string, string][]),
-      )
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [data])
+  const imagePaths = useMemo(
+    () => data.map(record => record.process_image_path),
+    [data],
+  )
+  const { data: imageUrls = {} } = useProcessStandardImagePreviewUrls(imagePaths)
 
   const handleResizeColumn = useCallback((columnKey: string, width: number) => {
     setColumnWidths((current) => {
@@ -466,7 +473,9 @@ const StandardTimeTable = memo(({
         key: 'process_image',
         width: 150,
         render: (_value, record) => {
-          const imageUrl = record.id ? imageUrls[record.id] : undefined
+          const imageUrl = record.process_image_path
+            ? imageUrls[record.process_image_path]
+            : undefined
           const imageName = record.process_image_name || '工艺图示'
 
           return (
@@ -548,28 +557,11 @@ const StandardTimeTable = memo(({
     [selectedRowKeys, onSelect],
   )
 
-  const components = useMemo(
-    () => ({
-      body: {
-        cell: (props: TableCellProps) => {
-          const { children, ...restProps } = props
-          return (
-            <td
-              {...restProps}
-              style={{
-                ...restProps.style,
-                height: `${rowHeight}px`,
-              }}
-            >
-              {children}
-            </td>
-          )
-        },
-      },
-      header: {
-        cell: ResizableHeaderCell,
-      },
-    }),
+  const tableContainerStyle = useMemo(
+    () =>
+      ({
+        '--table-row-height': `${rowHeight}px`,
+      }) as CSSProperties,
     [rowHeight],
   )
 
@@ -597,7 +589,7 @@ const StandardTimeTable = memo(({
   )
 
   return (
-    <div className="standard-time-table">
+    <div className="standard-time-table" style={tableContainerStyle}>
       <Table<StandardTime>
         rowKey={record => record.id || ''}
         loading={loading}
@@ -612,7 +604,7 @@ const StandardTimeTable = memo(({
         size="small"
         pagination={false}
         className="font-[family-name:var(--font-sans)]"
-        components={components}
+        components={STANDARD_TIME_TABLE_COMPONENTS}
       />
     </div>
   )

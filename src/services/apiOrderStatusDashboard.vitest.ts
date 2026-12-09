@@ -5,6 +5,7 @@ import {
   buildPackagingProductionDetailsForDashboard,
   EMPTY_ORDER_STATUS_DASHBOARD_KPIS,
   getOrderStatusDashboard,
+  getOrderStatusDashboardForExport,
 } from './apiOrderStatusDashboard'
 import {
   calculateInventoryQuantity,
@@ -310,6 +311,42 @@ describe('getOrderStatusDashboard', () => {
     })
 
     expect(result.kpis).toEqual(EMPTY_ORDER_STATUS_DASHBOARD_KPIS)
+  })
+
+  it('populates jobDetailCounts in a single pass and reuses processRows across export pages', async () => {
+    const firstPageItems = Array.from({ length: 200 }, (_, index) => ({
+      id: `order-${index}`,
+      project_no: `2610-${index}`,
+      productionRows: index === 0
+        ? [{
+            created_at: '2026-10-01T00:00:00.000Z',
+            data_category: 'A',
+            id: 'item-1',
+            operation: 'CNC',
+            product_model: '105-304',
+            qualified_quantity: 12,
+          }]
+        : [],
+    }))
+    mockRpc
+      .mockResolvedValueOnce({ data: { items: firstPageItems, total: 205 }, error: null })
+      .mockResolvedValueOnce({ data: { items: [{ id: 'order-200', project_no: '2610-200', productionRows: [] }], total: 205 }, error: null })
+
+    const processStandardsQuery = createQuery([
+      { is_last_process: true, job_name: 'CNC', length: 0, model: '105-304', operation: 'CNC', part_no: null, record_type: 'A' },
+    ])
+    const packagingQuery = createQuery([])
+    const tableCalls: string[] = []
+    mockFrom.mockImplementation((table: string) => {
+      tableCalls.push(table)
+      return table === 'process_standards' ? processStandardsQuery : packagingQuery
+    })
+
+    const exported = await getOrderStatusDashboardForExport({ total: 205 })
+
+    expect(exported).toHaveLength(201)
+    expect(exported[0]?.jobDetailCounts?.CNC).toBe(1)
+    expect(tableCalls.filter(table => table === 'process_standards')).toHaveLength(1)
   })
 })
 

@@ -18,6 +18,7 @@ import dayjs from 'dayjs'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import {
   createProductOptionSnapshot,
   useRemoteSelectOptions,
@@ -65,8 +66,12 @@ export default function YoumaiFinishedGoodsStockOutForm({
 }: Props) {
   const [form] = Form.useForm<YoumaiFinishedGoodsStockOutFormFields>()
   const [productOptionKeyword, setProductOptionKeyword] = useState('')
+  const debouncedProductOptionKeyword = useDebouncedValue(
+    productOptionKeyword,
+    250,
+  )
   const { data: productOptions = [], isFetching: areProductOptionsLoading }
-    = useYoumaiProductDataOptions(productOptionKeyword)
+    = useYoumaiProductDataOptions(debouncedProductOptionKeyword)
   const initialProductSnapshot = useMemo(
     () => createProductOptionSnapshot(initialValues),
     [initialValues],

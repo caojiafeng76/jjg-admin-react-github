@@ -125,11 +125,15 @@ export default function ProductionOrderItemForm({
         customer_model: item.customer_model,
       }))
 
-    return buildProjectNoSelectOptions([
-      ...(projectNos || []),
-      ...scannedProjectNos,
-    ])
-  }, [projectNoOptions, projectNos, scannedProjectDataMap])
+    if (scannedProjectNos.length === 0) {
+      return projectNoOptions
+    }
+
+    return [
+      ...projectNoOptions,
+      ...buildProjectNoSelectOptions(scannedProjectNos),
+    ]
+  }, [projectNoOptions, scannedProjectDataMap])
   const productModel
     = projectNoData?.product_model
       || selectedProductModel

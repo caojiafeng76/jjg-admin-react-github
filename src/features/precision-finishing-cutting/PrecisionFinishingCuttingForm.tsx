@@ -114,11 +114,15 @@ export default function PrecisionFinishingCuttingForm({
         customer_model: item.customer_model,
       }))
 
-    return buildProjectNoSelectOptions([
-      ...(projectNos || []),
-      ...scannedProjectNos,
-    ])
-  }, [projectNoOptions, projectNos, scannedProjectDataMap])
+    if (scannedProjectNos.length === 0) {
+      return projectNoOptions
+    }
+
+    return [
+      ...projectNoOptions,
+      ...buildProjectNoSelectOptions(scannedProjectNos),
+    ]
+  }, [projectNoOptions, scannedProjectDataMap])
 
   const projectInfoMap = useMemo(() => {
     const map = new Map<string, ProjectNoData>()

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { ViewfinderCircleIcon } from '@heroicons/react/24/outline'
 import { Alert, App, Button, Modal, Tooltip, Typography } from 'antd'
-import qrScannerWorkerPath from 'qr-scanner/qr-scanner-worker.min.js?url'
 import { useEffect, useRef, useState } from 'react'
 
 import { getSalesOrderByProjectNo } from '@/services/apiProcessStandards'
@@ -258,8 +257,6 @@ export default function ProjectNoScanButton({
         if (disposed) {
           return
         }
-
-        QrScanner.WORKER_PATH = qrScannerWorkerPath
 
         const scanner = new QrScanner(
           video,

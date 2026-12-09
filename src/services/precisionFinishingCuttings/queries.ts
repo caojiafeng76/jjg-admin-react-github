@@ -255,6 +255,7 @@ export async function getPrecisionFinishingCuttingQuantityStats({
       const to = from + EXPORT_PAGE_SIZE - 1
       let query = getPrecisionFinishingCuttingsQuery()
         .select('id, transfer_quantity')
+        .order('id', { ascending: true })
         .range(from, to)
 
       query = applyPrecisionFinishingCuttingFilters(query, filters)

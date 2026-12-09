@@ -41,16 +41,31 @@ export function ResizableHeaderCell({
     const startWidth = width
     const originalCursor = document.body.style.cursor
     const originalUserSelect = document.body.style.userSelect
+    let latestWidth = startWidth
+    let rafId: number | null = null
 
     const handleResizeMove = (moveEvent: MouseEvent) => {
-      const nextWidth = Math.max(
+      latestWidth = Math.max(
         minWidth,
         Math.round(startWidth + moveEvent.clientX - startX),
       )
-      onResizeColumn(columnKey, nextWidth)
+
+      if (rafId !== null) {
+        return
+      }
+
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        onResizeColumn(columnKey, latestWidth)
+      })
     }
 
     const handleResizeEnd = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+        rafId = null
+        onResizeColumn(columnKey, latestWidth)
+      }
       document.body.style.cursor = originalCursor
       document.body.style.userSelect = originalUserSelect
       window.removeEventListener('mousemove', handleResizeMove)

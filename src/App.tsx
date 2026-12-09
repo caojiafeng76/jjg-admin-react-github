@@ -85,9 +85,33 @@ function SyncThemeTokens() {
   return null
 }
 
+function DevQueryTools() {
+  const [isMobileViewport, setIsMobileViewport] = useState(false)
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 768px)')
+
+    const syncViewport = (event?: MediaQueryListEvent) => {
+      setIsMobileViewport(event ? event.matches : mediaQuery.matches)
+    }
+
+    syncViewport()
+    mediaQuery.addEventListener('change', syncViewport)
+
+    return () => {
+      mediaQuery.removeEventListener('change', syncViewport)
+    }
+  }, [])
+
+  if (isMobileViewport) {
+    return null
+  }
+
+  return <ReactQueryDevtools initialIsOpen={false} />
+}
+
 export default function App() {
   const isDarkMode = useAppStore(state => state.isDarkMode)
-  const [isMobileViewport, setIsMobileViewport] = useState(false)
 
   const themeConfig = useMemo(
     () => ({
@@ -144,21 +168,6 @@ export default function App() {
     }
   }, [isDarkMode])
 
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 768px)')
-
-    const syncViewport = (event?: MediaQueryListEvent) => {
-      setIsMobileViewport(event ? event.matches : mediaQuery.matches)
-    }
-
-    syncViewport()
-    mediaQuery.addEventListener('change', syncViewport)
-
-    return () => {
-      mediaQuery.removeEventListener('change', syncViewport)
-    }
-  }, [])
-
   return (
     <ErrorBoundary>
       {/* B1: StyleProvider layer 将 antd 样式包进 @layer antd，
@@ -177,9 +186,7 @@ export default function App() {
                   <RouterProvider router={router} />
                 </PermissionProvider>
               </AuthProvider>
-              {import.meta.env.DEV && !isMobileViewport && (
-                <ReactQueryDevtools initialIsOpen={false} />
-              )}
+              {import.meta.env.DEV && <DevQueryTools />}
             </QueryClientProvider>
           </AntdApp>
         </ConfigProvider>

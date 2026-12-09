@@ -13,6 +13,7 @@ import {
 } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { formatJintanColor, jintanColorSegment } from '@/services/jintanColor'
 import { useJintanProfilesInventoryOptions } from '../ProfilesInventory/useJintanProfilesInventory'
 
@@ -49,11 +50,12 @@ export default function JintanProfilesStockOutForm({
 }: Props) {
   const [form] = Form.useForm<JintanProfilesStockOutFormValues>()
   const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword, 250)
   const {
     data: options = [],
     isFetching,
     error,
-  } = useJintanProfilesInventoryOptions(keyword)
+  } = useJintanProfilesInventoryOptions(debouncedKeyword)
   const selectedInventoryId = Form.useWatch('inventory_id', form)
   const selected = options.find(option => option.id === selectedInventoryId)
 

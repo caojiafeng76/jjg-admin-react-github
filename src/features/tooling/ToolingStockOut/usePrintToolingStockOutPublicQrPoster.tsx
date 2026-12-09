@@ -2,8 +2,6 @@ import AppQRCode from '@ui/AppQRCode'
 import { App } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
-
-import { renderToStaticMarkup } from 'react-dom/server'
 import {
   getToolingStockOutPublicQrPath,
   getToolingStockOutPublicQrValue,
@@ -259,32 +257,39 @@ export function usePrintToolingStockOutPublicQrPoster() {
         return false
       }
 
-      const qrPath = getToolingStockOutPublicQrPath()
-      const qrValue = getToolingStockOutPublicQrValue()
-      const qrMarkup = renderToStaticMarkup(
-        <AppQRCode
-          value={qrValue}
-          size={320}
-          bgColor="#FFFFFF"
-          fgColor="#111111"
-          level="M"
-          style={{ height: '100%', width: '100%' }}
-        />,
-      )
+      try {
+        const { renderToStaticMarkup } = await import('react-dom/server')
+        const qrPath = getToolingStockOutPublicQrPath()
+        const qrValue = getToolingStockOutPublicQrValue()
+        const qrMarkup = renderToStaticMarkup(
+          <AppQRCode
+            value={qrValue}
+            size={320}
+            bgColor="#FFFFFF"
+            fgColor="#111111"
+            level="M"
+            style={{ height: '100%', width: '100%' }}
+          />,
+        )
 
-      printWindow.document.open()
-      printWindow.document.write(
-        buildPosterHtml({
-          qrMarkup,
-          qrPath,
-          qrValue,
-          printTime: dayjs(new Date()).format('YYYY-MM-DD HH:mm'),
-        }),
-      )
-      printWindow.document.close()
-      message.success('已打开二维码打印窗口')
+        printWindow.document.open()
+        printWindow.document.write(
+          buildPosterHtml({
+            qrMarkup,
+            qrPath,
+            qrValue,
+            printTime: dayjs(new Date()).format('YYYY-MM-DD HH:mm'),
+          }),
+        )
+        printWindow.document.close()
+        message.success('已打开二维码打印窗口')
 
-      return true
+        return true
+      }
+      catch (renderError) {
+        printWindow.close()
+        throw renderError
+      }
     }
     catch (error) {
       console.error('打印刀具出库二维码海报失败:', error)

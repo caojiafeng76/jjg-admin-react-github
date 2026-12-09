@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 interface UseTableHeightOptions {
   targetRowCount?: number
@@ -31,6 +31,10 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
   // 导致 10 行×50px 的内容被视口截断末行）
   const [tableSize, setTableSize] = useState({ scrollY: 400, rowHeight: 40 })
   const isUpdatingRef = useRef<boolean>(false) // 防止更新期间触发新的计算
+  const hasCalculatedRef = useRef<boolean>(false)
+  const observedContainerRef = useRef<HTMLDivElement | null>(null)
+  const resizeObserverRef = useRef<ResizeObserver | null>(null)
+  const updateTableHeightRef = useRef<() => void>(() => {})
   const lastCalculatedHeightRef = useRef<{
     container: number
     pagination: number
@@ -38,7 +42,7 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
     scrollY: number
   } | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let resetUpdatingTimer: ReturnType<typeof setTimeout> | null = null
 
     const updateTableHeight = () => {
@@ -52,6 +56,9 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
         return
 
       const containerHeight = container.clientHeight
+      if (containerHeight <= 0)
+        return
+
       const paginationHeight = reservePaginationHeight
         ? (pagination?.clientHeight ?? 0)
         : 0
@@ -66,6 +73,7 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
           lastCalculatedHeightRef.current.pagination - paginationHeight,
         ) <= 2
       ) {
+        hasCalculatedRef.current = true
         return
       }
 
@@ -99,6 +107,8 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
           // scroll.y 表示 tbody 的视口高度，必须受容器可用高度约束。
           // 行数较多时通过表格内部滚动展示，不能反向撑高外层容器。
           const newScrollY = Math.max(1, Math.round(tableBodyHeight))
+
+          hasCalculatedRef.current = true
 
           // 只有当计算结果真正改变时才更新状态
           // 添加阈值检查，避免因为微小变化导致的循环更新（2px 的容差）
@@ -143,10 +153,7 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
       }
     }
 
-    // 使用 requestAnimationFrame 延迟初始计算，确保 DOM 完全渲染
-    const timeoutId = setTimeout(() => {
-      requestAnimationFrame(updateTableHeight)
-    }, 0)
+    updateTableHeightRef.current = updateTableHeight
 
     // 使用防抖函数，避免频繁计算
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -170,15 +177,30 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
         }
       }
     })
+    resizeObserverRef.current = resizeObserver
 
     if (tableContainerRef.current) {
+      observedContainerRef.current = tableContainerRef.current
       resizeObserver.observe(tableContainerRef.current)
     }
+
+    // 首次渲染前在 layout 阶段同步测量一次，避免初始 400px 高度闪烁与二次重绘
+    hasCalculatedRef.current = false
+    updateTableHeight()
+
+    // 容器尚未挂载（如延迟赋值的 ref 或条件解锁前）时，保留一次异步兜底测量
+    const timeoutId = hasCalculatedRef.current
+      ? null
+      : setTimeout(() => {
+          requestAnimationFrame(updateTableHeight)
+        }, 0)
 
     window.addEventListener('resize', debouncedUpdate)
 
     return () => {
-      clearTimeout(timeoutId)
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId)
+      }
       if (resetUpdatingTimer) {
         clearTimeout(resetUpdatingTimer)
         // 定时器被取消时同步复位，避免下一轮计算一直被跳过
@@ -188,6 +210,8 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
         clearTimeout(debounceTimer)
       }
       resizeObserver.disconnect()
+      resizeObserverRef.current = null
+      observedContainerRef.current = null
       window.removeEventListener('resize', debouncedUpdate)
     }
   }, [
@@ -198,6 +222,26 @@ export function useTableHeight(options: UseTableHeightOptions = {}) {
     minRowHeight,
     reservePaginationHeight,
   ])
+
+  // 支持条件挂载场景（如生产工单管理锁解锁后才挂载表格容器）：
+  // 当 tableContainerRef.current 从 null 变为真实 DOM 节点时自动补挂 ResizeObserver 并重算
+  useLayoutEffect(() => {
+    const currentContainer = tableContainerRef.current
+    const observer = resizeObserverRef.current
+
+    if (currentContainer !== observedContainerRef.current) {
+      if (observedContainerRef.current && observer) {
+        observer.unobserve(observedContainerRef.current)
+      }
+      observedContainerRef.current = currentContainer
+      if (currentContainer && observer) {
+        observer.observe(currentContainer)
+      }
+      if (currentContainer) {
+        updateTableHeightRef.current()
+      }
+    }
+  })
 
   return {
     tableContainerRef,

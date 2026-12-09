@@ -43,7 +43,8 @@ export function useProductionOrders({
 }) {
   return useQuery({
     queryKey: [PRODUCTION_ORDERS_KEY, page, pageSize, filters],
-    queryFn: () => getProductionOrders({ page, pageSize, ...filters }),
+    queryFn: ({ signal }) =>
+      getProductionOrders({ page, pageSize, ...filters, signal }),
     enabled: options?.enabled ?? true,
     placeholderData: keepPreviousData,
     ...(options?.realtime ? queryConfig.realtime : queryConfig.list),
@@ -56,20 +57,26 @@ export function useProductionOrder(
 ) {
   return useQuery({
     queryKey: [PRODUCTION_ORDERS_KEY, id],
-    queryFn: () => getProductionOrderById(id!),
+    queryFn: ({ signal }) => getProductionOrderById(id!, signal),
     enabled: (options?.enabled ?? true) && !!id,
     ...(options?.realtime ? queryConfig.realtime : queryConfig.detail),
   })
 }
 
-export function useCreateProductionOrder() {
+interface MutationBehaviorOptions {
+  skipInvalidation?: boolean
+}
+
+export function useCreateProductionOrder(options?: MutationBehaviorOptions) {
   return useMutationWithInvalidation({
     mutationFn: createProductionOrder,
-    invalidateQueries: [[PRODUCTION_ORDERS_KEY]],
+    invalidateQueries: options?.skipInvalidation
+      ? []
+      : [[PRODUCTION_ORDERS_KEY]],
   })
 }
 
-export function useUpdateProductionOrder() {
+export function useUpdateProductionOrder(options?: MutationBehaviorOptions) {
   return useMutationWithInvalidation({
     mutationFn: ({
       id,
@@ -78,7 +85,9 @@ export function useUpdateProductionOrder() {
       id: string
       values: Parameters<typeof updateProductionOrder>[0]['values']
     }) => updateProductionOrder({ id, values }),
-    invalidateQueries: [[PRODUCTION_ORDERS_KEY]],
+    invalidateQueries: options?.skipInvalidation
+      ? []
+      : [[PRODUCTION_ORDERS_KEY]],
   })
 }
 

@@ -83,7 +83,7 @@ export default function QualityReworkRepairPage() {
   })
 
   const { data: orderOptions = [], isLoading: isLoadingOrderOptions }
-    = useQualityReworkRepairOrderOptions()
+    = useQualityReworkRepairOrderOptions(isModalOpen)
   const { data: nextDocumentNo, isFetching: isFetchingDocumentNo }
     = useNextQualityReworkRepairDocumentNo(isModalOpen && !isEdit)
 

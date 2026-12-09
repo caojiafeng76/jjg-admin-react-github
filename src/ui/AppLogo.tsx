@@ -1,11 +1,12 @@
 import { Squares2X2Icon } from '@heroicons/react/24/outline'
+import { memo } from 'react'
 
 interface AppLogoProps {
   /** Sider 折叠时只显示图标 */
   collapsed?: boolean
 }
 
-export default function AppLogo({ collapsed = false }: AppLogoProps) {
+function AppLogo({ collapsed = false }: AppLogoProps) {
   return (
     <div
       className={`mx-3 my-4 rounded-xl border py-2.5 ${
@@ -31,3 +32,5 @@ export default function AppLogo({ collapsed = false }: AppLogoProps) {
     </div>
   )
 }
+
+export default memo(AppLogo)

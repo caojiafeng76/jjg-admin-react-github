@@ -33,7 +33,8 @@ export function useMaterialTransfers({
 }) {
   return useQuery({
     queryKey: [MATERIAL_TRANSFERS_KEY, page, pageSize, filters],
-    queryFn: () => getMaterialTransfers({ page, pageSize, ...filters }),
+    queryFn: ({ signal }) =>
+      getMaterialTransfers({ page, pageSize, ...filters, signal }),
     placeholderData: keepPreviousData,
     // 不抛错到 ErrorBoundary，让列表页用 TableState 展示错误态 + 重试
     throwOnError: false,
@@ -44,7 +45,7 @@ export function useMaterialTransfers({
 export function useMaterialTransfer(id: string | undefined) {
   return useQuery({
     queryKey: [MATERIAL_TRANSFERS_KEY, id],
-    queryFn: () => getMaterialTransferById(id!),
+    queryFn: ({ signal }) => getMaterialTransferById(id!, signal),
     enabled: !!id,
     ...queryConfig.detail,
   })
@@ -66,7 +67,8 @@ export function useMaterialTransferQuantityStats({
       ids || null,
       filters || null,
     ],
-    queryFn: () => getMaterialTransferQuantityStats({ ids, filters }),
+    queryFn: ({ signal }) =>
+      getMaterialTransferQuantityStats({ ids, filters, signal }),
     enabled,
     ...queryConfig.list,
   })
@@ -78,10 +80,10 @@ export function useOrderProgressByProjectNos(
   const sortedKey = [...projectNos].sort().join('|')
   const { data } = useQuery({
     queryKey: [MATERIAL_TRANSFERS_KEY, 'order-progress', sortedKey],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const [orderQtyMap, transferTotalMap] = await Promise.all([
-        getOrderQuantitiesByProjectNos(projectNos),
-        getTransferTotalByProjectNos(projectNos),
+        getOrderQuantitiesByProjectNos(projectNos, signal),
+        getTransferTotalByProjectNos(projectNos, signal),
       ])
       return buildOrderProgressMap(orderQtyMap, transferTotalMap)
     },
@@ -94,24 +96,24 @@ export function useOrderProgressByProjectNos(
 export function useMaterialTransferProjectNos() {
   return useQuery({
     queryKey: [MATERIAL_TRANSFERS_KEY, 'project-no-options'],
-    queryFn: getMaterialTransferProjectNos,
-    ...queryConfig.list,
+    queryFn: ({ signal }) => getMaterialTransferProjectNos(signal),
+    ...queryConfig.detail,
   })
 }
 
 export function useMaterialTransferModels() {
   return useQuery({
     queryKey: [MATERIAL_TRANSFERS_KEY, 'model-options'],
-    queryFn: getMaterialTransferModels,
-    ...queryConfig.list,
+    queryFn: ({ signal }) => getMaterialTransferModels(signal),
+    ...queryConfig.detail,
   })
 }
 
 export function useMaterialTransferLengths() {
   return useQuery({
     queryKey: [MATERIAL_TRANSFERS_KEY, 'length-options'],
-    queryFn: getMaterialTransferLengths,
-    ...queryConfig.list,
+    queryFn: ({ signal }) => getMaterialTransferLengths(signal),
+    ...queryConfig.detail,
   })
 }
 

@@ -144,7 +144,9 @@ export default function ProductionOrderPage() {
     },
   )
 
-  const { data: allEmployees } = useAllEmployees()
+  const { data: allEmployees } = useAllEmployees(
+    !isEmployeeView && !isManagementLocked,
+  )
   const employees = fixedEmployee ? [fixedEmployee] : allEmployees || []
 
   const todayStr = dayjs().format('YYYY-MM-DD')
@@ -536,17 +538,21 @@ export default function ProductionOrderPage() {
       {!isEmployeeView
         ? (
             <>
-              <ProductionOrderForm
-                open={isModalOpen && !isView}
-                onCancel={resetFormState}
-                onSubmit={handleFinish}
-                initialValues={detailData || editingRecord || undefined}
-                employees={employees}
-                fixedEmployee={fixedEmployee}
-                loading={isLoadingDetail && !!editingRecord?.id}
-                compact={false}
-                showAuditField={!isEmployeeView}
-              />
+              {isModalOpen && !isView
+                ? (
+                    <ProductionOrderForm
+                      open
+                      onCancel={resetFormState}
+                      onSubmit={handleFinish}
+                      initialValues={detailData || editingRecord || undefined}
+                      employees={employees}
+                      fixedEmployee={fixedEmployee}
+                      loading={isLoadingDetail && !!editingRecord?.id}
+                      compact={false}
+                      showAuditField={!isEmployeeView}
+                    />
+                  )
+                : null}
 
               <Modal
                 title={modalTitle}

@@ -47,11 +47,16 @@ export function getVisibleDashboardRows(
       continue
 
     const { onFilter, filteredValue, filters } = column
-    visibleRows = visibleRows.filter(row => filteredValue.some((value) => {
-      // antd 的筛选状态可能存为字符串，需恢复菜单项原始的数字类型。
-      const filterValue = filters?.find(option => String(option.value) === String(value))?.value ?? value
-      return onFilter(filterValue, row)
-    }))
+    const filterValueMap = new Map(
+      filters?.map(option => [String(option.value), option.value]) ?? [],
+    )
+    // antd 的筛选状态可能存为字符串，循环外预先恢复菜单项原始类型（如数字）。
+    const resolvedFilterValues = filteredValue.map(
+      value => filterValueMap.get(String(value)) ?? value,
+    )
+    visibleRows = visibleRows.filter(row =>
+      resolvedFilterValues.some(filterValue => onFilter(filterValue, row)),
+    )
   }
 
   const sortedColumn = columns.find(column => 'sorter' in column && column.sorter && column.sortOrder)

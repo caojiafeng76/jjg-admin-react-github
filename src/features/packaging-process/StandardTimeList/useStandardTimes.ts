@@ -8,11 +8,8 @@ import {
   getPackagingStandardTimeList,
   updatePackagingStandardTime,
 } from '@/services/apiPackagingStandardTimes'
-import { getSalesOrdersProjectNos } from '@/services/apiProcessStandards'
 
 const PACKAGING_STANDARD_TIMES_KEY = 'packaging-standard-times' as const
-// 与 workshop StandardTimeList 共享同一查询键（queryFn 同为 getSalesOrdersProjectNos），避免同接口重复请求
-const SALES_ORDERS_PROJECT_NOS_KEY = ['process-standards', 'project-nos'] as const
 
 export function usePackagingStandardTimeList({
   page,
@@ -59,12 +56,4 @@ export function useDeletePackagingStandardTime() {
   })
 }
 
-export function usePackagingSalesOrdersProjectNos() {
-  return useQuery({
-    queryKey: SALES_ORDERS_PROJECT_NOS_KEY,
-    queryFn: getSalesOrdersProjectNos,
-    // 生产号选项低变更，长 TTL 缓存；仅在表单打开挂载时刷新（refetchOnMount: 'always'），常驻页面不轮询
-    ...queryConfig.static,
-    refetchOnMount: 'always',
-  })
-}
+export { useSalesOrdersProjectNos as usePackagingSalesOrdersProjectNos } from '@/features/production-order/useSalesOrdersProjectNos'

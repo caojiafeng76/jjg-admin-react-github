@@ -48,19 +48,31 @@ export async function getWorkshopOrderDeleteBlockers(
     return []
   }
 
-  const { data: productionItems, error: referenceError } = await supabase
-    .from('production_order_items')
-    .select(
-      `
-      project_no,
-      order_id,
-      production_orders(order_date)
-    `,
-    )
-    .in('project_no', selectedProjectNos)
+  const [
+    { data: productionItems, error: referenceError },
+    { data: extrusionItems, error: extrusionError },
+  ] = await Promise.all([
+    supabase
+      .from('production_order_items')
+      .select(
+        `
+        project_no,
+        order_id,
+        production_orders(order_date)
+      `,
+      )
+      .in('project_no', selectedProjectNos),
+    supabase
+      .from('extrusion_production_items')
+      .select('project_no')
+      .in('project_no', selectedProjectNos),
+  ])
 
   if (referenceError) {
     throw handleApiError(referenceError, '检查订单引用失败')
+  }
+  if (extrusionError) {
+    throw handleApiError(extrusionError, '检查挤压明细引用失败')
   }
 
   const orderMap = new Map(
@@ -109,15 +121,6 @@ export async function getWorkshopOrderDeleteBlockers(
 
     grouped.set(projectNo, current)
   })
-
-  const { data: extrusionItems, error: extrusionError } = await supabase
-    .from('extrusion_production_items')
-    .select('project_no')
-    .in('project_no', selectedProjectNos)
-
-  if (extrusionError) {
-    throw handleApiError(extrusionError, '检查挤压明细引用失败')
-  }
 
   ;((extrusionItems || []) as Array<{ project_no: string | null }>).forEach(
     (item) => {

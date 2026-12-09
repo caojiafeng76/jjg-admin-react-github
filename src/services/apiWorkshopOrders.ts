@@ -476,21 +476,44 @@ export async function createWorkshopOrdersBatch(rows: WorkshopOrder[]) {
     )
   }
 
+  const SKETCH_UPLOAD_CONCURRENCY = 4
   const rowsWithSketchPaths: WorkshopOrder[] = []
   try {
-    for (let index = 0; index < normalizedRows.length; index += 1) {
-      const row = normalizedRows[index]
-      const { path, uploadedPath } = await uploadWorkshopOrderSketch(row, index)
+    for (
+      let offset = 0;
+      offset < normalizedRows.length;
+      offset += SKETCH_UPLOAD_CONCURRENCY
+    ) {
+      const batch = normalizedRows.slice(
+        offset,
+        offset + SKETCH_UPLOAD_CONCURRENCY,
+      )
+      const settledResults = await Promise.allSettled(
+        batch.map((row, batchIndex) =>
+          uploadWorkshopOrderSketch(row, offset + batchIndex),
+        ),
+      )
 
-      if (uploadedPath) {
-        uploadedSketchPaths.push(uploadedPath)
-      }
-
-      rowsWithSketchPaths.push({
-        ...row,
-        sketch_file_path: path,
-        sketch_file: null,
+      let firstError: unknown = null
+      settledResults.forEach((result, batchIndex) => {
+        if (result.status === 'fulfilled') {
+          if (result.value.uploadedPath) {
+            uploadedSketchPaths.push(result.value.uploadedPath)
+          }
+          rowsWithSketchPaths.push({
+            ...batch[batchIndex],
+            sketch_file_path: result.value.path,
+            sketch_file: null,
+          })
+        }
+        else if (firstError === null) {
+          firstError = result.reason
+        }
       })
+
+      if (firstError !== null) {
+        throw firstError
+      }
     }
   }
   catch (error) {

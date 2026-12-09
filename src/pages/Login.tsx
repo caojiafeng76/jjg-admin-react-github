@@ -46,28 +46,17 @@ export default function Login() {
   useEffect(() => {
     // 必须等权限也加载完，否则自定义角色无法基于权限挑首页
     if (user && !loading && !permLoading) {
-      let cancelled = false
-      const resolve = async () => {
-        // redirectTarget 可能是 ProtectedRoute 拦截原地址而来，必须按权限校验，
-        // 否则登录后会直接跳到无权限页面再被 PermissionProtectedRoute 弹到
-        // /access-denied（首次新建用户/调整权限时高发）。
-        let target: string | null = null
-        if (redirectTarget) {
-          const allowed = await userCanAccessPath(redirectTarget, permissions)
-          if (allowed)
-            target = redirectTarget
-        }
-        if (!target) {
-          target = await deriveDefaultHome(role, permissions)
-        }
-        if (!cancelled) {
-          navigate(target, { replace: true })
-        }
+      // redirectTarget 可能是 ProtectedRoute 拦截原地址而来，必须按权限校验，
+      // 否则登录后会直接跳到无权限页面再被 PermissionProtectedRoute 弹到
+      // /access-denied（首次新建用户/调整权限时高发）。
+      let target: string | null = null
+      if (redirectTarget && userCanAccessPath(redirectTarget, permissions)) {
+        target = redirectTarget
       }
-      resolve()
-      return () => {
-        cancelled = true
+      if (!target) {
+        target = deriveDefaultHome(role, permissions)
       }
+      navigate(target, { replace: true })
     }
   }, [user, role, loading, permLoading, navigate, redirectTarget, permissions])
 

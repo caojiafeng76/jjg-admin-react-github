@@ -200,10 +200,13 @@ const lateEarlyColumns: TableColumnsType<AttendanceLateEarlyStat> = [
 
 function ShiftStatsTab({ searchParams }: { searchParams: SearchParams }) {
   const { data, isLoading, error, refetch } = useAttendanceShiftStats(searchParams)
-  const { tableContainerRef, scrollY } = useTableHeight({ targetRowCount: 14 })
+  const { tableContainerRef, scrollY } = useTableHeight({
+    targetRowCount: 14,
+    reservePaginationHeight: false,
+  })
 
   return (
-    <div ref={tableContainerRef} className="min-h-0 overflow-hidden">
+    <div ref={tableContainerRef} className="h-full min-h-0 overflow-hidden">
       <TableState
         loading={isLoading && !data}
         error={error}
@@ -235,10 +238,13 @@ function ShiftStatsTab({ searchParams }: { searchParams: SearchParams }) {
 
 function LateEarlyTab({ searchParams }: { searchParams: SearchParams }) {
   const { data, isLoading, error, refetch } = useAttendanceLateEarlyStats(searchParams)
-  const { tableContainerRef, scrollY } = useTableHeight({ targetRowCount: 14 })
+  const { tableContainerRef, scrollY } = useTableHeight({
+    targetRowCount: 14,
+    reservePaginationHeight: false,
+  })
 
   return (
-    <div ref={tableContainerRef} className="min-h-0 overflow-hidden">
+    <div ref={tableContainerRef} className="h-full min-h-0 overflow-hidden">
       <TableState
         loading={isLoading && !data}
         error={error}
@@ -403,9 +409,10 @@ export default function AttendanceStatsPage() {
       </div>
 
       {/* Tabs 标签页 */}
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 overflow-hidden">
         <Tabs
           className="h-full"
+          classNames={{ body: 'h-full', content: 'h-full' }}
           items={[
             {
               key: 'shift',

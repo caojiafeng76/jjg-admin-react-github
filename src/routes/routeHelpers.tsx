@@ -5,7 +5,7 @@ import PageErrorBoundary from '@ui/PageErrorBoundary'
 import { Suspense } from 'react'
 
 import { Navigate } from 'react-router-dom'
-import RouteErrorPage from '@/pages/RouteErrorPage'
+import RouteErrorFallback from './RouteErrorFallback'
 import { PermissionProtectedRoute } from './RouteGuards'
 
 export interface PermissionRouteHandle {
@@ -49,7 +49,7 @@ export function redirectRoute(path: string, to: string): RouteObject {
 export function publicRoute(path: string, Page: ComponentType): RouteObject {
   return {
     path,
-    errorElement: <RouteErrorPage />,
+    errorElement: <RouteErrorFallback />,
     element: (
       <Suspense fallback={<Loading />}>
         <Page />

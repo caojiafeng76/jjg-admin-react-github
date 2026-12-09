@@ -8,6 +8,7 @@ import type {
 import { Form, Input, InputNumber, Select } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useYoumaiRawMaterialInventoryOption } from '../RawMaterialInventory/useYoumaiRawMaterialInventory'
 import { useRemoteSelectOptions } from '../remoteSelectOptions'
 import { useYoumaiRawMaterialInventoryOptions } from './useYoumaiRawMaterialStockIn'
@@ -35,10 +36,14 @@ export default function YoumaiRawMaterialStockInForm({
 }: Props) {
   const [form] = Form.useForm<YoumaiRawMaterialStockInFormValues>()
   const [inventoryOptionKeyword, setInventoryOptionKeyword] = useState('')
+  const debouncedInventoryOptionKeyword = useDebouncedValue(
+    inventoryOptionKeyword,
+    250,
+  )
   const {
     data: inventoryOptions = [],
     isFetching: areInventoryOptionsLoading,
-  } = useYoumaiRawMaterialInventoryOptions(inventoryOptionKeyword)
+  } = useYoumaiRawMaterialInventoryOptions(debouncedInventoryOptionKeyword)
   const { data: editingInventoryOption }
     = useYoumaiRawMaterialInventoryOption(
       isEdit ? editingRecord?.inventory_id : undefined,

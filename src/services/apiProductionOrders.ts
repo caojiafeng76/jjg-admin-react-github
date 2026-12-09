@@ -38,9 +38,11 @@ export async function getProductionOrders({
   productModel,
   customerModel,
   isAudited,
+  signal,
 }: {
   page: number
   pageSize: number
+  signal?: AbortSignal
 } & ProductionOrderFilters) {
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
@@ -110,7 +112,13 @@ export async function getProductionOrders({
     query = query.ilike('item_filters.customer_model', `%${customerModel}%`)
   }
 
-  const { data, error, count } = await query.range(from, to)
+  let rangedQuery = query.range(from, to)
+
+  if (signal) {
+    rangedQuery = rangedQuery.abortSignal(signal)
+  }
+
+  const { data, error, count } = await rangedQuery
 
   if (error) {
     throw handleApiError(error, '获取生产工单列表失败')
@@ -161,12 +169,20 @@ export async function getProductionOrders({
   }
 }
 
-export async function getProductionOrderById(id: string) {
-  const { data, error } = await supabase
+export async function getProductionOrderById(
+  id: string,
+  signal?: AbortSignal,
+) {
+  let query = supabase
     .from('production_orders')
     .select(PRODUCTION_ORDER_DETAIL_SELECT)
     .eq('id', id)
-    .single()
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error } = await query.single()
 
   if (error) {
     throw handleApiError(error, '获取生产工单详情失败')

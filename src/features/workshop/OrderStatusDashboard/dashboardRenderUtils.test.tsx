@@ -67,6 +67,20 @@ describe('renderJobOutputCell', () => {
     await userEvent.click(link)
     expect(onOpen).toHaveBeenCalledWith(record, '焊接')
   })
+
+  it('prefers precomputed jobDetailCounts over scanning productionDetails', () => {
+    const record = {
+      jobOutputs: { 焊接: 0 },
+      jobDetailCounts: { 焊接: 2 },
+      productionDetails: [],
+    } as unknown as OrderStatusDashboardItem
+
+    render(
+      <>{renderJobOutputCell({ jobName: '焊接', onOpen: vi.fn(), record })}</>,
+    )
+
+    expect(screen.getByRole('button', { name: '查看' })).toBeTruthy()
+  })
 })
 
 describe('renderInventoryQuantityCell', () => {

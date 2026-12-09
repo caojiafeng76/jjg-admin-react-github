@@ -47,6 +47,21 @@ describe('google font loader', () => {
     )
   })
 
+  it('reuses the encoded base64 string across repeated and concurrent loads', async () => {
+    const fetchMock = vi.fn(async () => okFontResponse([65, 66, 67]))
+    const btoaSpy = vi.spyOn(globalThis, 'btoa')
+    globalThis.fetch = fetchMock as typeof fetch
+
+    const [first, second] = await Promise.all([loadGoogleFont(), loadGoogleFont()])
+    const third = await loadGoogleFont()
+
+    expect(first).toBe('QUJD')
+    expect(second).toBe('QUJD')
+    expect(third).toBe('QUJD')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(btoaSpy).toHaveBeenCalledTimes(1)
+  })
+
   it('reports a Chinese diagnostic when every font source fails', async () => {
     const fetchMock = vi.fn(async () => {
       throw new TypeError('Failed to fetch')

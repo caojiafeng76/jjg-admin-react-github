@@ -8,6 +8,15 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <title>精加工车间管理系统</title>
+    <script>
+      try {
+        var raw = localStorage.getItem('darkMode');
+        var parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && parsed.state && parsed.state.isDarkMode) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

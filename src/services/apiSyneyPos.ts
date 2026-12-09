@@ -312,35 +312,24 @@ export async function getPosWithItemsByNos(nos: string[]) {
     return []
   }
 
-  const { data: pos, error: posError } = await supabase
+  const { data: rows, error } = await supabase
     .from('syney-pos')
-    .select('*')
+    .select('*, items:syney-po-items(*)')
     .in('No', nos)
     .order('No', { ascending: true })
     .order('SONo', { ascending: true })
     .order('SerialNo', { ascending: true })
 
-  if (posError) {
-    throw handleApiError(posError, '订单获取失败')
+  if (error) {
+    throw handleApiError(error, '订单获取失败')
   }
 
-  const poIds = pos.map(po => po.id)
-  const { data: items, error: itemsError } = poIds.length
-    ? await supabase.from('syney-po-items').select('*').in('PoId', poIds)
-    : { data: [], error: null }
-
-  if (itemsError) {
-    throw handleApiError(itemsError, '订单明细获取失败')
-  }
-
-  const itemsByPoId = new Map<number, ISyneyItem[]>()
-  items.forEach((item) => {
-    if (item.PoId) {
-      itemsByPoId.set(item.PoId, [...(itemsByPoId.get(item.PoId) ?? []), item])
-    }
-  })
-
-  return pos.map(po => ({ po, items: itemsByPoId.get(po.id) ?? [] }))
+  return ((rows || []) as unknown as Array<ISyneyPo & { items?: ISyneyItem[] | null }>).map(
+    ({ items, ...po }) => ({
+      po: po as ISyneyPo,
+      items: items ?? [],
+    }),
+  )
 }
 
 /** 送货单生成后回写：该订单号下所有行写入 SCM 送货单号，状态改为「已送货」 */

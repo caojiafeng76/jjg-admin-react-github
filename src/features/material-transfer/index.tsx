@@ -594,10 +594,10 @@ export default function MaterialTransferPage() {
         </>
       )}
 
-      {!isEmployeeView
+      {!isEmployeeView && isModalOpen
         ? (
             <MaterialTransferForm
-              open={isModalOpen}
+              open
               onCancel={handleCloseModal}
               onSubmit={handleSubmit}
               initialValues={initialFormValues}

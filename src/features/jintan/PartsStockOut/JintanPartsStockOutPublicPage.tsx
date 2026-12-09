@@ -14,6 +14,7 @@ import {
 } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { formatJintanColor, jintanColorSegment } from '@/services/jintanColor'
 import { usePublicJintanPartsInventoryOptions } from '../PartsInventory/useJintanPartsInventory'
 import { useCreatePublicJintanPartsStockOut } from './useJintanPartsStockOut'
@@ -35,6 +36,7 @@ export default function JintanPartsStockOutPublicPage() {
   const [form] = Form.useForm<PublicFormFields>()
   const [formRef, setFormRef] = useState<FormInstance | null>(null)
   const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword, 250)
   const [submitted, setSubmitted] = useState<SubmissionSnapshot | null>(null)
 
   const {
@@ -43,7 +45,7 @@ export default function JintanPartsStockOutPublicPage() {
     isFetching: isOptionsFetching,
     error: optionsError,
     refetch: refetchOptions,
-  } = usePublicJintanPartsInventoryOptions(keyword)
+  } = usePublicJintanPartsInventoryOptions(debouncedKeyword)
   const createMutation = useCreatePublicJintanPartsStockOut()
   const selectedInventoryId = Form.useWatch('inventory_id', form)
   const selected = options.find(option => option.id === selectedInventoryId)
@@ -61,8 +63,11 @@ export default function JintanPartsStockOutPublicPage() {
     [options],
   )
 
-  const hasOptions = keyword.trim().length > 0 || options.length > 0
-  const isInitialLoading = keyword.trim().length === 0 && isOptionsQueryLoading
+  const hasOptions = keyword.trim().length > 0 || debouncedKeyword.trim().length > 0 || options.length > 0
+  const isInitialLoading
+    = keyword.trim().length === 0
+      && debouncedKeyword.trim().length === 0
+      && isOptionsQueryLoading
 
   const handleFinish = async (values: PublicFormFields) => {
     if (!values.inventory_id) {

@@ -4,9 +4,9 @@
  * 注意: jsPDF 只支持 TTF 格式，不支持 woff2
  */
 
-// 字体缓存
-let fontCache: ArrayBuffer | null = null
-let fontLoadingPromise: Promise<ArrayBuffer> | null = null
+// 字体缓存（直接缓存 Base64 结果，避免每次导出重编码十几 MB 字体字符串）
+let fontBase64Cache: string | null = null
+let fontBase64Promise: Promise<string> | null = null
 
 // 本地字体优先，避免内网或浏览器环境无法访问 Google Fonts 时打印失败。
 const LOCAL_FONT_TTF_URL = '/fonts/NotoSansSC.ttf'
@@ -58,39 +58,36 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 /**
- * 加载中文字体（带缓存）
+ * 加载中文字体（带 Base64 结果缓存与并发去重）
  * @returns Base64 编码的字体数据
  */
 export async function loadGoogleFont(): Promise<string> {
-  // 如果已有缓存，直接返回
-  if (fontCache) {
-    return arrayBufferToBase64(fontCache)
+  if (fontBase64Cache !== null) {
+    return fontBase64Cache
   }
 
-  // 如果正在加载，等待加载完成
-  if (fontLoadingPromise) {
-    const buffer = await fontLoadingPromise
-    return arrayBufferToBase64(buffer)
+  if (!fontBase64Promise) {
+    fontBase64Promise = fetchFontFromSources()
+      .then((buffer) => {
+        const base64 = arrayBufferToBase64(buffer)
+        fontBase64Cache = base64
+        return base64
+      })
+      .catch((error) => {
+        fontBase64Promise = null
+        throw error
+      })
   }
 
-  fontLoadingPromise = fetchFontFromSources()
-
-  try {
-    fontCache = await fontLoadingPromise
-    return arrayBufferToBase64(fontCache)
-  }
-  catch (error) {
-    fontLoadingPromise = null
-    throw error
-  }
+  return fontBase64Promise
 }
 
 /**
  * 清除字体缓存
  */
 export function clearFontCache(): void {
-  fontCache = null
-  fontLoadingPromise = null
+  fontBase64Cache = null
+  fontBase64Promise = null
 }
 
 // 字体配置常量

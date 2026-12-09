@@ -5,9 +5,77 @@ import type {
 } from '@/services/apiMachineEquipmentMaintenances'
 import { Form, Input, InputNumber, Typography } from 'antd'
 
-import { useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 
 const { TextArea } = Input
+
+const MachineEquipmentRatePreview = memo(({
+  form,
+}: {
+  form: FormInstance<MachineEquipmentMaintenanceFormValues>
+}) => {
+  const powerKW = Number(Form.useWatch('power_kw', form) || 0)
+  const syncWorkQuantity = Number(Form.useWatch('sync_work_quantity', form) || 0)
+  const electricityUnitPrice = Number(
+    Form.useWatch('electricity_unit_price', form) || 0,
+  )
+  const machineValue = Number(Form.useWatch('machine_value', form) || 0)
+  const depreciationYears = Number(Form.useWatch('depreciation_years', form) || 0)
+  const annualRuntimeHours = Number(Form.useWatch('annual_runtime_hours', form) || 0)
+
+  const preview = useMemo(() => {
+    const hourlyElectricityFee
+      = syncWorkQuantity > 0
+        ? (powerKW * electricityUnitPrice) / syncWorkQuantity
+        : 0
+    const depreciationRate
+      = depreciationYears > 0 && annualRuntimeHours > 0
+        ? machineValue / depreciationYears / annualRuntimeHours
+        : 0
+
+    return {
+      hourlyElectricityFee,
+      depreciationRate,
+      equipmentHourlyRate: hourlyElectricityFee + depreciationRate,
+    }
+  }, [
+    annualRuntimeHours,
+    depreciationYears,
+    electricityUnitPrice,
+    machineValue,
+    powerKW,
+    syncWorkQuantity,
+  ])
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-900/50">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div>
+          <Typography.Text type="secondary">单小时电费（元）</Typography.Text>
+          <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+            {formatAmount(preview.hourlyElectricityFee, 8)}
+          </div>
+        </div>
+        <div>
+          <Typography.Text type="secondary">
+            折旧费率（元/小时）
+          </Typography.Text>
+          <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+            {formatAmount(preview.depreciationRate, 8)}
+          </div>
+        </div>
+        <div>
+          <Typography.Text type="secondary">
+            设备小时费率（元/小时）
+          </Typography.Text>
+          <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
+            {formatAmount(preview.equipmentHourlyRate, 8)}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+})
 
 interface Props {
   onFinish: (values: MachineEquipmentMaintenanceFormValues) => void
@@ -46,34 +114,8 @@ export default function MachineEquipmentMaintenanceForm({
   initialValues,
 }: Props) {
   const [form] = Form.useForm<MachineEquipmentMaintenanceFormValues>()
-  const watchedValues = Form.useWatch([], form)
   const initialCustomer = initialValues?.customer || ''
   const isCustomerRequired = !initialValues || Boolean(initialCustomer)
-
-  const preview = useMemo(() => {
-    const powerKW = Number(watchedValues?.power_kw || 0)
-    const syncWorkQuantity = Number(watchedValues?.sync_work_quantity || 0)
-    const electricityUnitPrice = Number(
-      watchedValues?.electricity_unit_price || 0,
-    )
-    const machineValue = Number(watchedValues?.machine_value || 0)
-    const depreciationYears = Number(watchedValues?.depreciation_years || 0)
-    const annualRuntimeHours = Number(watchedValues?.annual_runtime_hours || 0)
-    const hourlyElectricityFee
-      = syncWorkQuantity > 0
-        ? (powerKW * electricityUnitPrice) / syncWorkQuantity
-        : 0
-    const depreciationRate
-      = depreciationYears > 0 && annualRuntimeHours > 0
-        ? machineValue / depreciationYears / annualRuntimeHours
-        : 0
-
-    return {
-      hourlyElectricityFee,
-      depreciationRate,
-      equipmentHourlyRate: hourlyElectricityFee + depreciationRate,
-    }
-  }, [watchedValues])
 
   useEffect(() => {
     setFormRef(form)
@@ -254,32 +296,7 @@ export default function MachineEquipmentMaintenanceForm({
         <TextArea rows={3} placeholder="请输入备注" maxLength={500} />
       </Form.Item>
 
-      <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-900/50">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div>
-            <Typography.Text type="secondary">单小时电费（元）</Typography.Text>
-            <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-              {formatAmount(preview.hourlyElectricityFee, 8)}
-            </div>
-          </div>
-          <div>
-            <Typography.Text type="secondary">
-              折旧费率（元/小时）
-            </Typography.Text>
-            <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-              {formatAmount(preview.depreciationRate, 8)}
-            </div>
-          </div>
-          <div>
-            <Typography.Text type="secondary">
-              设备小时费率（元/小时）
-            </Typography.Text>
-            <div className="mt-1 text-lg font-semibold text-slate-900 tabular-nums dark:text-slate-100">
-              {formatAmount(preview.equipmentHourlyRate, 8)}
-            </div>
-          </div>
-        </div>
-      </div>
+      <MachineEquipmentRatePreview form={form} />
     </Form>
   )
 }

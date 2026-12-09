@@ -38,8 +38,14 @@ export function useSyneyMaterialsStockList(
 ) {
   return useQuery({
     queryKey: syneyMaterialsKeys.stock(direction).list({ page, pageSize, filters, keyword }),
-    queryFn: () =>
-      getSyneyMaterialsStockList(direction, { page, pageSize, filters, keyword }),
+    queryFn: ({ signal }) =>
+      getSyneyMaterialsStockList(direction, {
+        page,
+        pageSize,
+        filters,
+        keyword,
+        signal,
+      }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

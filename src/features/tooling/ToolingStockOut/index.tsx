@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
 import { useMachineEquipmentOptions } from '@/features/production-order/useMachineEquipmentOptions'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
@@ -56,6 +57,66 @@ function preloadToolingStockOutExport() {
   void loadToolingStockOutExport()
 }
 
+interface ToolingStockOutFormModalProps {
+  title: string
+  confirmLoading: boolean
+  okDisabled: boolean
+  isSubmitting: boolean
+  initialValues?: ToolingStockOut
+  isAuditLocked: boolean
+  formError: unknown
+  onFinish: (values: ToolingStockOutFormValues) => void
+  onCancel: () => void
+}
+
+function ToolingStockOutFormModal({
+  title,
+  confirmLoading,
+  okDisabled,
+  isSubmitting,
+  initialValues,
+  isAuditLocked,
+  formError,
+  onFinish,
+  onCancel,
+}: ToolingStockOutFormModalProps) {
+  const [formRef, setFormRef] = useState<FormInstance | null>(null)
+  const [toolingOptionsKeyword, setToolingOptionsKeyword] = useState('')
+  const debouncedToolingKeyword = useDebouncedValue(toolingOptionsKeyword, 300)
+  const { data: toolingOptions = [], isFetching: isToolingOptionsLoading }
+    = useToolingDataOptions(debouncedToolingKeyword)
+  const { data: machineOptions = [], isLoading: isMachineOptionsLoading }
+    = useMachineEquipmentOptions()
+
+  return (
+    <Modal
+      title={title}
+      open
+      destroyOnHidden
+      confirmLoading={confirmLoading}
+      okButtonProps={{ disabled: okDisabled }}
+      onOk={() => formRef?.submit()}
+      onCancel={onCancel}
+    >
+      <div className="space-y-4">
+        <FormErrorAlert error={formError} />
+        <ToolingStockOutForm
+          onFinish={onFinish}
+          setFormRef={setFormRef}
+          isSubmitting={isSubmitting}
+          toolingOptions={toolingOptions}
+          isToolingOptionsLoading={isToolingOptionsLoading}
+          onToolingSearch={setToolingOptionsKeyword}
+          machineOptions={machineOptions}
+          isMachineOptionsLoading={isMachineOptionsLoading}
+          initialValues={initialValues}
+          isAuditLocked={isAuditLocked}
+        />
+      </div>
+    </Modal>
+  )
+}
+
 export default function ToolingStockOutPage() {
   const { message, modal } = App.useApp()
   const canManageTooling = usePermission(TOOLING_MANAGE_PERMISSION_KEY)
@@ -70,9 +131,7 @@ export default function ToolingStockOutPage() {
   const [editingRecord, setEditingRecord] = useState<ToolingStockOut | null>(
     null,
   )
-  const [formRef, setFormRef] = useState<FormInstance | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
-  const [toolingOptionsKeyword, setToolingOptionsKeyword] = useState('')
 
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
@@ -97,10 +156,6 @@ export default function ToolingStockOutPage() {
     pageSize,
     searchParams,
   })
-  const { data: toolingOptions = [], isFetching: isToolingOptionsLoading }
-    = useToolingDataOptions(toolingOptionsKeyword)
-  const { data: machineOptions = [], isLoading: isMachineOptionsLoading }
-    = useMachineEquipmentOptions()
 
   const createMutation = useCreateToolingStockOut()
   const updateMutation = useUpdateToolingStockOut()
@@ -205,20 +260,16 @@ export default function ToolingStockOutPage() {
     setEditingRecord(null)
     setFormError(null)
     setSelectedRowKeys([])
-    setToolingOptionsKeyword('')
-    formRef?.resetFields()
-  }, [formRef])
+  }, [])
 
   const handleCreate = useCallback(() => {
     setIsEdit(false)
     setEditingRecord(null)
     setFormError(null)
     setSelectedRowKeys([])
-    setToolingOptionsKeyword('')
     setModalTitle('新建刀具出库')
     setIsModalOpen(true)
-    formRef?.resetFields()
-  }, [formRef])
+  }, [])
 
   const handleEdit = useCallback(() => {
     if (selectedRowKeys.length !== 1) {
@@ -233,7 +284,6 @@ export default function ToolingStockOutPage() {
     }
 
     setEditingRecord(record)
-    setToolingOptionsKeyword('')
     setFormError(null)
     setIsEdit(true)
     setModalTitle(
@@ -556,35 +606,25 @@ export default function ToolingStockOutPage() {
         </div>
       </div>
 
-      <Modal
-        title={modalTitle}
-        open={isModalOpen}
-        destroyOnHidden
-        confirmLoading={
-          createMutation.isPending
-          || updateMutation.isPending
-          || batchStatusMutation.isPending
-        }
-        okButtonProps={{ disabled: viewerDenied || !canManageTooling }}
-        onOk={() => formRef?.submit()}
-        onCancel={resetFormState}
-      >
-        <div className="space-y-4">
-          <FormErrorAlert error={formError} />
-          <ToolingStockOutForm
-            onFinish={handleFinish}
-            setFormRef={setFormRef}
-            isSubmitting={createMutation.isPending || updateMutation.isPending}
-            toolingOptions={toolingOptions}
-            isToolingOptionsLoading={isToolingOptionsLoading}
-            onToolingSearch={setToolingOptionsKeyword}
-            machineOptions={machineOptions}
-            isMachineOptionsLoading={isMachineOptionsLoading}
-            initialValues={isEdit && editingRecord ? editingRecord : undefined}
-            isAuditLocked={editingRecord?.status === '已审核'}
-          />
-        </div>
-      </Modal>
+      {isModalOpen
+        ? (
+            <ToolingStockOutFormModal
+              title={modalTitle}
+              confirmLoading={
+                createMutation.isPending
+                || updateMutation.isPending
+                || batchStatusMutation.isPending
+              }
+              okDisabled={viewerDenied || !canManageTooling}
+              isSubmitting={createMutation.isPending || updateMutation.isPending}
+              initialValues={isEdit && editingRecord ? editingRecord : undefined}
+              isAuditLocked={editingRecord?.status === '已审核'}
+              formError={formError}
+              onFinish={handleFinish}
+              onCancel={resetFormState}
+            />
+          )
+        : null}
     </div>
   )
 }

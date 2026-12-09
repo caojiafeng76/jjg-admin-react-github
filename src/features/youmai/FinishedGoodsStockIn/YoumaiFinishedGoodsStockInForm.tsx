@@ -13,6 +13,7 @@ import {
 } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import {
   createProductOptionSnapshot,
   useRemoteSelectOptions,
@@ -87,8 +88,12 @@ function RemoteProductField({
   isAuditLocked: boolean
 }) {
   const [productOptionKeyword, setProductOptionKeyword] = useState('')
+  const debouncedProductOptionKeyword = useDebouncedValue(
+    productOptionKeyword,
+    250,
+  )
   const { data: productOptions = [], isFetching: areProductOptionsLoading }
-    = useYoumaiProductDataOptions(productOptionKeyword)
+    = useYoumaiProductDataOptions(debouncedProductOptionKeyword)
   const initialProductSnapshot = useMemo(
     () => createProductOptionSnapshot(initialValues),
     [initialValues],

@@ -253,7 +253,10 @@ function applySchedulingFilters(
 ) {
   let query = supabase
     .from('sales_orders')
-    .select('*', { count: 'exact' })
+    .select(
+      'id, project_no, customer, product_model, customer_model, material_name, material_code, length_mm, color_name, order_quantity, capacity_per_day, process_flow, process_schedules, process_requirement, order_date, planned_start_date, planned_finish_date, product_delivery_date, tooling_status, responsible_person, responsible_person_ids, responsible_person_names, progress_status, progress_percent, scheduling_remark, status',
+      { count: 'exact' },
+    )
     .or(PRODUCTION_SCHEDULING_MATERIAL_CODE_OR_FILTER)
   const projectNoKeywords = normalizeSearchKeywords(filters?.projectNo)
   const materialCodeKeywords = normalizeSearchKeywords(filters?.materialCode)
