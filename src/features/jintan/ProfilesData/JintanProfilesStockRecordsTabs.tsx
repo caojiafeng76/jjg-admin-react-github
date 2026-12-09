@@ -101,12 +101,15 @@ const stockOutColumns: TableColumnsType<JintanProfilesStockOut> = [
 
 export function JintanProfilesStockInRecordsTab({
   inventoryId,
+  profileDataId,
 }: {
-  inventoryId: string
+  inventoryId?: string
+  profileDataId?: string
 }) {
   const [page, setPage] = useState(1)
-  const { data, isLoading, error, refetch } = useJintanProfilesStockInRecords({
+  const { data, isFetching, error, refetch } = useJintanProfilesStockInRecords({
     inventoryId,
+    profileDataId,
     page,
   })
   const columns = useMemo(() => stockInColumns, [])
@@ -125,7 +128,7 @@ export function JintanProfilesStockInRecordsTab({
     <>
       <Table<JintanProfilesStockIn>
         rowKey="id"
-        loading={isLoading}
+        loading={isFetching}
         columns={columns}
         dataSource={data?.items || []}
         pagination={false}
@@ -155,12 +158,15 @@ export function JintanProfilesStockInRecordsTab({
 
 export function JintanProfilesStockOutRecordsTab({
   inventoryId,
+  profileDataId,
 }: {
-  inventoryId: string
+  inventoryId?: string
+  profileDataId?: string
 }) {
   const [page, setPage] = useState(1)
-  const { data, isLoading, error, refetch } = useJintanProfilesStockOutRecords({
+  const { data, isFetching, error, refetch } = useJintanProfilesStockOutRecords({
     inventoryId,
+    profileDataId,
     page,
   })
   const columns = useMemo(() => stockOutColumns, [])
@@ -179,7 +185,7 @@ export function JintanProfilesStockOutRecordsTab({
     <>
       <Table<JintanProfilesStockOut>
         rowKey="id"
-        loading={isLoading}
+        loading={isFetching}
         columns={columns}
         dataSource={data?.items || []}
         pagination={false}

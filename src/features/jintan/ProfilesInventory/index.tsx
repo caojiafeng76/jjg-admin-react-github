@@ -304,6 +304,7 @@ export default function JintanProfilesInventoryPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <JintanProfilesInventoryTable

@@ -44,6 +44,7 @@ export function useCreateJintanMaterialsStockIn() {
     invalidateQueries: [
       jintanKeys.materialsStockIn.all,
       jintanKeys.materialsInventory.all,
+      jintanKeys.monthlyReport.all,
     ],
   })
 }
@@ -54,6 +55,7 @@ export function useDeleteJintanMaterialsStockIn() {
     invalidateQueries: [
       jintanKeys.materialsStockIn.all,
       jintanKeys.materialsInventory.all,
+      jintanKeys.monthlyReport.all,
     ],
   })
 }

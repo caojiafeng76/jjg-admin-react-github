@@ -1,7 +1,11 @@
 import type { ProductionSchedulingOrder } from '@/services/apiProductionScheduling'
 
 import { describe, expect, it } from 'vitest'
-import { createProductionScheduledPlanWorkbook } from './productionSchedulingPlanExcel'
+import * as XLSX from 'xlsx-js-style'
+import {
+  buildProductionScheduledPlanExcelBuffer,
+  createProductionScheduledPlanWorkbook,
+} from './productionSchedulingPlanExcelWorkbook'
 
 function createOrder(
   id: string,
@@ -58,5 +62,13 @@ describe('createProductionScheduledPlanWorkbook', () => {
     expect(workbook.Sheets['02.'].F4?.v).toBe('02.BP-800')
     expect(workbook.Sheets['03.'].F3?.v).toBe('03.CNC-1000')
     expect(workbook.Sheets['其他'].F3?.v).toBe('AB-OTHER')
+  })
+
+  it('builds a readable xlsx buffer for worker export', () => {
+    const buffer = buildProductionScheduledPlanExcelBuffer([
+      createOrder('001', '01.EB-800'),
+    ])
+    const workbook = XLSX.read(buffer, { type: 'array' })
+    expect(workbook.SheetNames).toContain('01.')
   })
 })

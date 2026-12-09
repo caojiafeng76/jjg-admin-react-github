@@ -205,6 +205,7 @@ function ReportDetailContent() {
           <TableState
             loading={reportLoading && !report}
             error={detailError}
+            hasData={Boolean(report)}
             onRetry={refetch}
           >
             <DetailTable

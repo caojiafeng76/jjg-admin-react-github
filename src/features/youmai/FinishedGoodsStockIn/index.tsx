@@ -357,6 +357,7 @@ export default function YoumaiFinishedGoodsStockInPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <YoumaiFinishedGoodsStockInTable

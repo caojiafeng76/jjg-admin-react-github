@@ -511,7 +511,7 @@ export default function ProductionOrderPage() {
                 </div>
               )}
               <div className="min-h-0 flex-1 overflow-x-auto">
-                <TableState loading={isLoading && !orderData} error={error} onRetry={refetch}>
+                <TableState loading={isLoading && !orderData} error={error} hasData={Boolean(orderData)} onRetry={refetch}>
                   <ProductionOrderList
                     loading={isLoading}
                     data={orderData?.items || []}

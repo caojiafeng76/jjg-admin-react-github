@@ -311,6 +311,7 @@ export default function VillaLiftOrderListPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <VillaLiftOrderTable

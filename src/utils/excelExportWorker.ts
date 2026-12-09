@@ -1,9 +1,63 @@
+import type {
+  AttendanceLateEarlyStat,
+  AttendanceMonthlyRow,
+} from '@/services/apiAttendanceDetails'
+import type {
+  MaterialTransferOrderProgress,
+  MaterialTransferWithEmployee,
+} from '@/services/apiMaterialTransfers'
+import type {
+  OrderStatusDashboardItem,
+  OrderStatusJobColumn,
+} from '@/services/apiOrderStatusDashboard'
 import type { ProductionDailyReportRow } from '@/services/apiProductionDailyReport'
 import type { ProductionOrderForExport } from '@/services/apiProductionOrders'
+import type { ProductionSchedulingOrder } from '@/services/apiProductionScheduling'
+import type { StandardTime } from '@/services/apiStandardTimes'
+import type { YoumaiFinishedGoodsStockOut } from '@/services/apiYoumaiFinishedGoodsStockOut'
+
+export interface OrderStatusDashboardExportWorkerOptions {
+  exportedAtMs?: number
+  tabLabel?: string
+}
+
+export interface AttendanceLateEarlyDateRange {
+  startDate?: string
+  endDate?: string
+}
 
 export type ExcelExportWorkerRequest
   = | { kind: 'productionOrder', orders: ProductionOrderForExport[] }
     | { kind: 'productionDailyReport', rows: ProductionDailyReportRow[] }
+    | {
+      kind: 'orderStatusDashboard'
+      rows: readonly OrderStatusDashboardItem[]
+      jobColumns: readonly OrderStatusJobColumn[]
+      startIndex?: number
+      options?: OrderStatusDashboardExportWorkerOptions
+    }
+    | {
+      kind: 'attendanceMonthly'
+      rows: AttendanceMonthlyRow[]
+      year: number
+      month: number
+    }
+    | {
+      kind: 'attendanceLateEarly'
+      data: AttendanceLateEarlyStat[]
+      dateRange?: AttendanceLateEarlyDateRange
+    }
+    | { kind: 'costAccounting', records: StandardTime[] }
+    | { kind: 'productionScheduledPlan', orders: ProductionSchedulingOrder[] }
+    | {
+      kind: 'materialTransfer'
+      records: MaterialTransferWithEmployee[]
+      orderProgressEntries?: Array<[string, MaterialTransferOrderProgress]>
+    }
+    | {
+      kind: 'youmaiFinishedGoodsStockOut'
+      items: YoumaiFinishedGoodsStockOut[]
+    }
 
 export interface ExcelExportWorkerResult {
   buffer: ArrayBuffer

@@ -29,24 +29,38 @@ export function useJintanMaterialsInventoryDetail(materialDataId?: string) {
 /** 单个素材的入库记录（挂在 `jintan-materials-stock-in` 根下，沿用现有失效链） */
 export function useJintanMaterialsStockInRecords({
   inventoryId,
+  materialDataId,
   page,
   pageSize = JINTAN_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
+  materialDataId?: string
   page: number
   pageSize?: number
   enabled?: boolean
 }) {
   return useQuery({
-    queryKey: jintanKeys.materialsStockIn.byInventory({
-      inventoryId: inventoryId ?? '',
-      page,
-      pageSize,
-    }),
+    queryKey: materialDataId
+      ? jintanKeys.materialsStockIn.byData({
+          dataId: materialDataId,
+          page,
+          pageSize,
+        })
+      : jintanKeys.materialsStockIn.byInventory({
+          inventoryId: inventoryId ?? '',
+          page,
+          pageSize,
+        }),
     queryFn: ({ signal }) =>
-      getJintanMaterialsStockInList({ page, pageSize, inventoryId, signal }),
-    enabled: enabled && Boolean(inventoryId),
+      getJintanMaterialsStockInList({
+        page,
+        pageSize,
+        inventoryId,
+        materialDataId,
+        signal,
+      }),
+    enabled: enabled && Boolean(materialDataId || inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,
@@ -56,24 +70,38 @@ export function useJintanMaterialsStockInRecords({
 /** 单个素材的出库记录（挂在 `jintan-materials-stock-out` 根下，沿用现有失效链） */
 export function useJintanMaterialsStockOutRecords({
   inventoryId,
+  materialDataId,
   page,
   pageSize = JINTAN_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
+  materialDataId?: string
   page: number
   pageSize?: number
   enabled?: boolean
 }) {
   return useQuery({
-    queryKey: jintanKeys.materialsStockOut.byInventory({
-      inventoryId: inventoryId ?? '',
-      page,
-      pageSize,
-    }),
+    queryKey: materialDataId
+      ? jintanKeys.materialsStockOut.byData({
+          dataId: materialDataId,
+          page,
+          pageSize,
+        })
+      : jintanKeys.materialsStockOut.byInventory({
+          inventoryId: inventoryId ?? '',
+          page,
+          pageSize,
+        }),
     queryFn: ({ signal }) =>
-      getJintanMaterialsStockOutList({ page, pageSize, inventoryId, signal }),
-    enabled: enabled && Boolean(inventoryId),
+      getJintanMaterialsStockOutList({
+        page,
+        pageSize,
+        inventoryId,
+        materialDataId,
+        signal,
+      }),
+    enabled: enabled && Boolean(materialDataId || inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

@@ -149,22 +149,47 @@ export async function buildPrecisionFinishingProcessExcelBuffer(
     return workbookBuffer
   }
 
-  const images: WorksheetSketchPlacement[] = []
-  for (let index = 0; index < records.length; index += 1) {
-    const record = records[index]
-    if (!record.process_image_path)
-      continue
+  const IMAGE_FETCH_CONCURRENCY = 5
+  const imageTasks = records
+    .map((record, index) => ({ record, index }))
+    .filter(({ record }) => Boolean(record.process_image_path))
 
-    try {
-      const image = await resolveImage(record)
-      if (image) {
-        images.push({ ...image, rowNumber: index + 3, columnNumber: 12 })
+  const resolvedImages: Array<WorksheetSketchPlacement | null> = Array.from(
+    { length: imageTasks.length },
+    () => null,
+  )
+  let nextTaskIndex = 0
+
+  async function runImageWorker() {
+    while (nextTaskIndex < imageTasks.length) {
+      const taskIndex = nextTaskIndex
+      nextTaskIndex += 1
+      const { record, index } = imageTasks[taskIndex]
+
+      try {
+        const image = await resolveImage!(record)
+        if (image) {
+          resolvedImages[taskIndex] = {
+            ...image,
+            rowNumber: index + 3,
+            columnNumber: 12,
+          }
+        }
+      }
+      catch (error) {
+        console.warn('工艺图示导出失败，已跳过图片:', error)
       }
     }
-    catch (error) {
-      console.warn('工艺图示导出失败，已跳过图片:', error)
-    }
   }
+
+  if (imageTasks.length > 0) {
+    const workerCount = Math.min(IMAGE_FETCH_CONCURRENCY, imageTasks.length)
+    await Promise.all(Array.from({ length: workerCount }, () => runImageWorker()))
+  }
+
+  const images = resolvedImages.filter(
+    (item): item is WorksheetSketchPlacement => item !== null,
+  )
 
   if (images.length > 0) {
     workbookBuffer = await embedSketchFilesIntoFirstWorksheet(

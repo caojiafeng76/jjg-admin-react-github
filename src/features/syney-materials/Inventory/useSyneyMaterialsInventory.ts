@@ -56,6 +56,7 @@ export function useSyneyMaterialsInventoryOptions(keyword?: string) {
   return useQuery({
     queryKey: syneyMaterialsKeys.inventory.options(keyword),
     queryFn: () => getSyneyMaterialsInventoryOptions(keyword),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }
@@ -67,14 +68,24 @@ export function useSyneyMaterialsAdjustments({
   page,
   pageSize = SYNEY_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
 }: {
-  inventoryId: string
+  inventoryId?: string
   page: number
   pageSize?: number
 }) {
   return useQuery({
-    queryKey: syneyMaterialsKeys.inventory.adjustments({ inventoryId, page, pageSize }),
+    queryKey: syneyMaterialsKeys.inventory.adjustments({
+      inventoryId: inventoryId ?? '',
+      page,
+      pageSize,
+    }),
     queryFn: ({ signal }) =>
-      getSyneyMaterialsAdjustmentList({ inventoryId, page, pageSize, signal }),
+      getSyneyMaterialsAdjustmentList({
+        inventoryId: inventoryId as string,
+        page,
+        pageSize,
+        signal,
+      }),
+    enabled: Boolean(inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

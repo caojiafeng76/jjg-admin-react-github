@@ -262,6 +262,7 @@ export default function AttendanceDetailPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <AttendanceDetailTable

@@ -213,6 +213,7 @@ export default function WorkshopMiscMaterialsStockPage({
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <WorkshopMiscMaterialsStockTable

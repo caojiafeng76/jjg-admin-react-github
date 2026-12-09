@@ -30,6 +30,7 @@ export async function getJintanMaterialsStockInList({
   filters,
   itemType,
   inventoryId,
+  materialDataId,
   signal,
 }: {
   page: number
@@ -37,16 +38,29 @@ export async function getJintanMaterialsStockInList({
   filters?: JintanSearchFilters
   itemType?: JintanItemType
   inventoryId?: string
+  materialDataId?: string
   signal?: AbortSignal
 }): Promise<{ items: JintanMaterialsStockIn[], total: number }> {
   let query = supabase
     .from('jintan_materials_stock_in')
-    .select('*', { count: 'exact' })
+    .select(
+      (materialDataId
+        ? '*, inventory:jintan_materials_inventory!inner(material_data_id)'
+        : '*') as '*',
+      { count: 'exact' },
+    )
   query = applyJintanSearchFilters(query, filters, JINTAN_MATERIALS_SEARCH_FIELDS)
   if (itemType)
     query = query.eq('item_type', itemType)
   if (inventoryId)
     query = query.eq('inventory_id', inventoryId)
+  if (materialDataId) {
+    query = (
+      query as typeof query & {
+        eq: (column: string, value: string) => typeof query
+      }
+    ).eq('inventory.material_data_id', materialDataId)
+  }
   if (signal)
     query = query.abortSignal(signal)
 
@@ -56,7 +70,11 @@ export async function getJintanMaterialsStockInList({
 
   if (error)
     throw handleApiError(error, '获取素材入库列表失败')
-  return { items: (data ?? []) as JintanMaterialsStockIn[], total: count ?? 0 }
+  const rows = (data ?? []) as (JintanMaterialsStockIn & { inventory?: unknown })[]
+  const items: JintanMaterialsStockIn[] = materialDataId
+    ? rows.map(({ inventory: _inventory, ...item }) => item)
+    : rows
+  return { items, total: count ?? 0 }
 }
 
 export async function createJintanMaterialsStockIn(

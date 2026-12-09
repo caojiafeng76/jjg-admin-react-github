@@ -77,6 +77,7 @@ export function usePackagingEmployeeOptions(keyword?: string) {
         keyword,
         signal,
       }),
+    placeholderData: keepPreviousData,
     ...queryConfig.detail,
   })
 }

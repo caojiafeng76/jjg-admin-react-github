@@ -359,6 +359,7 @@ export default function ToolingInventoryPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <ToolingInventoryTable

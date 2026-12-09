@@ -1,5 +1,6 @@
 import type {
   FormInstance,
+  FormListFieldData,
 } from 'antd'
 import type {
   VillaLiftCuttingBatchFormValues,
@@ -18,7 +19,7 @@ import {
   Select,
   Spin,
 } from 'antd'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 // ----------------------------------------------------------------
 // Sub-components
@@ -51,26 +52,28 @@ function CombinedItemSelect({
     : undefined
 
   // 去重后的选项列表
-  const seen = new Set<string>()
-  const options = orderItems
-    .filter((item) => {
-      const key = `${item.model}|${item.name}|${item.spec}`
-      if (seen.has(key))
-        return false
-      seen.add(key)
-      return true
-    })
-    .map(item => ({
-      value: `${item.model}|${item.name}|${item.spec}`,
-      label: (
-        <span className="flex gap-2 text-sm">
-          <span className="font-medium">{item.model}</span>
-          <span className="text-slate-600 dark:text-slate-300">{item.name}</span>
-          <span className="text-slate-400 dark:text-slate-500">{item.spec}</span>
-        </span>
-      ),
-      search: `${item.model} ${item.name} ${item.spec}`,
-    }))
+  const options = useMemo(() => {
+    const seen = new Set<string>()
+    return orderItems
+      .filter((item) => {
+        const key = `${item.model}|${item.name}|${item.spec}`
+        if (seen.has(key))
+          return false
+        seen.add(key)
+        return true
+      })
+      .map(item => ({
+        value: `${item.model}|${item.name}|${item.spec}`,
+        label: (
+          <span className="flex gap-2 text-sm">
+            <span className="font-medium">{item.model}</span>
+            <span className="text-slate-600 dark:text-slate-300">{item.name}</span>
+            <span className="text-slate-400 dark:text-slate-500">{item.spec}</span>
+          </span>
+        ),
+        search: `${item.model} ${item.name} ${item.spec}`,
+      }))
+  }, [orderItems])
 
   function handleChange(val: string | undefined) {
     if (!val) {
@@ -129,6 +132,181 @@ const DEFAULT_ROW: VillaLiftCuttingRecordFormValues = {
 
 const DEFAULT_FORM_INITIAL_VALUES = { rows: [{ ...DEFAULT_ROW }] }
 
+function CuttingRowsField({
+  fields,
+  add,
+  remove,
+  errors,
+  loadingItems,
+  selectedOrderId,
+  orderItems,
+}: {
+  fields: FormListFieldData[]
+  add: (defaultValue?: VillaLiftCuttingRecordFormValues) => void
+  remove: (index: number | number[]) => void
+  errors: React.ReactNode[]
+  loadingItems: boolean
+  selectedOrderId?: string
+  orderItems: VillaLiftOrderItem[]
+}) {
+  const columns = useMemo(
+    () => [
+      {
+        title: (
+          <span>
+            型号 / 名称 / 规格 <span className="text-red-500">*</span>
+          </span>
+        ),
+        key: 'item',
+        render: (_: unknown, field: FormListFieldData) => (
+          <>
+            <Form.Item
+              name={[field.name, 'model']}
+              rules={[{ required: true, message: '请选择物料' }]}
+              className="mb-0"
+            >
+              <CombinedItemSelect
+                fieldName={field.name}
+                orderItems={orderItems}
+                disabled={!selectedOrderId}
+              />
+            </Form.Item>
+            {/* 隐藏锚点：让 name/spec 参与表单提交，无需 UI */}
+            <Form.Item name={[field.name, 'name']} hidden noStyle>
+              <Input />
+            </Form.Item>
+            <Form.Item name={[field.name, 'spec']} hidden noStyle>
+              <Input />
+            </Form.Item>
+          </>
+        ),
+      },
+      {
+        title: (
+          <span>
+            切割数量 <span className="text-red-500">*</span>
+          </span>
+        ),
+        key: 'cut_quantity',
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item
+            name={[field.name, 'cut_quantity']}
+            rules={[{ required: true, message: '请输入' }]}
+            className="mb-0"
+          >
+            <InputNumber
+              min={0}
+              style={{ width: '100%' }}
+              placeholder="0"
+            />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '原料报废',
+        key: 'raw_scrap_quantity',
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item
+            name={[field.name, 'raw_scrap_quantity']}
+            className="mb-0"
+          >
+            <InputNumber
+              min={0}
+              style={{ width: '100%' }}
+              placeholder="0"
+            />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '加工报废',
+        key: 'process_scrap_quantity',
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item
+            name={[field.name, 'process_scrap_quantity']}
+            className="mb-0"
+          >
+            <InputNumber
+              min={0}
+              style={{ width: '100%' }}
+              placeholder="0"
+            />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '备注',
+        key: 'remarks',
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item name={[field.name, 'remarks']} className="mb-0">
+            <Input placeholder="备注" />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '',
+        key: 'action',
+        width: 36,
+        render: (_: unknown, field: FormListFieldData) => (
+          <Button
+            type="text"
+            size="small"
+            danger
+            icon={<XMarkIcon className="size-4" />}
+            aria-label={`删除切割明细 ${field.name + 1}`}
+            onClick={() => remove(field.name)}
+            disabled={fields.length <= 1}
+          />
+        ),
+      },
+    ],
+    [fields.length, orderItems, remove, selectedOrderId],
+  )
+
+  return (
+    <div>
+      {loadingItems && selectedOrderId && (
+        <div className="mb-2 flex items-center gap-2 text-sm text-slate-400 dark:text-slate-500">
+          <Spin size="small" /> 加载型号中…
+        </div>
+      )}
+
+      {/* 表头 */}
+      <div className="mb-1 grid grid-cols-[3fr_1fr_1fr_1fr_1.5fr_36px] gap-x-2 px-0 text-sm text-slate-500 dark:text-slate-400">
+        {columns.map(col => (
+          <div key={String(col.key)}>{col.title}</div>
+        ))}
+      </div>
+
+      {/* 行 */}
+      {fields.map(field => (
+        <div
+          key={field.key}
+          className="mb-2 grid grid-cols-[3fr_1fr_1fr_1fr_1.5fr_36px] items-start gap-x-2"
+        >
+          {columns.map(col => (
+            <div key={String(col.key)}>
+              {col.render(undefined, field)}
+            </div>
+          ))}
+        </div>
+      ))}
+
+      <Form.ErrorList errors={errors} />
+
+      <Button
+        type="dashed"
+        block
+        icon={<PlusCircleIcon className="size-4" />}
+        onClick={() => add({ ...DEFAULT_ROW })}
+        disabled={!selectedOrderId}
+      >
+        添加型号
+      </Button>
+    </div>
+  )
+}
+
 export default function CuttingProcessForm({
   orders,
   onFinish,
@@ -145,11 +323,23 @@ export default function CuttingProcessForm({
   const { data: orderItems = [], isFetching: loadingItems }
     = useVillaLiftOrderItems(selectedOrderId ?? null)
 
-  const orderOptions = orders.map(o => ({
-    value: o.id,
-    label: `${o.project_name}`,
-    order: o,
-  }))
+  const orderSelectOptions = useMemo(
+    () =>
+      orders.map(o => ({
+        value: o.id,
+        label: (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-0">
+            <span className="font-medium">{o.project_name}</span>
+            <span className="text-xs text-slate-400 dark:text-slate-500">
+              {o.customer} · {o.product_name}
+              {o.color ? ` · ${o.color}` : ''} · 数量 {o.quantity}
+            </span>
+          </span>
+        ),
+        search: `${o.project_name} ${o.customer} ${o.product_name}`,
+      })),
+    [orders],
+  )
 
   function handleOrderChange(value: string) {
     setSelectedOrderId(value)
@@ -179,20 +369,7 @@ export default function CuttingProcessForm({
           showSearch={{ optionFilterProp: 'search' }}
           placeholder="搜索项目名称 / 客户 / 产品"
           onChange={handleOrderChange}
-          options={orderOptions.map(opt => ({
-            value: opt.value,
-            label: (
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-0">
-                <span className="font-medium">{opt.order.project_name}</span>
-                <span className="text-xs text-slate-400 dark:text-slate-500">
-                  {opt.order.customer} · {opt.order.product_name}
-                  {opt.order.color ? ` · ${opt.order.color}` : ''} · 数量{' '}
-                  {opt.order.quantity}
-                </span>
-              </span>
-            ),
-            search: `${opt.order.project_name} ${opt.order.customer} ${opt.order.product_name}`,
-          }))}
+          options={orderSelectOptions}
         />
       </Form.Item>
 
@@ -217,163 +394,17 @@ export default function CuttingProcessForm({
           },
         ]}
       >
-        {(fields, { add, remove }, { errors }) => {
-          type FieldType = (typeof fields)[number]
-
-          const columns = [
-            {
-              title: (
-                <span>
-                  型号 / 名称 / 规格 <span className="text-red-500">*</span>
-                </span>
-              ),
-              key: 'item',
-              render: (_: unknown, field: FieldType) => (
-                <>
-                  <Form.Item
-                    name={[field.name, 'model']}
-                    rules={[{ required: true, message: '请选择物料' }]}
-                    className="mb-0"
-                  >
-                    <CombinedItemSelect
-                      fieldName={field.name}
-                      orderItems={orderItems}
-                      disabled={!selectedOrderId}
-                    />
-                  </Form.Item>
-                  {/* 隐藏锚点：让 name/spec 参与表单提交，无需 UI */}
-                  <Form.Item name={[field.name, 'name']} hidden noStyle>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'spec']} hidden noStyle>
-                    <Input />
-                  </Form.Item>
-                </>
-              ),
-            },
-            {
-              title: (
-                <span>
-                  切割数量 <span className="text-red-500">*</span>
-                </span>
-              ),
-              key: 'cut_quantity',
-              render: (_: unknown, field: FieldType) => (
-                <Form.Item
-                  name={[field.name, 'cut_quantity']}
-                  rules={[{ required: true, message: '请输入' }]}
-                  className="mb-0"
-                >
-                  <InputNumber
-                    min={0}
-                    style={{ width: '100%' }}
-                    placeholder="0"
-                  />
-                </Form.Item>
-              ),
-            },
-            {
-              title: '原料报废',
-              key: 'raw_scrap_quantity',
-              render: (_: unknown, field: FieldType) => (
-                <Form.Item
-                  name={[field.name, 'raw_scrap_quantity']}
-                  className="mb-0"
-                >
-                  <InputNumber
-                    min={0}
-                    style={{ width: '100%' }}
-                    placeholder="0"
-                  />
-                </Form.Item>
-              ),
-            },
-            {
-              title: '加工报废',
-              key: 'process_scrap_quantity',
-              render: (_: unknown, field: FieldType) => (
-                <Form.Item
-                  name={[field.name, 'process_scrap_quantity']}
-                  className="mb-0"
-                >
-                  <InputNumber
-                    min={0}
-                    style={{ width: '100%' }}
-                    placeholder="0"
-                  />
-                </Form.Item>
-              ),
-            },
-            {
-              title: '备注',
-              key: 'remarks',
-              render: (_: unknown, field: FieldType) => (
-                <Form.Item name={[field.name, 'remarks']} className="mb-0">
-                  <Input placeholder="备注" />
-                </Form.Item>
-              ),
-            },
-            {
-              title: '',
-              key: 'action',
-              width: 36,
-              render: (_: unknown, field: FieldType) => (
-                <Button
-                  type="text"
-                  size="small"
-                  danger
-                  icon={<XMarkIcon className="size-4" />}
-                  aria-label={`删除切割明细 ${field.name + 1}`}
-                  onClick={() => remove(field.name)}
-                  disabled={fields.length <= 1}
-                />
-              ),
-            },
-          ]
-
-          return (
-            <div>
-              {loadingItems && selectedOrderId && (
-                <div className="mb-2 flex items-center gap-2 text-sm text-slate-400 dark:text-slate-500">
-                  <Spin size="small" /> 加载型号中…
-                </div>
-              )}
-
-              {/* 表头 */}
-              <div className="mb-1 grid grid-cols-[3fr_1fr_1fr_1fr_1.5fr_36px] gap-x-2 px-0 text-sm text-slate-500 dark:text-slate-400">
-                {columns.map(col => (
-                  <div key={String(col.key)}>{col.title}</div>
-                ))}
-              </div>
-
-              {/* 行 */}
-              {fields.map(field => (
-                <div
-                  key={field.key}
-                  className="mb-2 grid grid-cols-[3fr_1fr_1fr_1fr_1.5fr_36px] items-start gap-x-2"
-                >
-                  {columns.map(col => (
-                    <div key={String(col.key)}>
-                      {col.render(undefined, field)}
-                    </div>
-                  ))}
-                </div>
-              ))}
-
-              <Form.ErrorList errors={errors} />
-
-              <Button
-                type="dashed"
-                block
-                icon={<PlusCircleIcon className="size-4" />}
-                onClick={() => add({ ...DEFAULT_ROW })}
-                disabled={!selectedOrderId}
-              >
-                添加型号
-              </Button>
-            </div>
-          )
-        }}
+        {(fields, { add, remove }, { errors }) => (
+          <CuttingRowsField
+            fields={fields}
+            add={add}
+            remove={remove}
+            errors={errors}
+            loadingItems={loadingItems}
+            selectedOrderId={selectedOrderId}
+            orderItems={orderItems}
+          />
+        )}
       </Form.List>
     </Form>
   )

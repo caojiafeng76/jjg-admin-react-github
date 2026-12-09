@@ -51,6 +51,7 @@ export function useYoumaiRawMaterialInventoryOptionsForStockOut(
     queryKey: youmaiKeys.rawMaterialInventory.options(normalizedKeyword),
     queryFn: ({ signal }) =>
       getYoumaiRawMaterialInventoryOptions(normalizedKeyword, signal),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }

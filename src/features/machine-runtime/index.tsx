@@ -120,6 +120,7 @@ export default function MachineRuntime() {
                 <TableState
                   loading={summaryLoading && !summaryData}
                   error={summaryError}
+                  hasData={Boolean(summaryData)}
                   onRetry={refetchSummary}
                 >
                   <MachineRuntimeSummaryTable
@@ -153,6 +154,7 @@ export default function MachineRuntime() {
                 <TableState
                   loading={detailLoading && !detailResult}
                   error={detailError}
+                  hasData={Boolean(detailResult)}
                   onRetry={refetchDetail}
                 >
                   <MachineRuntimeDetailTable

@@ -32,7 +32,7 @@ export default function DetailTable({
     [data],
   )
 
-  const columns: TableColumnsType<ISyneyItem> = [
+  const columns = useMemo<TableColumnsType<ISyneyItem>>(() => [
     {
       title: '#',
       key: 'index',
@@ -118,15 +118,15 @@ export default function DetailTable({
         </span>
       ),
     },
-  ]
+  ], [page, pageSize])
 
-  const rowSelection: TableProps<ISyneyItem>['rowSelection'] = {
+  const rowSelection = useMemo<TableProps<ISyneyItem>['rowSelection']>(() => ({
     selectedRowKeys: tableSelectedKeys,
     onChange: (newSelectedRowKeys: Key[]) => {
       setTableSelectedKeys(newSelectedRowKeys)
     },
     preserveSelectedRowKeys: true,
-  }
+  }), [setTableSelectedKeys, tableSelectedKeys])
 
   return (
     <Table<ISyneyItem>

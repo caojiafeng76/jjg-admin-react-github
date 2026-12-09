@@ -3,185 +3,33 @@ import type {
   MaterialTransferWithEmployee,
 } from '@/services/apiMaterialTransfers'
 
-import * as XLSX from 'xlsx-js-style'
-import {
-  applyRegisterSheetStyles,
-  EXCEL_WRITE_OPTIONS,
-} from '@/utils/excelStyleUtils'
-import { formatDateTime as formatSharedDateTime } from '@/utils/format'
-import {
-  buildMaterialTransferSummaryWorksheet,
-  MATERIAL_TRANSFER_SUMMARY_SHEET_NAME,
-} from './materialTransferSummaryWorksheet'
+import { buildExcelInWorker, downloadExcelBuffer } from './excelExportWorker'
 
-const SHEET_TITLE = '精加工车间物料转移登记表'
-
-const EXPORT_HEADERS = [
-  '创建时间',
-  '项目号',
-  '客户',
-  '型号',
-  '长度(mm)',
-  '客户型号',
-  '转移数量',
-  '操作人',
-  '接收车间',
-  '接收人',
-  '当班负责人',
-  '检验人',
-  '数据上传',
-  '审核状态',
-  '审核时间',
-  '备注',
-  '订单进度',
-  '订单状态',
-  '表面处理',
-  '颜色',
-] as const
-
-const EXPORT_COLUMN_WIDTHS = [
-  20,
-  14,
-  18,
-  9,
-  10,
-  28,
-  10,
-  14,
-  12,
-  8,
-  12,
-  8,
-  9,
-  10,
-  18,
-  16,
-  12,
-  10,
-  14,
-  14,
-]
-const TRANSFER_QUANTITY_COLUMN_INDEX = EXPORT_HEADERS.indexOf('转移数量')
-const TRANSFER_QUANTITY_TOTAL_LABEL_COLUMN_INDEX
-  = TRANSFER_QUANTITY_COLUMN_INDEX - 1
-
-function formatDateTime(value: string | null | undefined) {
-  return formatSharedDateTime(value, { withSeconds: true, fallback: '' })
-}
-
-function formatOrderProgressCell(
-  progress: MaterialTransferOrderProgress | undefined,
-): string {
-  if (!progress || progress.completionRate == null) {
-    return ''
-  }
-  return `${progress.completionRate.toFixed(1)}%`
-}
-
-function formatOrderStatusCell(
-  progress: MaterialTransferOrderProgress | undefined,
-): string {
-  if (!progress || progress.orderQuantity == null) {
-    return ''
-  }
-  return progress.isCompleted ? '完工' : '未完工'
-}
-
-export function exportMaterialTransfersToExcel(
+export async function exportMaterialTransfersToExcel(
   records: MaterialTransferWithEmployee[],
   orderProgressMap: Map<string, MaterialTransferOrderProgress> = new Map(),
-) {
-  const transferQuantityTotal = records.reduce(
-    (sum, record) => sum + Number(record.transfer_quantity || 0),
-    0,
-  )
-  const rows = records.map((record) => {
-    const projectKey = record.project_no?.trim()
-    const progress = projectKey ? orderProgressMap.get(projectKey) : undefined
-    return [
-      formatDateTime(record.created_at),
-      record.project_no,
-      record.customer || '',
-      record.product_model || '',
-      record.length_mm ?? '',
-      record.customer_model || '',
-      record.transfer_quantity,
-      record.operator_names.join('、'),
-      record.target_workshop,
-      record.recipient_name,
-      record.shift_leader_name || '',
-      record.inspector_name || '',
-      record.uploaded_by_name || '',
-      record.is_audited ? '已审核' : '待审核',
-      formatDateTime(record.audited_at),
-      record.remark || '',
-      formatOrderProgressCell(progress),
-      formatOrderStatusCell(progress),
-      record.product_category || '',
-      record.color_name || '',
-    ]
-  })
-  const totalRow = EXPORT_HEADERS.map(() => '') as Array<string | number>
-  totalRow[TRANSFER_QUANTITY_TOTAL_LABEL_COLUMN_INDEX] = '合计'
-  totalRow[TRANSFER_QUANTITY_COLUMN_INDEX] = transferQuantityTotal
+): Promise<void> {
+  const orderProgressEntries = Array.from(orderProgressMap.entries())
 
-  const worksheetData = [
-    [SHEET_TITLE, ...EXPORT_HEADERS.slice(1).map(() => '')],
-    EXPORT_HEADERS as unknown as Array<string | number>,
-    ...rows,
-    totalRow,
-  ]
-  const workbook = XLSX.utils.book_new()
-  const worksheet = XLSX.utils.aoa_to_sheet(worksheetData)
-
-  worksheet['!merges'] = [
-    {
-      s: { r: 0, c: 0 },
-      e: { r: 0, c: EXPORT_HEADERS.length - 1 },
-    },
-  ]
-
-  applyRegisterSheetStyles(worksheet, worksheetData, {
-    columnWidths: EXPORT_COLUMN_WIDTHS,
-  })
-  applyTransferQuantityTotalFormula(worksheet, records.length)
-
-  XLSX.utils.book_append_sheet(workbook, worksheet, '物料转移单')
-  XLSX.utils.book_append_sheet(
-    workbook,
-    buildMaterialTransferSummaryWorksheet(records, orderProgressMap),
-    MATERIAL_TRANSFER_SUMMARY_SHEET_NAME,
-  )
-  XLSX.writeFile(
-    workbook,
-    `物料转移单_${new Date().toISOString().slice(0, 10)}.xlsx`,
-    EXCEL_WRITE_OPTIONS,
-  )
-}
-
-function applyTransferQuantityTotalFormula(
-  worksheet: XLSX.WorkSheet,
-  recordCount: number,
-): void {
-  const totalRowNumber = recordCount + 3
-  const transferQuantityColumn = XLSX.utils.encode_col(
-    TRANSFER_QUANTITY_COLUMN_INDEX,
-  )
-  const totalCellRef = `${transferQuantityColumn}${totalRowNumber}`
-  const firstDataRowNumber = 3
-  const lastDataRowNumber = recordCount + 2
-
-  if (!worksheet[totalCellRef]) {
+  try {
+    const result = await buildExcelInWorker(
+      { kind: 'materialTransfer', records, orderProgressEntries },
+      '物料转移单导出任务启动失败',
+    )
+    downloadExcelBuffer(result.buffer, result.filename)
     return
   }
-
-  worksheet[totalCellRef] = {
-    ...worksheet[totalCellRef],
-    t: 'n',
-    f:
-      recordCount > 0
-        ? `SUM(${transferQuantityColumn}${firstDataRowNumber}:${transferQuantityColumn}${lastDataRowNumber})`
-        : undefined,
-    z: '0',
+  catch {
+    // 回退到主线程导出，避免 Worker 异常时功能不可用。
   }
+
+  // 仅在回退时才在主线程加载 xlsx，避免与 Worker 重复下载
+  const {
+    buildMaterialTransfersExcelBuffer,
+    getMaterialTransfersExportFilename,
+  } = await import('./materialTransferExcelWorkbook')
+  downloadExcelBuffer(
+    buildMaterialTransfersExcelBuffer(records, orderProgressEntries),
+    getMaterialTransfersExportFilename(),
+  )
 }

@@ -261,7 +261,7 @@ export default function StandardTimeList() {
                   className="flex h-full flex-col gap-4 overflow-hidden pr-2"
                 >
                   <div className="min-h-0 flex-1 overflow-x-auto">
-                    <TableState loading={isLoading && !data} error={error} onRetry={refetch}>
+                    <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
                       <StandardTimeTable
                         loading={isLoading}
                         data={data?.items || []}

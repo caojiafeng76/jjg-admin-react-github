@@ -144,11 +144,15 @@ export default function ToolingStockInPage() {
       targetRowCount: 10,
     })
 
-  const selectedRecords = (data?.items || []).filter(item =>
-    selectedRowKeys.includes(item.id),
-  )
-  const hasAuditedSelection = selectedRecords.some(
-    item => item.status === '已审核',
+  const selectedRecords = useMemo(() => {
+    if (selectedRowKeys.length === 0 || !data?.items?.length)
+      return []
+    const keySet = new Set(selectedRowKeys)
+    return data.items.filter(item => keySet.has(item.id))
+  }, [data?.items, selectedRowKeys])
+  const hasAuditedSelection = useMemo(
+    () => selectedRecords.some(item => item.status === '已审核'),
+    [selectedRecords],
   )
 
   const resetFormState = useCallback(() => {
@@ -413,6 +417,7 @@ export default function ToolingStockInPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <ToolingStockInTable

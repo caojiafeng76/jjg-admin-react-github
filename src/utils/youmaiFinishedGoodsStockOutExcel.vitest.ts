@@ -7,7 +7,7 @@ import { parseYoumaiFinishedGoodsStockOutExcel } from './youmaiFinishedGoodsStoc
 import {
   buildWorkbook,
   buildWorkbookBuffer,
-} from './youmaiFinishedGoodsStockOutExport'
+} from './youmaiFinishedGoodsStockOutWorkbook'
 
 function createSampleItem(
   overrides: Partial<YoumaiFinishedGoodsStockOut> = {},

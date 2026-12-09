@@ -47,7 +47,7 @@ export function useOrderStatusDashboardExport({
 
       const { exportOrderStatusDashboardToExcel }
         = await loadOrderStatusDashboardExcel()
-      exportOrderStatusDashboardToExcel(exportRows, exportJobColumns, startIndex)
+      await exportOrderStatusDashboardToExcel(exportRows, exportJobColumns, startIndex)
       message.success({
         key: 'order-status-dashboard-export',
         content: feedbackText.exported('订单现状', exportRows.length),

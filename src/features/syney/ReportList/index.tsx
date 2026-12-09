@@ -355,6 +355,7 @@ function ReportListContent() {
           <TableState
             loading={reportsLoading && records.length === 0}
             error={error}
+            hasData={records.length > 0}
             onRetry={refetch}
           >
             <ReportTable

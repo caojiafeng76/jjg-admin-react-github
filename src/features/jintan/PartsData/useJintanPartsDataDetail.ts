@@ -29,24 +29,38 @@ export function useJintanPartsInventoryDetail(partDataId?: string) {
 /** 单个配件的入库记录（挂在 `jintan-parts-stock-in` 根下，沿用现有失效链） */
 export function useJintanPartsStockInRecords({
   inventoryId,
+  partDataId,
   page,
   pageSize = JINTAN_PARTS_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
+  partDataId?: string
   page: number
   pageSize?: number
   enabled?: boolean
 }) {
   return useQuery({
-    queryKey: jintanKeys.partsStockIn.byInventory({
-      inventoryId: inventoryId ?? '',
-      page,
-      pageSize,
-    }),
+    queryKey: partDataId
+      ? jintanKeys.partsStockIn.byData({
+          dataId: partDataId,
+          page,
+          pageSize,
+        })
+      : jintanKeys.partsStockIn.byInventory({
+          inventoryId: inventoryId ?? '',
+          page,
+          pageSize,
+        }),
     queryFn: ({ signal }) =>
-      getJintanPartsStockInList({ page, pageSize, inventoryId, signal }),
-    enabled: enabled && Boolean(inventoryId),
+      getJintanPartsStockInList({
+        page,
+        pageSize,
+        inventoryId,
+        partDataId,
+        signal,
+      }),
+    enabled: enabled && Boolean(partDataId || inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,
@@ -56,24 +70,38 @@ export function useJintanPartsStockInRecords({
 /** 单个配件的出库记录（挂在 `jintan-parts-stock-out` 根下，沿用现有失效链） */
 export function useJintanPartsStockOutRecords({
   inventoryId,
+  partDataId,
   page,
   pageSize = JINTAN_PARTS_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
+  partDataId?: string
   page: number
   pageSize?: number
   enabled?: boolean
 }) {
   return useQuery({
-    queryKey: jintanKeys.partsStockOut.byInventory({
-      inventoryId: inventoryId ?? '',
-      page,
-      pageSize,
-    }),
+    queryKey: partDataId
+      ? jintanKeys.partsStockOut.byData({
+          dataId: partDataId,
+          page,
+          pageSize,
+        })
+      : jintanKeys.partsStockOut.byInventory({
+          inventoryId: inventoryId ?? '',
+          page,
+          pageSize,
+        }),
     queryFn: ({ signal }) =>
-      getJintanPartsStockOutList({ page, pageSize, inventoryId, signal }),
-    enabled: enabled && Boolean(inventoryId),
+      getJintanPartsStockOutList({
+        page,
+        pageSize,
+        inventoryId,
+        partDataId,
+        signal,
+      }),
+    enabled: enabled && Boolean(partDataId || inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

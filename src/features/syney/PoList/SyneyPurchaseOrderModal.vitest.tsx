@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { App } from 'antd'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { syneyPoKeys } from '../queryKeys'
+import { SYNEY_PO_MUTATION_INVALIDATE_KEYS, syneyPoKeys } from '../queryKeys'
 import { SyneyPurchaseOrderModal } from './SyneyPurchaseOrderModal'
 
 const mocks = vi.hoisted(() => ({
@@ -128,7 +128,14 @@ describe('按西尼采购单号生成订单', () => {
         expect.objectContaining({ soNo: 'SO-2', isLooseParts: false }),
       ],
     })
-    expect(invalidateQueries).toHaveBeenCalledWith(expect.objectContaining({ queryKey: syneyPoKeys.all }))
+    for (const queryKey of SYNEY_PO_MUTATION_INVALIDATE_KEYS) {
+      expect(invalidateQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey }),
+      )
+    }
+    expect(invalidateQueries).not.toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: syneyPoKeys.serialNumbers() }),
+    )
   })
 
   it('全部已建时禁用确认，更改单号后清除上次预览', async () => {

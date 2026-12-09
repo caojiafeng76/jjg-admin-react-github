@@ -130,6 +130,7 @@ function PoDetailContent() {
           <TableState
             loading={isDetailLoading && !po}
             error={detailError}
+            hasData={Boolean(po)}
             onRetry={refetch}
           >
             <DetailTable

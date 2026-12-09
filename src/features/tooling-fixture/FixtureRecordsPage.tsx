@@ -187,6 +187,7 @@ export default function FixtureRecordsPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <Table<ToolingFixtureUsageRecord>

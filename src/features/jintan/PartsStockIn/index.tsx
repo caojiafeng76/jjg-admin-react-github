@@ -234,6 +234,7 @@ export default function JintanPartsStockInPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <JintanPartsStockInTable

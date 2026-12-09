@@ -1,22 +1,17 @@
 import type { WorkBook, WorkSheet } from 'xlsx-js-style'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as XLSX from 'xlsx-js-style'
 import { createDashboardOrder, createScreenshotDashboardOrders, DASHBOARD_JOB_COLUMNS } from '@/test/fixtures/orderStatusDashboard'
 import { exportOrderStatusDashboardToExcel } from './orderStatusDashboardExcel'
-
-const writeFileMock = vi.hoisted(() => vi.fn())
-
-vi.mock('xlsx-js-style', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>()
-  const xlsx = (actual.default ?? actual) as typeof import('xlsx-js-style')
-  return { ...actual, ...xlsx, default: { ...xlsx, writeFile: writeFileMock }, writeFile: writeFileMock }
-})
+import {
+  buildOrderStatusDashboardExcelBuffer,
+  createOrderStatusDashboardWorkbook,
+} from './orderStatusDashboardExcelWorkbook'
 
 const HEADER_ROW_INDEX = 2
 const DATA_START_ROW_INDEX = 3
 
-function getSheet(): WorkSheet {
-  const workbook = writeFileMock.mock.calls.at(-1)![0] as WorkBook
+function getSheet(workbook: WorkBook): WorkSheet {
   return workbook.Sheets[workbook.SheetNames[0]]
 }
 
@@ -35,26 +30,33 @@ function getCell(sheet: WorkSheet, header: string, tableRowOffset: number): XLSX
   return sheet[XLSX.utils.encode_cell({ r: HEADER_ROW_INDEX + tableRowOffset, c: headers.indexOf(header) })]
 }
 
-describe('exportOrderStatusDashboardToExcel', () => {
-  beforeEach(() => writeFileMock.mockClear())
+describe('orderStatusDashboardExcelWorkbook', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
 
   it('exports the screenshot totals and one ordered precision cutting column', () => {
-    exportOrderStatusDashboardToExcel(createScreenshotDashboardOrders(), DASHBOARD_JOB_COLUMNS)
-    const sheet = getSheet()
+    const workbook = createOrderStatusDashboardWorkbook(
+      createScreenshotDashboardOrders(),
+      DASHBOARD_JOB_COLUMNS,
+    )
+    const sheet = getSheet(workbook)
     const data = getTableData(sheet)
     expect(data).toHaveLength(6)
     expect(data[5]).toMatchObject({ 序号: '汇总', 订单数量: 27700, 库存: 8820, 切割: 20307, CNC: 11586, 冲床: 16405, 钻床: 14102, 生产状态: '正常 1\n预警 1\n延期 3', 长度: '', 项目号: '', 订单状态: '' })
     const headers = getHeaders(sheet)
     expect(headers.slice(10, 16)).toEqual(['挤压', '精切', '切割', 'CNC', '冲床', '钻床'])
     expect(headers.filter(header => header === '精切')).toHaveLength(1)
-    expect(writeFileMock.mock.calls[0][1]).toMatch(/^订单现状_当前页_5条_\d{4}-\d{2}-\d{2}\.xlsx$/)
   })
 
   it('sums rework and transfer counts and averages finite rates using the frontend rules', () => {
     const first = createDashboardOrder({ extrusionQuantity: 7, precisionCuttingQuantity: 5, transferQuantity: 3, completionRate: 81, yieldRate: 98.2 })
     first.reworkRepairInfo = { totalQuantity: 10, pendingWorkshopCount: 0, pendingProductionCount: 1, pendingTechnicalCount: 2, pendingQualityCount: 3, completedCount: 4 }
-    exportOrderStatusDashboardToExcel([first, createDashboardOrder({ completionRate: 50, yieldRate: 96.4 }), createDashboardOrder({ completionRate: 0 })], [])
-    const sheet = getSheet()
+    const workbook = createOrderStatusDashboardWorkbook(
+      [first, createDashboardOrder({ completionRate: 50, yieldRate: 96.4 }), createDashboardOrder({ completionRate: 0 })],
+      [],
+    )
+    const sheet = getSheet(workbook)
     expect(getTableData(sheet).at(-1)).toMatchObject({ 挤压: 7, 精切: 5, 物料转移数量: 3, 返工待生产: 1, 返工待技术: 2, 返工待品质: 3, 返工已完成: 4 })
     expect(getCell(sheet, '完工率(%)', 4).v).toBeCloseTo(0.437)
     expect(getCell(sheet, '成品率', 4).v).toBeCloseTo(0.973)
@@ -65,13 +67,13 @@ describe('exportOrderStatusDashboardToExcel', () => {
   })
 
   it('keeps second-page numbering, identifiers as text, muted numeric zero and negative stock highlight', () => {
-    exportOrderStatusDashboardToExcel(
+    const workbook = createOrderStatusDashboardWorkbook(
       [createDashboardOrder({ project_no: '000001234567890123', material_code: '0000123', inventoryQuantity: -496 })],
       [],
       20,
       { tabLabel: '生产中', exportedAt: new Date('2026-11-17T14:05:00') },
     )
-    const sheet = getSheet()
+    const sheet = getSheet(workbook)
     expect(sheet.A1.v).toBe('订单现状生产进度报表（生产中）')
     expect(sheet.A2.v).toBe('当前页第 21 - 21 条（共 1 条）')
     expect(sheet[`A${DATA_START_ROW_INDEX + 1}`].v).toBe(21)
@@ -93,8 +95,8 @@ describe('exportOrderStatusDashboardToExcel', () => {
   })
 
   it('writes executive banner, slate headers, subtle zebra rows, status badges, indent padding and summary row', () => {
-    exportOrderStatusDashboardToExcel(createScreenshotDashboardOrders(), DASHBOARD_JOB_COLUMNS)
-    const sheet = getSheet()
+    const workbook = createOrderStatusDashboardWorkbook(createScreenshotDashboardOrders(), DASHBOARD_JOB_COLUMNS)
+    const sheet = getSheet(workbook)
     expect(sheet.A1.s).toMatchObject({
       font: { bold: true, sz: 15, color: { rgb: '0F172A' } },
       fill: { fgColor: { rgb: 'F8FAFC' } },
@@ -134,16 +136,17 @@ describe('exportOrderStatusDashboardToExcel', () => {
     expect(sheet['!rows']![1].hpt).toBe(22)
     expect(sheet['!rows']![3].hpt).toBeGreaterThan(24)
     expect(sheet['!rows']![8].hpt).toBeGreaterThanOrEqual(58)
+    expect(getCell(sheet, '库存', 6)).toMatchObject({ t: 'n', v: 8820 })
 
-    const workbook = writeFileMock.mock.calls[0][0] as WorkBook
-    const bytes = XLSX.write(workbook, { type: 'array', bookType: 'xlsx', cellStyles: true })
+    const bytes = buildOrderStatusDashboardExcelBuffer(createScreenshotDashboardOrders(), DASHBOARD_JOB_COLUMNS)
     const restored = XLSX.read(bytes, { type: 'array', cellStyles: true, cellNF: true }).Sheets['订单现状']
     expect(restored.A3.s).toMatchObject({ fgColor: { rgb: 'EEF2F6' } })
     expect(getCell(restored, '库存', 6)).toMatchObject({ t: 'n', v: 8820 })
   })
 
-  it('does not download a workbook for empty rows', () => {
-    exportOrderStatusDashboardToExcel([], DASHBOARD_JOB_COLUMNS)
-    expect(writeFileMock).not.toHaveBeenCalled()
+  it('does not download a workbook for empty rows', async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock')
+    await exportOrderStatusDashboardToExcel([], DASHBOARD_JOB_COLUMNS)
+    expect(createObjectUrlSpy).not.toHaveBeenCalled()
   })
 })

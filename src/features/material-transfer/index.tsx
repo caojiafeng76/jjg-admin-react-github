@@ -272,7 +272,7 @@ export default function MaterialTransferPage() {
 
       const { exportMaterialTransfersToExcel }
         = await loadMaterialTransferExcel()
-      exportMaterialTransfersToExcel(exportRows, exportProgressMap)
+      await exportMaterialTransfersToExcel(exportRows, exportProgressMap)
       message.success(`已导出 ${exportRows.length} 条物料转移单`)
       setSelectedRowKeys([])
     }
@@ -539,6 +539,7 @@ export default function MaterialTransferPage() {
                     <TableState
                       loading={isLoading && !data}
                       error={error}
+                      hasData={Boolean(data)}
                       onRetry={refetch}
                     >
                       <MaterialTransferTable

@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createSyneyMaterialsStock,
   deleteSyneyMaterialsStock,
+  getSyneyMaterialsStockList,
   updateSyneyMaterialsStockRemarks,
 } from './apiSyneyMaterialsStock'
 
 const calls: Array<{ table: string, operation: string, payload?: unknown }> = []
+const mockRows = vi.hoisted(() => ({ value: [] as Record<string, unknown>[] }))
 
 vi.mock('./supabase', () => ({
   default: {
@@ -24,11 +26,25 @@ vi.mock('./supabase', () => ({
           calls.push({ table, operation: 'delete' })
           return query
         },
-        eq() {
+        eq(column: string, value: unknown) {
+          calls.push({ table, operation: 'eq', payload: { column, value } })
           return query
         },
-        select() {
+        select(columns?: string) {
+          if (columns) {
+            calls.push({ table, operation: 'select', payload: columns })
+          }
           return query
+        },
+        order() {
+          return query
+        },
+        range() {
+          return Promise.resolve({
+            data: mockRows.value,
+            error: null,
+            count: mockRows.value.length,
+          })
         },
         single() {
           return Promise.resolve({ error: null, data: { id: 'record-1' } })
@@ -42,6 +58,7 @@ vi.mock('./supabase', () => ({
 describe('西尼材料出入库服务', () => {
   beforeEach(() => {
     calls.length = 0
+    mockRows.value = []
   })
 
   it.each([
@@ -97,9 +114,45 @@ describe('西尼材料出入库服务', () => {
     await updateSyneyMaterialsStockRemarks('out', { id: 'r-1', remarks: ' 改 ' })
     await deleteSyneyMaterialsStock('in', 'r-2')
 
-    expect(calls).toEqual([
+    expect(calls.filter(c => c.operation === 'update' || c.operation === 'delete')).toEqual([
       { table: 'syney_materials_stock_out', operation: 'update', payload: { remarks: '改' } },
       { table: 'syney_materials_stock_in', operation: 'delete' },
     ])
+  })
+
+  it('支持按 materialDataId 通过 inner join 并行查询详情流水并剥离关联对象', async () => {
+    mockRows.value = [
+      {
+        id: 'row-1',
+        inventory_id: 'inv-1',
+        material_name: '钢板',
+        specification: '2mm',
+        unit: '张',
+        quantity: 10,
+        remarks: '',
+        created_at: '2026-12-01T00:00:00.000Z',
+        updated_at: '2026-12-01T00:00:00.000Z',
+        inventory: { material_data_id: 'material-1' },
+      },
+    ]
+
+    const result = await getSyneyMaterialsStockList('in', {
+      page: 1,
+      pageSize: 10,
+      materialDataId: 'material-1',
+    })
+
+    expect(calls).toContainEqual({
+      table: 'syney_materials_stock_in',
+      operation: 'select',
+      payload: '*, inventory:syney_materials_inventory!inner(material_data_id)',
+    })
+    expect(calls).toContainEqual({
+      table: 'syney_materials_stock_in',
+      operation: 'eq',
+      payload: { column: 'inventory.material_data_id', value: 'material-1' },
+    })
+    expect(result.items[0]).not.toHaveProperty('inventory')
+    expect(result.total).toBe(1)
   })
 })

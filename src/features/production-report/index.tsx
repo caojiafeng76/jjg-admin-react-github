@@ -360,7 +360,7 @@ export default function ProductionDailyReportPage() {
             : 'min-h-0 flex-1 overflow-hidden'
         }
       >
-        <TableState loading={isLoading && !data} error={error} onRetry={refetch}>
+        <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
           {isEmployeeView
             ? (
                 <ProductionDailyReportMobileList

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { syneyPoKeys } from '../queryKeys'
+import { SYNEY_PO_MUTATION_INVALIDATE_KEYS, syneyPoKeys } from '../queryKeys'
 import { useDeletePo } from './useDeletePo'
 
 const useMutationWithInvalidationMock = vi.hoisted(() => vi.fn())
@@ -33,7 +33,8 @@ describe('useDeletePo', () => {
     const config = useMutationWithInvalidationMock.mock.calls[0][0]
     config.onSuccess({ deletedIds: [759], deletedCount: 1 })
 
-    expect(config.invalidateQueries).toEqual([syneyPoKeys.all])
+    expect(config.invalidateQueries).toEqual([...SYNEY_PO_MUTATION_INVALIDATE_KEYS])
+    expect(config.invalidateQueries).not.toContainEqual(syneyPoKeys.serialNumbers())
     expect(removeQueries).toHaveBeenCalledWith({
       queryKey: syneyPoKeys.detail(759),
       exact: true,

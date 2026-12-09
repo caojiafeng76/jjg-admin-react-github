@@ -1,258 +1,279 @@
+import type { ComponentType, LazyExoticComponent } from 'react'
 import { lazy } from 'react'
 
-export const AppLayout = lazy(() => import('@ui/AppLayout'))
-export const Dashboard = lazy(() => import('@pages/Dashboard'))
-export const Login = lazy(() => import('@pages/Login'))
-export const PageNotFound = lazy(() => import('@pages/PageNotFound'))
-export const AccessDenied = lazy(() => import('@pages/AccessDenied'))
-export const EmployeeMobileChangePasswordPage = lazy(
+export interface PreloadableLazyComponent<
+  T extends ComponentType<any> = ComponentType<any>,
+> extends LazyExoticComponent<T> {
+  preload: () => Promise<{ default: T }>
+}
+
+function lazyWithPreload<T extends ComponentType<any>>(
+  loader: () => Promise<{ default: T }>,
+): PreloadableLazyComponent<T> {
+  let promise: Promise<{ default: T }> | null = null
+  const loadOnce = () => {
+    promise ??= loader()
+    return promise
+  }
+
+  const Component = lazy(loadOnce) as PreloadableLazyComponent<T>
+  Component.preload = loadOnce
+  return Component
+}
+
+export const AppLayout = lazyWithPreload(() => import('@ui/AppLayout'))
+export const Dashboard = lazyWithPreload(() => import('@pages/Dashboard'))
+export const Login = lazyWithPreload(() => import('@pages/Login'))
+export const PageNotFound = lazyWithPreload(() => import('@pages/PageNotFound'))
+export const AccessDenied = lazyWithPreload(() => import('@pages/AccessDenied'))
+export const EmployeeMobileChangePasswordPage = lazyWithPreload(
   () => import('@ui/EmployeeMobileChangePasswordPage'),
 )
 
-export const SyneySpecList = lazy(() => import('@features/syney/SpecList'))
-export const SyneyStoreReportList = lazy(
+export const SyneySpecList = lazyWithPreload(() => import('@features/syney/SpecList'))
+export const SyneyStoreReportList = lazyWithPreload(
   () => import('@features/syney/ReportList'),
 )
-export const SyneyStoreReportDetail = lazy(
+export const SyneyStoreReportDetail = lazyWithPreload(
   () => import('@features/syney/ReportDetail'),
 )
-export const SyneyPoList = lazy(() => import('@features/syney/PoList'))
-export const SyneySetting = lazy(() => import('@features/syney/Setting'))
-export const SafePartSettingPage = lazy(
+export const SyneyPoList = lazyWithPreload(() => import('@features/syney/PoList'))
+export const SyneySetting = lazyWithPreload(() => import('@features/syney/Setting'))
+export const SafePartSettingPage = lazyWithPreload(
   () => import('@features/syney/SafePartSetting'),
 )
-export const SyneyPoDetail = lazy(() => import('@features/syney/PoDetail'))
+export const SyneyPoDetail = lazyWithPreload(() => import('@features/syney/PoDetail'))
 
-export const WorkshopOrderProduction = lazy(
+export const WorkshopOrderProduction = lazyWithPreload(
   () => import('@pages/WorkshopOrderProduction'),
 )
-export const WorkshopOrderQrDetail = lazy(
+export const WorkshopOrderQrDetail = lazyWithPreload(
   () => import('@pages/WorkshopOrderQrDetail'),
 )
-export const EmployeeList = lazy(
+export const EmployeeList = lazyWithPreload(
   () => import('@features/workshop/EmployeeList'),
 )
-export const StandardTimeList = lazy(
+export const StandardTimeList = lazyWithPreload(
   () => import('@features/workshop/StandardTimeList'),
 )
-export const OrderStatusDashboard = lazy(
+export const OrderStatusDashboard = lazyWithPreload(
   () => import('@features/workshop/OrderStatusDashboard'),
 )
-export const ProductionScheduling = lazy(
+export const ProductionScheduling = lazyWithPreload(
   () => import('@features/workshop/ProductionScheduling'),
 )
-export const JobBaseSetting = lazy(
+export const JobBaseSetting = lazyWithPreload(
   () => import('@features/workshop/JobBaseSetting'),
 )
-export const ToolingData = lazy(() => import('@features/tooling/ToolingData'))
-export const ToolingInventory = lazy(
+export const ToolingData = lazyWithPreload(() => import('@features/tooling/ToolingData'))
+export const ToolingInventory = lazyWithPreload(
   () => import('@features/tooling/ToolingInventory'),
 )
-export const ToolingStockIn = lazy(
+export const ToolingStockIn = lazyWithPreload(
   () => import('@features/tooling/ToolingStockIn'),
 )
-export const ToolingStockOut = lazy(
+export const ToolingStockOut = lazyWithPreload(
   () => import('@features/tooling/ToolingStockOut'),
 )
-export const ToolingStockOutPublicPage = lazy(
+export const ToolingStockOutPublicPage = lazyWithPreload(
   () => import('@features/tooling/ToolingStockOut/ToolingStockOutPublicPage'),
 )
-export const FixtureDataPage = lazy(
+export const FixtureDataPage = lazyWithPreload(
   () => import('@features/tooling-fixture/FixtureDataPage'),
 )
-export const FixtureRecordsPage = lazy(
+export const FixtureRecordsPage = lazyWithPreload(
   () => import('@features/tooling-fixture/FixtureRecordsPage'),
 )
-export const ToolingFixturePublicPage = lazy(
+export const ToolingFixturePublicPage = lazyWithPreload(
   () => import('@features/tooling-fixture/ToolingFixturePublicPage'),
 )
-export const LaborProtectionData = lazy(
+export const LaborProtectionData = lazyWithPreload(
   () => import('@features/labor-protection/LaborProtectionData'),
 )
-export const LaborProtectionRequisition = lazy(
+export const LaborProtectionRequisition = lazyWithPreload(
   () => import('@features/labor-protection/LaborProtectionRequisition'),
 )
-export const LaborProtectionPublicRequisitionPage = lazy(
+export const LaborProtectionPublicRequisitionPage = lazyWithPreload(
   () =>
     import('@features/labor-protection/LaborProtectionRequisition/LaborProtectionPublicRequisitionPage'),
 )
-export const YoumaiProductData = lazy(
+export const YoumaiProductData = lazyWithPreload(
   () => import('@features/youmai/ProductData'),
 )
-export const YoumaiFinishedGoodsInventory = lazy(
+export const YoumaiFinishedGoodsInventory = lazyWithPreload(
   () => import('@features/youmai/FinishedGoodsInventory'),
 )
-export const YoumaiFinishedGoodsStockIn = lazy(
+export const YoumaiFinishedGoodsStockIn = lazyWithPreload(
   () => import('@features/youmai/FinishedGoodsStockIn'),
 )
-export const YoumaiFinishedGoodsStockOut = lazy(
+export const YoumaiFinishedGoodsStockOut = lazyWithPreload(
   () => import('@features/youmai/FinishedGoodsStockOut'),
 )
-export const YoumaiRawMaterialInventory = lazy(
+export const YoumaiRawMaterialInventory = lazyWithPreload(
   () => import('@features/youmai/RawMaterialInventory'),
 )
-export const YoumaiRawMaterialStockIn = lazy(
+export const YoumaiRawMaterialStockIn = lazyWithPreload(
   () => import('@features/youmai/RawMaterialStockIn'),
 )
-export const YoumaiRawMaterialStockOut = lazy(
+export const YoumaiRawMaterialStockOut = lazyWithPreload(
   () => import('@features/youmai/RawMaterialStockOut'),
 )
-export const MachineEquipmentMaintenance = lazy(
+export const MachineEquipmentMaintenance = lazyWithPreload(
   () => import('@features/workshop/MachineEquipmentMaintenance'),
 )
-export const MaterialTransfer = lazy(
+export const MaterialTransfer = lazyWithPreload(
   () => import('@features/material-transfer'),
 )
-export const PrecisionFinishingCutting = lazy(
+export const PrecisionFinishingCutting = lazyWithPreload(
   () => import('@features/precision-finishing-cutting'),
 )
-export const PrecisionCuttingTransfer = lazy(
+export const PrecisionCuttingTransfer = lazyWithPreload(
   () => import('@features/precision-cutting-transfer'),
 )
-export const ScanHub = lazy(
+export const ScanHub = lazyWithPreload(
   () => import('@features/production-order/MobileScanHubPage'),
 )
-export const ProductionOrder = lazy(() => import('@features/production-order'))
-export const ProductionOrderScan = lazy(
+export const ProductionOrder = lazyWithPreload(() => import('@features/production-order'))
+export const ProductionOrderScan = lazyWithPreload(
   () => import('@features/production-order/MobileProductionOrderScanPage'),
 )
-export const MobileProductionOrderCreate = lazy(
+export const MobileProductionOrderCreate = lazyWithPreload(
   () => import('@features/production-order/MobileProductionOrderCreatePage'),
 )
-export const MobileProductionOrderDetail = lazy(
+export const MobileProductionOrderDetail = lazyWithPreload(
   () => import('@features/production-order/MobileProductionOrderDetailPage'),
 )
-export const MobileProductionOrderEdit = lazy(
+export const MobileProductionOrderEdit = lazyWithPreload(
   () => import('@features/production-order/MobileProductionOrderEditPage'),
 )
-export const MaterialTransferScan = lazy(
+export const MaterialTransferScan = lazyWithPreload(
   () => import('@features/material-transfer/MobileMaterialTransferScanPage'),
 )
-export const PrecisionFinishingCuttingScan = lazy(
+export const PrecisionFinishingCuttingScan = lazyWithPreload(
   () =>
     import('@features/precision-finishing-cutting/MobilePrecisionFinishingCuttingScanPage'),
 )
-export const ProductionDailyReport = lazy(
+export const ProductionDailyReport = lazyWithPreload(
   () => import('@features/production-report'),
 )
-export const QualityReworkRepair = lazy(
+export const QualityReworkRepair = lazyWithPreload(
   () => import('@features/quality/ReworkRepair'),
 )
-export const QualityIssueRecord = lazy(
+export const QualityIssueRecord = lazyWithPreload(
   () => import('@features/quality/IssueRecord'),
 )
-export const MachineRuntime = lazy(() => import('@features/machine-runtime'))
-export const AttendanceDetail = lazy(
+export const MachineRuntime = lazyWithPreload(() => import('@features/machine-runtime'))
+export const AttendanceDetail = lazyWithPreload(
   () => import('@features/attendance/AttendanceDetail'),
 )
-export const AttendanceStats = lazy(
+export const AttendanceStats = lazyWithPreload(
   () => import('@features/attendance/AttendanceStats'),
 )
-export const AccessManagement = lazy(
+export const AccessManagement = lazyWithPreload(
   () => import('@features/access-management'),
 )
 
-export const ExtrusionProduction = lazy(
+export const ExtrusionProduction = lazyWithPreload(
   () => import('@features/extrusion-production'),
 )
 
-export const ExtrusionProductionDailyReport = lazy(
+export const ExtrusionProductionDailyReport = lazyWithPreload(
   () => import('@features/extrusion-production-daily-report'),
 )
 
-export const VillaLiftOrderList = lazy(
+export const VillaLiftOrderList = lazyWithPreload(
   () => import('@features/villa-lift/OrderList'),
 )
 
-export const VillaLiftCuttingProcess = lazy(
+export const VillaLiftCuttingProcess = lazyWithPreload(
   () => import('@features/villa-lift/CuttingProcess'),
 )
 
-export const VillaLiftFinishingProcess = lazy(
+export const VillaLiftFinishingProcess = lazyWithPreload(
   () => import('@features/villa-lift/FinishingProcess'),
 )
 
-export const PackagingEmployeeList = lazy(
+export const PackagingEmployeeList = lazyWithPreload(
   () => import('@features/packaging-process/EmployeeList'),
 )
 
-export const PackagingStandardTimeList = lazy(
+export const PackagingStandardTimeList = lazyWithPreload(
   () => import('@features/packaging-process/StandardTimeList'),
 )
 
-export const PackagingWorkOrderList = lazy(
+export const PackagingWorkOrderList = lazyWithPreload(
   () => import('@features/packaging-process/WorkOrderList'),
 )
 
-export const JintanPartsData = lazy(() => import('@features/jintan/PartsData'))
-export const JintanPartsInventory = lazy(
+export const JintanPartsData = lazyWithPreload(() => import('@features/jintan/PartsData'))
+export const JintanPartsInventory = lazyWithPreload(
   () => import('@features/jintan/PartsInventory'),
 )
-export const JintanPartsStockIn = lazy(
+export const JintanPartsStockIn = lazyWithPreload(
   () => import('@features/jintan/PartsStockIn'),
 )
-export const JintanPartsStockOut = lazy(
+export const JintanPartsStockOut = lazyWithPreload(
   () => import('@features/jintan/PartsStockOut'),
 )
-export const JintanPartsStockOutPublicPage = lazy(
+export const JintanPartsStockOutPublicPage = lazyWithPreload(
   () => import('@features/jintan/PartsStockOut/JintanPartsStockOutPublicPage'),
 )
-export const JintanProfilesData = lazy(
+export const JintanProfilesData = lazyWithPreload(
   () => import('@features/jintan/ProfilesData'),
 )
-export const JintanProfilesInventory = lazy(
+export const JintanProfilesInventory = lazyWithPreload(
   () => import('@features/jintan/ProfilesInventory'),
 )
-export const JintanProfilesStockIn = lazy(
+export const JintanProfilesStockIn = lazyWithPreload(
   () => import('@features/jintan/ProfilesStockIn'),
 )
-export const JintanProfilesStockOut = lazy(
+export const JintanProfilesStockOut = lazyWithPreload(
   () => import('@features/jintan/ProfilesStockOut'),
 )
-export const JintanMaterialsData = lazy(
+export const JintanMaterialsData = lazyWithPreload(
   () => import('@features/jintan/MaterialsData'),
 )
-export const JintanMaterialsInventory = lazy(
+export const JintanMaterialsInventory = lazyWithPreload(
   () => import('@features/jintan/MaterialsInventory'),
 )
-export const JintanMaterialsStockIn = lazy(
+export const JintanMaterialsStockIn = lazyWithPreload(
   () => import('@features/jintan/MaterialsStockIn'),
 )
-export const JintanMaterialsStockOut = lazy(
+export const JintanMaterialsStockOut = lazyWithPreload(
   () => import('@features/jintan/MaterialsStockOut'),
 )
-export const JintanMonthlyReport = lazy(
+export const JintanMonthlyReport = lazyWithPreload(
   () => import('@features/jintan/MonthlyReport'),
 )
 
-export const SyneyMaterialsData = lazy(
+export const SyneyMaterialsData = lazyWithPreload(
   () => import('@features/syney-materials/Data'),
 )
-export const SyneyMaterialsStockIn = lazy(
+export const SyneyMaterialsStockIn = lazyWithPreload(
   () => import('@features/syney-materials/StockIn'),
 )
-export const SyneyMaterialsStockOut = lazy(
+export const SyneyMaterialsStockOut = lazyWithPreload(
   () => import('@features/syney-materials/StockOut'),
 )
-export const SyneyMaterialsInventory = lazy(
+export const SyneyMaterialsInventory = lazyWithPreload(
   () => import('@features/syney-materials/Inventory'),
 )
-export const SyneyMaterialsMonthlyReport = lazy(
+export const SyneyMaterialsMonthlyReport = lazyWithPreload(
   () => import('@features/syney-materials/MonthlyReport'),
 )
 
-export const WorkshopMiscMaterialsData = lazy(
+export const WorkshopMiscMaterialsData = lazyWithPreload(
   () => import('@features/workshop-misc-materials/Data'),
 )
-export const WorkshopMiscMaterialsStockIn = lazy(
+export const WorkshopMiscMaterialsStockIn = lazyWithPreload(
   () => import('@features/workshop-misc-materials/StockIn'),
 )
-export const WorkshopMiscMaterialsStockOut = lazy(
+export const WorkshopMiscMaterialsStockOut = lazyWithPreload(
   () => import('@features/workshop-misc-materials/StockOut'),
 )
-export const WorkshopMiscMaterialsInventory = lazy(
+export const WorkshopMiscMaterialsInventory = lazyWithPreload(
   () => import('@features/workshop-misc-materials/Inventory'),
 )
-export const WorkshopMiscMaterialsMonthlyReport = lazy(
+export const WorkshopMiscMaterialsMonthlyReport = lazyWithPreload(
   () => import('@features/workshop-misc-materials/MonthlyReport'),
 )

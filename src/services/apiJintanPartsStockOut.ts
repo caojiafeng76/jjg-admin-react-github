@@ -35,6 +35,7 @@ export async function getJintanPartsStockOutList({
   partCategory,
   itemType,
   inventoryId,
+  partDataId,
   signal,
 }: {
   page: number
@@ -43,11 +44,17 @@ export async function getJintanPartsStockOutList({
   partCategory?: JintanPartCategory
   itemType?: JintanItemType
   inventoryId?: string
+  partDataId?: string
   signal?: AbortSignal
 }): Promise<{ items: JintanPartsStockOut[], total: number }> {
   let query = supabase
     .from('jintan_parts_stock_out')
-    .select('*', { count: 'exact' })
+    .select(
+      (partDataId
+        ? '*, inventory:jintan_parts_inventory!inner(part_data_id)'
+        : '*') as '*',
+      { count: 'exact' },
+    )
   query = applyJintanSearchFilters(query, filters, JINTAN_PARTS_SEARCH_FIELDS)
   if (partCategory)
     query = query.eq('part_category', partCategory)
@@ -55,6 +62,13 @@ export async function getJintanPartsStockOutList({
     query = query.eq('item_type', itemType)
   if (inventoryId)
     query = query.eq('inventory_id', inventoryId)
+  if (partDataId) {
+    query = (
+      query as typeof query & {
+        eq: (column: string, value: string) => typeof query
+      }
+    ).eq('inventory.part_data_id', partDataId)
+  }
   if (signal)
     query = query.abortSignal(signal)
 
@@ -64,7 +78,11 @@ export async function getJintanPartsStockOutList({
 
   if (error)
     throw handleApiError(error, '获取配件出库列表失败')
-  return { items: (data ?? []) as JintanPartsStockOut[], total: count ?? 0 }
+  const rows = (data ?? []) as (JintanPartsStockOut & { inventory?: unknown })[]
+  const items: JintanPartsStockOut[] = partDataId
+    ? rows.map(({ inventory: _inventory, ...item }) => item)
+    : rows
+  return { items, total: count ?? 0 }
 }
 
 export async function createJintanPartsStockOut(

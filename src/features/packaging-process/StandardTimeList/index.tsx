@@ -251,6 +251,7 @@ export default function PackagingStandardTimeListPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <StandardTimeTable

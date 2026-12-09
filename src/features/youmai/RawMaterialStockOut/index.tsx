@@ -278,6 +278,7 @@ export default function YoumaiRawMaterialStockOutPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <YoumaiRawMaterialStockOutTable

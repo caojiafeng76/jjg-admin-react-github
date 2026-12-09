@@ -29,24 +29,38 @@ export function useJintanProfilesInventoryDetail(profileDataId?: string) {
 /** 单个型材的入库记录（挂在 `jintan-profiles-stock-in` 根下，沿用现有失效链） */
 export function useJintanProfilesStockInRecords({
   inventoryId,
+  profileDataId,
   page,
   pageSize = JINTAN_PROFILES_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
+  profileDataId?: string
   page: number
   pageSize?: number
   enabled?: boolean
 }) {
   return useQuery({
-    queryKey: jintanKeys.profilesStockIn.byInventory({
-      inventoryId: inventoryId ?? '',
-      page,
-      pageSize,
-    }),
+    queryKey: profileDataId
+      ? jintanKeys.profilesStockIn.byData({
+          dataId: profileDataId,
+          page,
+          pageSize,
+        })
+      : jintanKeys.profilesStockIn.byInventory({
+          inventoryId: inventoryId ?? '',
+          page,
+          pageSize,
+        }),
     queryFn: ({ signal }) =>
-      getJintanProfilesStockInList({ page, pageSize, inventoryId, signal }),
-    enabled: enabled && Boolean(inventoryId),
+      getJintanProfilesStockInList({
+        page,
+        pageSize,
+        inventoryId,
+        profileDataId,
+        signal,
+      }),
+    enabled: enabled && Boolean(profileDataId || inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,
@@ -56,24 +70,38 @@ export function useJintanProfilesStockInRecords({
 /** 单个型材的出库记录（挂在 `jintan-profiles-stock-out` 根下，沿用现有失效链） */
 export function useJintanProfilesStockOutRecords({
   inventoryId,
+  profileDataId,
   page,
   pageSize = JINTAN_PROFILES_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
+  profileDataId?: string
   page: number
   pageSize?: number
   enabled?: boolean
 }) {
   return useQuery({
-    queryKey: jintanKeys.profilesStockOut.byInventory({
-      inventoryId: inventoryId ?? '',
-      page,
-      pageSize,
-    }),
+    queryKey: profileDataId
+      ? jintanKeys.profilesStockOut.byData({
+          dataId: profileDataId,
+          page,
+          pageSize,
+        })
+      : jintanKeys.profilesStockOut.byInventory({
+          inventoryId: inventoryId ?? '',
+          page,
+          pageSize,
+        }),
     queryFn: ({ signal }) =>
-      getJintanProfilesStockOutList({ page, pageSize, inventoryId, signal }),
-    enabled: enabled && Boolean(inventoryId),
+      getJintanProfilesStockOutList({
+        page,
+        pageSize,
+        inventoryId,
+        profileDataId,
+        signal,
+      }),
+    enabled: enabled && Boolean(profileDataId || inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

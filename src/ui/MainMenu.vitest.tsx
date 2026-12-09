@@ -1,6 +1,7 @@
 import type { MenuProps } from 'antd'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import { preloadRouteByKey, registerRoutePreloader } from '@/routes/routePreloaders'
 import {
   allMenuItems,
   filterMenuByPermissions,
@@ -204,5 +205,35 @@ describe('findAncestorMenuKeys', () => {
 
     expect(findAncestorMenuKeys('dashboard', items)).toEqual([])
     expect(findAncestorMenuKeys('not-exist', items)).toEqual([])
+  })
+})
+
+describe('菜单悬停路由预加载', () => {
+  it('叶子菜单项携带 onMouseEnter 并在悬停时触发对应路由 preloader', async () => {
+    const preload = vi.fn().mockResolvedValue(undefined)
+    registerRoutePreloader('jintan-parts-data', preload)
+
+    const items = filterMenuByPermissions(
+      allMenuItems,
+      makeCan(['nav:jintan', 'page:jintan-parts-data']),
+      false,
+    )
+    const jintan = items.find(node => node?.key === 'jintan') as {
+      children?: Array<{
+        key?: string
+        children?: Array<{
+          key?: string
+          onMouseEnter?: (info: { key: string, domEvent: unknown }) => void
+        }>
+      }>
+    } | undefined
+    const leaf = jintan?.children?.[0]?.children?.[0]
+
+    expect(leaf?.key).toBe('jintan-parts-data')
+    leaf?.onMouseEnter?.({ key: 'jintan-parts-data', domEvent: {} })
+    await Promise.resolve()
+
+    expect(preload).toHaveBeenCalledTimes(1)
+    expect(preloadRouteByKey('unknown-route')).toBeUndefined()
   })
 })

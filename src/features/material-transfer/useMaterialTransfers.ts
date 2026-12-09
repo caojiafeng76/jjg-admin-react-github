@@ -68,6 +68,7 @@ export function useMaterialTransferQuantityStats({
     queryFn: ({ signal }) =>
       getMaterialTransferQuantityStats({ ids, filters, signal }),
     enabled,
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }
@@ -86,6 +87,7 @@ export function useOrderProgressByProjectNos(
       return buildOrderProgressMap(orderQtyMap, transferTotalMap)
     },
     enabled: projectNos.length > 0,
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
   return data ?? new Map<string, MaterialTransferOrderProgress>()

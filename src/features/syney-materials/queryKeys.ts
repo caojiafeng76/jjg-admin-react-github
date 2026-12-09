@@ -16,6 +16,12 @@ export interface SyneyMaterialsByInventoryKeyParams {
   pageSize: number
 }
 
+export interface SyneyMaterialsByDataKeyParams {
+  materialDataId: string
+  page: number
+  pageSize: number
+}
+
 const DATA_ROOT = 'syney-materials-data'
 const INVENTORY_ROOT = 'syney-materials-inventory'
 const STOCK_IN_ROOT = 'syney-materials-stock-in'
@@ -40,6 +46,14 @@ function byInventoryParams(params: SyneyMaterialsByInventoryKeyParams) {
   }
 }
 
+function byDataParams(params: SyneyMaterialsByDataKeyParams) {
+  return {
+    materialDataId: params.materialDataId,
+    page: params.page,
+    pageSize: params.pageSize,
+  }
+}
+
 function createStockKeys<Root extends string>(root: Root) {
   return {
     all: [root] as const,
@@ -47,6 +61,8 @@ function createStockKeys<Root extends string>(root: Root) {
       [root, 'list', listParams(params)] as const,
     byInventory: (params: SyneyMaterialsByInventoryKeyParams) =>
       [root, 'by-inventory', byInventoryParams(params)] as const,
+    byData: (params: SyneyMaterialsByDataKeyParams) =>
+      [root, 'by-data', byDataParams(params)] as const,
   }
 }
 

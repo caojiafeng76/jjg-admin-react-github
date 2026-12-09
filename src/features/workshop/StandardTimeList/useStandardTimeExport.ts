@@ -51,11 +51,9 @@ export function useStandardTimeExport({
     }
 
     setIsExporting(true)
-    // 先让 React 渲染 loading 状态，再执行同步的 Excel 生成
-    await new Promise<void>(resolve => setTimeout(resolve, 0))
     try {
       const { exportCostAccountingToExcel } = await loadCostAccountingExcel()
-      exportCostAccountingToExcel(selectedRecords)
+      await exportCostAccountingToExcel(selectedRecords)
       message.success(`已导出 ${selectedRecords.length} 条成本核算数据`)
     }
     catch (error) {
@@ -79,9 +77,8 @@ export function useStandardTimeExport({
         message.warning('当前筛选条件下无数据可导出')
         return
       }
-      await new Promise<void>(resolve => setTimeout(resolve, 0))
       const { exportCostAccountingToExcel } = await loadCostAccountingExcel()
-      exportCostAccountingToExcel(records)
+      await exportCostAccountingToExcel(records)
       message.success(`已按筛选条件导出 ${records.length} 条成本核算数据`)
     }
     catch (error) {

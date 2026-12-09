@@ -26,6 +26,7 @@ describe('素材入库缓存联动', () => {
       expect(options.invalidateQueries).toEqual([
         jintanKeys.materialsStockIn.all,
         jintanKeys.materialsInventory.all,
+        jintanKeys.monthlyReport.all,
       ])
     }
   })

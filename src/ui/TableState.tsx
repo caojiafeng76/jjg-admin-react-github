@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { ArrowPathIcon } from '@heroicons/react/16/solid'
 import { InboxIcon } from '@heroicons/react/24/outline'
-import { Button, Empty, Result, Skeleton } from 'antd'
+import { Alert, Button, Empty, Result, Skeleton } from 'antd'
+import { useState } from 'react'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import ErrorTechnicalDetail from './ErrorTechnicalDetail'
 
@@ -132,8 +133,10 @@ export function TableError({
 export interface TableStateProps {
   /** 首屏加载中（建议传 `isLoading && !data`），显示骨架屏 */
   loading: boolean
-  /** 查询错误对象（query 的 error），非空时显示错误态 */
+  /** 查询错误对象（query 的 error），非空时在无缓存数据时显示错误态 */
   error?: unknown
+  /** 是否有已缓存的表格数据：为 true 时即使刷新失败也继续展示旧数据并悬浮可关闭提示 */
+  hasData?: boolean
   /** 错误态重试回调（query 的 refetch） */
   onRetry?: () => void
   /** 正常态内容（表格本身） */
@@ -141,20 +144,53 @@ export interface TableStateProps {
 }
 
 /**
- * 表格三态组合组件：loading → 骨架屏；error → 错误重试；否则渲染 children。
+ * 表格三态组合组件：loading → 骨架屏；无缓存数据时 error → 错误重试；
+ * 已有缓存数据时保留 children 并展示非阻塞重试提示；否则直接渲染 children。
  * 空态由页面在 Table 的 `locale={{ emptyText: <TableEmpty /> }}` 注入。
  */
 export function TableState({
   loading,
   error,
+  hasData = false,
   onRetry,
   children,
 }: TableStateProps) {
+  const [dismissedError, setDismissedError] = useState<unknown>(null)
+
   if (loading) {
     return <TableSkeleton />
   }
 
   if (error) {
+    if (hasData) {
+      if (dismissedError === error) {
+        return <>{children}</>
+      }
+
+      return (
+        <div className="relative h-full min-h-0">
+          {children}
+          <div className="pointer-events-none absolute top-2 right-2 z-20 max-w-md">
+            <Alert
+              type="warning"
+              showIcon
+              closable={{ onClose: () => setDismissedError(error) }}
+              title="刷新失败，当前展示缓存数据"
+              description={getUserErrorMessage(error, '请检查网络连接后重试')}
+              className="pointer-events-auto shadow-md"
+              action={onRetry
+                ? (
+                    <Button size="small" type="link" onClick={onRetry}>
+                      重试
+                    </Button>
+                  )
+                : null}
+            />
+          </div>
+        </div>
+      )
+    }
+
     return <TableError error={error} onRetry={onRetry} />
   }
 

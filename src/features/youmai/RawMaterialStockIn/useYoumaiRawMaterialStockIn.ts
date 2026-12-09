@@ -49,6 +49,7 @@ export function useYoumaiRawMaterialInventoryOptions(keyword?: string) {
     queryKey: youmaiKeys.rawMaterialInventory.options(normalizedKeyword),
     queryFn: ({ signal }) =>
       getYoumaiRawMaterialInventoryOptions(normalizedKeyword, signal),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }

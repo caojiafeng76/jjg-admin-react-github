@@ -53,6 +53,7 @@ export async function getSyneyMaterialsStockList(
     filters,
     keyword,
     inventoryId,
+    materialDataId,
     signal,
   }: {
     page: number
@@ -61,16 +62,29 @@ export async function getSyneyMaterialsStockList(
     /** 手机端单关键词：品名或规格 */
     keyword?: string
     inventoryId?: string
+    materialDataId?: string
     signal?: AbortSignal
   },
 ): Promise<{ items: SyneyMaterialsStockRecord[], total: number }> {
   let query = supabase
     .from(stockTable(direction))
-    .select('*', { count: 'exact' })
+    .select(
+      (materialDataId
+        ? '*, inventory:syney_materials_inventory!inner(material_data_id)'
+        : '*') as '*',
+      { count: 'exact' },
+    )
   query = applyJintanSearchFilters(query, filters, SYNEY_MATERIALS_SEARCH_FIELDS)
   query = applySyneyMaterialsKeyword(query, keyword)
   if (inventoryId)
     query = query.eq('inventory_id', inventoryId)
+  if (materialDataId) {
+    query = (
+      query as typeof query & {
+        eq: (column: string, value: string) => typeof query
+      }
+    ).eq('inventory.material_data_id', materialDataId)
+  }
   if (signal)
     query = query.abortSignal(signal)
 
@@ -84,8 +98,12 @@ export async function getSyneyMaterialsStockList(
       `获取材料${SYNEY_MATERIALS_STOCK_LABELS[direction]}列表失败`,
     )
   }
+  const rows = (data ?? []) as (SyneyMaterialsStockRecord & { inventory?: unknown })[]
+  const items: SyneyMaterialsStockRecord[] = materialDataId
+    ? rows.map(({ inventory: _inventory, ...item }) => item)
+    : rows
   return {
-    items: (data ?? []) as SyneyMaterialsStockRecord[],
+    items,
     total: count ?? 0,
   }
 }

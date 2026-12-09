@@ -42,15 +42,18 @@ function startsWithAny(value: string, prefixes: string[]) {
   return prefixes.some(prefix => value.startsWith(prefix))
 }
 
-function getConfiguredCellKey(
+function getConfiguredDecompositionRule(
   item: ISyneyItem,
   settings: SyneySafePartRule[] | undefined,
 ) {
-  const rule = findSafePartRule(
+  return findSafePartRule(
     item.PartNo,
     settings,
-    candidate => !!candidate.decomposition_role,
+    candidate => Boolean(candidate.decomposition_role),
   )
+}
+
+function getConfiguredCellKey(rule: SyneySafePartRule | null) {
   const role = rule?.decomposition_role as DecompositionRole | undefined
 
   return role ? ROLE_TO_CELL_KEY[role] : undefined
@@ -188,13 +191,8 @@ function addCell(
 
 function isSideFrameCandidate(
   item: ISyneyItem,
-  settings?: SyneySafePartRule[],
+  configuredRule: SyneySafePartRule | null,
 ): boolean {
-  const configuredRule = findSafePartRule(
-    item.PartNo,
-    settings,
-    candidate => Boolean(candidate.decomposition_role),
-  )
   if (configuredRule) {
     return configuredRule.decomposition_role === 'side_frame'
   }
@@ -260,7 +258,9 @@ export function buildDecompositionCells(
   const sideFrameItems: ISyneyItem[] = []
 
   items.forEach((item) => {
-    if (isSideFrameCandidate(item, settings)) {
+    const configuredRule = getConfiguredDecompositionRule(item, settings)
+
+    if (isSideFrameCandidate(item, configuredRule)) {
       sideFrameItems.push(item)
       return
     }
@@ -287,7 +287,7 @@ export function buildDecompositionCells(
       return
     }
 
-    const configuredKey = getConfiguredCellKey(item, settings)
+    const configuredKey = getConfiguredCellKey(configuredRule)
     if (configuredKey) {
       const rearKey = isRearCellKey(configuredKey)
         ? getLegacyRearCellKey(item)

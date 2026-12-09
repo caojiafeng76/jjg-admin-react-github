@@ -227,6 +227,7 @@ export default function JintanProfilesStockInPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <JintanProfilesStockInTable

@@ -18,7 +18,7 @@ import { getSyneySafePartSettings } from '@/services/apiSyneySafePartSettings'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
 import { isSyneyLoosePartsSpec } from '@/utils/syneyOrderDefaults'
-import { syneyPoKeys } from '../queryKeys'
+import { SYNEY_PO_MUTATION_INVALIDATE_KEYS } from '../queryKeys'
 import { useTableSelection } from '../useTableSelection'
 import { runDeliveryOrderBatch, uniquePoNos } from './deliveryOrderBatch'
 import { buildSafePartInfoRows, toSafePartSourceRows } from './safePartInfoRows'
@@ -111,7 +111,11 @@ export function useGenerateDeliveryOrders() {
     finally {
       setRunning(false)
       setStopping(false)
-      void queryClient.invalidateQueries({ queryKey: syneyPoKeys.all })
+      void Promise.all(
+        SYNEY_PO_MUTATION_INVALIDATE_KEYS.map(queryKey =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      )
     }
   }
 

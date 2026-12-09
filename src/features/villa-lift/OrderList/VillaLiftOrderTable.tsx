@@ -12,7 +12,7 @@ import {
 import { Button, Spin, Table, Tooltip } from 'antd'
 import dayjs from 'dayjs'
 
-import React, { memo, useMemo, useState } from 'react'
+import React, { memo, useCallback, useMemo, useState } from 'react'
 import StatusPill from '@/ui/StatusPill'
 import { TableEmpty } from '@/ui/TableState'
 import { zebraRowClassName } from '@/ui/tableStyles'
@@ -94,6 +94,7 @@ function renderPlannedDate(
   planned: string | null,
   actual: string | null,
   delivery: string | null,
+  todayStart = dayjs().startOf('day'),
 ) {
   if (!planned)
     return '-'
@@ -104,7 +105,7 @@ function renderPlannedDate(
   else if (delivery) {
     const remaining = dayjs(delivery)
       .startOf('day')
-      .diff(dayjs().startOf('day'), 'day')
+      .diff(todayStart, 'day')
     if (remaining > 7)
       color = '#52c41a'
     else if (remaining >= 3)
@@ -148,31 +149,31 @@ interface ExpandedItemsProps {
   canEditItems: boolean
 }
 
+const EXPANDED_ITEM_COLUMNS: TableColumnsType<VillaLiftOrderItem> = [
+  { title: '型号', dataIndex: 'model', key: 'model', width: 120 },
+  { title: '名称', dataIndex: 'name', key: 'name', width: 160 },
+  { title: '规格', dataIndex: 'spec', key: 'spec', width: 200 },
+  {
+    title: '数量',
+    dataIndex: 'quantity',
+    key: 'quantity',
+    width: 80,
+    align: 'right',
+  },
+  {
+    title: '备注',
+    dataIndex: 'remarks',
+    key: 'remarks',
+    render: (v: string) => v || '-',
+  },
+]
+
 function ExpandedItems({
   orderId,
   onEditItems,
   canEditItems,
 }: ExpandedItemsProps) {
   const { data: items = [], isLoading } = useVillaLiftOrderItems(orderId)
-
-  const itemColumns: TableColumnsType<VillaLiftOrderItem> = [
-    { title: '型号', dataIndex: 'model', key: 'model', width: 120 },
-    { title: '名称', dataIndex: 'name', key: 'name', width: 160 },
-    { title: '规格', dataIndex: 'spec', key: 'spec', width: 200 },
-    {
-      title: '数量',
-      dataIndex: 'quantity',
-      key: 'quantity',
-      width: 80,
-      align: 'right',
-    },
-    {
-      title: '备注',
-      dataIndex: 'remarks',
-      key: 'remarks',
-      render: (v: string) => v || '-',
-    },
-  ]
 
   if (isLoading) {
     return (
@@ -206,7 +207,7 @@ function ExpandedItems({
         : (
             <Table<VillaLiftOrderItem>
               dataSource={items}
-              columns={itemColumns}
+              columns={EXPANDED_ITEM_COLUMNS}
               rowKey="id"
               rowClassName={zebraRowClassName}
               pagination={false}
@@ -251,8 +252,10 @@ function VillaLiftOrderTable({
 }: Props) {
   const [expandedKeys, setExpandedKeys] = useState<string[]>([])
 
-  const columns: TableColumnsType<VillaLiftOrder> = useMemo(
-    () => [
+  const columns: TableColumnsType<VillaLiftOrder> = useMemo(() => {
+    const todayStart = dayjs().startOf('day')
+
+    return [
       {
         title: '#',
         key: '#',
@@ -358,7 +361,7 @@ function VillaLiftOrderTable({
         width: 104,
         ...getSelectFilter('film_plan_date', data),
         render: (v: string | null, r: VillaLiftOrder) =>
-          renderPlannedDate(v, r.film_date, r.delivery_date),
+          renderPlannedDate(v, r.film_date, r.delivery_date, todayStart),
       },
       {
         title: '贴膜完成日期',
@@ -375,7 +378,7 @@ function VillaLiftOrderTable({
         width: 112,
         ...getSelectFilter('cutting_required_date', data),
         render: (v: string | null, r: VillaLiftOrder) =>
-          renderPlannedDate(v, r.cutting_actual_date, r.delivery_date),
+          renderPlannedDate(v, r.cutting_actual_date, r.delivery_date, todayStart),
       },
       {
         title: '切割实际完成日期',
@@ -392,7 +395,7 @@ function VillaLiftOrderTable({
         width: 112,
         ...getSelectFilter('processing_required_date', data),
         render: (v: string | null, r: VillaLiftOrder) =>
-          renderPlannedDate(v, r.processing_actual_date, r.delivery_date),
+          renderPlannedDate(v, r.processing_actual_date, r.delivery_date, todayStart),
       },
       {
         title: '加工实际完成日期',
@@ -506,20 +509,21 @@ function VillaLiftOrderTable({
               )
             : null,
       },
-    ],
-    [page, pageSize, canEdit, onEdit, data],
-  )
+    ]
+  }, [page, pageSize, canEdit, onEdit, data])
 
-  const expandable: TableProps<VillaLiftOrder>['expandable'] = {
+  const handleExpand = useCallback((expanded: boolean, record: VillaLiftOrder) => {
+    setExpandedKeys(prev =>
+      expanded
+        ? [...prev, record.id]
+        : prev.filter(k => k !== record.id),
+    )
+  }, [])
+
+  const expandable = useMemo<TableProps<VillaLiftOrder>['expandable']>(() => ({
     columnWidth: EXPAND_COLUMN_WIDTH,
     expandedRowKeys: expandedKeys,
-    onExpand: (expanded, record) => {
-      setExpandedKeys(
-        expanded
-          ? [...expandedKeys, record.id]
-          : expandedKeys.filter(k => k !== record.id),
-      )
-    },
+    onExpand: handleExpand,
     expandIcon: ({ expanded, onExpand, record }) => (
       <Button
         type="text"
@@ -544,10 +548,21 @@ function VillaLiftOrderTable({
         canEditItems={canEditItems}
       />
     ),
-  }
+  }), [canEditItems, expandedKeys, handleExpand, onEditItems])
 
   const tableWidth
     = getTableColumnWidth(columns) + EXPAND_COLUMN_WIDTH + SELECTION_COLUMN_WIDTH
+
+  const handleRow = useCallback(
+    () => ({ style: { height: rowHeight } }),
+    [rowHeight],
+  )
+
+  const rowSelection = useMemo<TableProps<VillaLiftOrder>['rowSelection']>(() => ({
+    columnWidth: SELECTION_COLUMN_WIDTH,
+    selectedRowKeys,
+    onChange: keys => onSelectionChange(keys as string[]),
+  }), [onSelectionChange, selectedRowKeys])
 
   return (
     <Table<VillaLiftOrder>
@@ -570,12 +585,8 @@ function VillaLiftOrderTable({
       pagination={false}
       expandable={expandable}
       styles={DENSE_TABLE_STYLES}
-      onRow={() => ({ style: { height: rowHeight } })}
-      rowSelection={{
-        columnWidth: SELECTION_COLUMN_WIDTH,
-        selectedRowKeys,
-        onChange: keys => onSelectionChange(keys as string[]),
-      }}
+      onRow={handleRow}
+      rowSelection={rowSelection}
     />
   )
 }

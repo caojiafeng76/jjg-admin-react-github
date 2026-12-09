@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { StandardTime } from '@/services/apiStandardTimes'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import * as XLSX from 'xlsx-js-style'
 import {
@@ -88,5 +88,54 @@ describe('precision finishing process Excel export', () => {
     expect(new Uint8Array(embedded.get(3)?.data ?? new ArrayBuffer(0))).toEqual(
       new Uint8Array([1, 2, 3]),
     )
+  })
+
+  it('fetches process images concurrently (bounded) and skips failed images without blocking others', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const imageRecords = Array.from({ length: 8 }, (_, idx) => ({
+      ...baseRecord,
+      id: `row-${idx + 1}`,
+      process_image_path: `row-${idx + 1}/image.png`,
+      process_image_name: `image-${idx + 1}.png`,
+      process_image_mime_type: 'image/png',
+    } as StandardTime))
+
+    let active = 0
+    let maxConcurrent = 0
+
+    const buffer = await buildPrecisionFinishingProcessExcelBuffer(
+      imageRecords,
+      async (record) => {
+        active += 1
+        maxConcurrent = Math.max(maxConcurrent, active)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        active -= 1
+
+        if (record.id === 'row-3') {
+          throw new Error('storage timeout')
+        }
+
+        const rowIndex = Number(String(record.id).replace('row-', ''))
+        return {
+          rowNumber: 0,
+          fileName: `image-${rowIndex}.png`,
+          extension: 'png',
+          mimeType: 'image/png',
+          data: new Uint8Array([rowIndex]).buffer,
+        }
+      },
+    )
+
+    expect(maxConcurrent).toBeGreaterThan(1)
+    expect(maxConcurrent).toBeLessThanOrEqual(5)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    const embedded = await extractFirstWorksheetSketchFiles(buffer)
+    expect(embedded.size).toBe(7)
+    expect(embedded.get(3)?.fileName).toBe('workshop-sketch-1.png')
+    expect(embedded.get(5)).toBeUndefined()
+    expect(embedded.get(10)?.fileName).toBe('workshop-sketch-7.png')
+
+    warnSpy.mockRestore()
   })
 })

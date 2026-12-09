@@ -73,7 +73,7 @@ export function useJintanPartsInventorySummary(
 export function useUpdateJintanPartsInventory() {
   return useMutationWithInvalidation({
     mutationFn: updateJintanPartsInventory,
-    invalidateQueries: [jintanKeys.partsInventory.all],
+    invalidateQueries: [jintanKeys.partsInventory.all, jintanKeys.monthlyReport.all],
   })
 }
 
@@ -81,6 +81,7 @@ export function useJintanPartsInventoryOptions(keyword?: string) {
   return useQuery({
     queryKey: jintanKeys.partsInventory.options(keyword),
     queryFn: () => getJintanPartsInventoryOptions(keyword),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }
@@ -90,6 +91,7 @@ export function usePublicJintanPartsInventoryOptions(keyword?: string) {
     queryKey: jintanKeys.partsInventory.publicOptions(keyword),
     queryFn: ({ signal }) =>
       getPublicJintanPartsInventoryOptions(keyword, signal),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }
@@ -97,6 +99,6 @@ export function usePublicJintanPartsInventoryOptions(keyword?: string) {
 export function useImportJintanPartsInventory() {
   return useMutationWithInvalidation({
     mutationFn: createJintanPartsInventoryBatch,
-    invalidateQueries: [jintanKeys.partsInventory.all],
+    invalidateQueries: [jintanKeys.partsInventory.all, jintanKeys.monthlyReport.all],
   })
 }

@@ -16,7 +16,8 @@ export type JintanInventoryCategory = 'parts' | 'profiles' | 'materials'
 
 export interface JintanInventoryAdjustmentRecordsTabProps {
   category: JintanInventoryCategory
-  inventoryId: string
+  inventoryId?: string
+  isInventoryLoading?: boolean
 }
 
 const ADJUSTMENT_KEY_FACTORIES = {
@@ -83,17 +84,24 @@ const columns: TableColumnsType<JintanInventoryAdjustment> = [
 export default function JintanInventoryAdjustmentRecordsTab({
   category,
   inventoryId,
+  isInventoryLoading,
 }: JintanInventoryAdjustmentRecordsTabProps) {
   const [page, setPage] = useState(1)
   const pageSize = JINTAN_ADJUSTMENT_RECORDS_PAGE_SIZE
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isFetching, error, refetch } = useQuery({
     queryKey: ADJUSTMENT_KEY_FACTORIES[category]({
-      inventoryId,
+      inventoryId: inventoryId ?? '',
       page,
       pageSize,
     }),
     queryFn: ({ signal }) =>
-      getJintanInventoryAdjustmentList({ inventoryId, page, pageSize, signal }),
+      getJintanInventoryAdjustmentList({
+        inventoryId: inventoryId as string,
+        page,
+        pageSize,
+        signal,
+      }),
+    enabled: Boolean(inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,
@@ -124,7 +132,7 @@ export default function JintanInventoryAdjustmentRecordsTab({
     <>
       <Table<JintanInventoryAdjustment>
         rowKey="id"
-        loading={isLoading}
+        loading={isFetching || Boolean(isInventoryLoading)}
         columns={columns}
         dataSource={data?.items || []}
         pagination={false}

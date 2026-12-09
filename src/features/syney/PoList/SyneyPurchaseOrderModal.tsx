@@ -16,7 +16,7 @@ import {
   prepareSyneyLoosePartsOrder,
   prepareSyneyPurchaseOrder,
 } from '@/utils/syneyPurchaseOrder'
-import { syneyPoKeys } from '../queryKeys'
+import { SYNEY_PO_MUTATION_INVALIDATE_KEYS } from '../queryKeys'
 import { useAllSyneySpecs } from '../SpecList/useSyneySpecs'
 import { useSyneySafePartSettings } from '../useSyneySafePartSettings'
 import { PoImportModePicker } from './PoImportMode'
@@ -76,7 +76,7 @@ export function SyneyPurchaseOrderModal({
   const { data: settings, isLoading: settingsLoading } = useSyneySafePartSettings()
   const mutation = useMutationWithInvalidation({
     mutationFn: importSyneyPurchaseOrder,
-    invalidateQueries: [syneyPoKeys.all],
+    invalidateQueries: [...SYNEY_PO_MUTATION_INVALIDATE_KEYS],
   })
 
   useEffect(() => () => lookupRef.current?.abort(), [])

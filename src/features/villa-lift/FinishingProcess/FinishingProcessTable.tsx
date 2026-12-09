@@ -1,10 +1,10 @@
-import type { TableColumnsType } from 'antd'
+import type { TableColumnsType, TableProps } from 'antd'
 import type { VillaLiftFinishingRecordWithOrder } from '@/services/apiVillaLiftFinishing'
 import { PencilSquareIcon } from '@heroicons/react/16/solid'
 import { Button, Table, Tooltip } from 'antd'
 import dayjs from 'dayjs'
 
-import { memo, useMemo } from 'react'
+import { memo, useCallback, useMemo } from 'react'
 import StatusPill from '@/ui/StatusPill'
 import { TableEmpty } from '@/ui/TableState'
 import { zebraRowClassName } from '@/ui/tableStyles'
@@ -175,6 +175,18 @@ function FinishingProcessTable({
     [canEdit, onEdit],
   )
 
+  const handleRow = useCallback(
+    () => ({ style: { height: rowHeight } }),
+    [rowHeight],
+  )
+
+  const rowSelection = useMemo<
+    TableProps<VillaLiftFinishingRecordWithOrder>['rowSelection']
+  >(() => ({
+    selectedRowKeys,
+    onChange: keys => onSelectionChange(keys as string[]),
+  }), [onSelectionChange, selectedRowKeys])
+
   return (
     <Table
       rowKey="id"
@@ -193,11 +205,8 @@ function FinishingProcessTable({
           />
         ),
       }}
-      rowSelection={{
-        selectedRowKeys,
-        onChange: keys => onSelectionChange(keys as string[]),
-      }}
-      onRow={() => ({ style: { height: rowHeight } })}
+      rowSelection={rowSelection}
+      onRow={handleRow}
     />
   )
 }

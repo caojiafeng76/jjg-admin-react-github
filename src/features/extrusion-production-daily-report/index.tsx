@@ -135,7 +135,7 @@ export default function ExtrusionProductionDailyReportPage() {
       </div>
 
       <div ref={tableContainerRef} className="flex-1">
-        <TableState loading={isLoading && !data} error={error} onRetry={refetch}>
+        <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
           <ExtrusionProductionDailyReportTable
             loading={isLoading || isFetching}
             data={records}

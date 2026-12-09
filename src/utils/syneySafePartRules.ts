@@ -25,8 +25,16 @@ export interface SyneySafePartRule {
 // ─── 上下方向关键词判断 ───────────────────────────────────────────────────
 const UP_KEYWORDS = ['上头部', '上部'] as const
 const DOWN_KEYWORDS = ['下头部', '下部'] as const
-const DIRECTION_SEPARATOR_CHARS = '\\s,，;；、/\\\\|()（）\\[\\]【】'
+const DIRECTION_SEPARATOR_CHARS = '\\s,，;；、/\\\\|()（）[\\]【】'
 const DIRECTION_SEPARATOR_PATTERN = `[${DIRECTION_SEPARATOR_CHARS}]*`
+const UP_STANDALONE_REGEX = new RegExp(
+  `(^|[${DIRECTION_SEPARATOR_CHARS}])上`
+  + `${DIRECTION_SEPARATOR_PATTERN}($|[${DIRECTION_SEPARATOR_CHARS}])`,
+)
+const DOWN_STANDALONE_REGEX = new RegExp(
+  `(^|[${DIRECTION_SEPARATOR_CHARS}])下`
+  + `${DIRECTION_SEPARATOR_PATTERN}($|[${DIRECTION_SEPARATOR_CHARS}])`,
+)
 
 function hasStandaloneDirection(
   remark: string | null | undefined,
@@ -35,10 +43,7 @@ function hasStandaloneDirection(
   if (!remark)
     return false
 
-  return new RegExp(
-    `(^|[${DIRECTION_SEPARATOR_CHARS}])${direction}`
-    + `${DIRECTION_SEPARATOR_PATTERN}($|[${DIRECTION_SEPARATOR_CHARS}])`,
-  ).test(remark)
+  return (direction === '上' ? UP_STANDALONE_REGEX : DOWN_STANDALONE_REGEX).test(remark)
 }
 
 export function hasUpFlag(remark: string | null | undefined): boolean {
@@ -55,10 +60,42 @@ export function hasDownFlag(remark: string | null | undefined): boolean {
   )
 }
 
-function getSortedRules(settings: SyneySafePartRule[] = []) {
-  return [...settings].sort(
-    (left, right) => right.part_no.length - left.part_no.length,
-  )
+interface NormalizedSafePartRule {
+  rule: SyneySafePartRule
+  normalizedPartNo: string
+}
+
+interface CachedSafePartRules {
+  sourceLength: number
+  entries: NormalizedSafePartRule[]
+}
+
+const normalizedRulesCache = new WeakMap<
+  SyneySafePartRule[],
+  CachedSafePartRules
+>()
+
+function getNormalizedSortedRules(
+  settings: SyneySafePartRule[] = [],
+): NormalizedSafePartRule[] {
+  const cached = normalizedRulesCache.get(settings)
+  if (cached && cached.sourceLength === settings.length) {
+    return cached.entries
+  }
+
+  const entries = [...settings]
+    .filter(rule => Boolean(rule.part_no))
+    .sort((left, right) => right.part_no.length - left.part_no.length)
+    .map(rule => ({
+      rule,
+      normalizedPartNo: normalizeSyneyPartNo(rule.part_no),
+    }))
+
+  normalizedRulesCache.set(settings, {
+    sourceLength: settings.length,
+    entries,
+  })
+  return entries
 }
 
 export function findSafePartRule(
@@ -73,16 +110,11 @@ export function findSafePartRule(
   const normalizedPartNo = normalizeSyneyPartNo(partNo)
 
   return (
-    getSortedRules(settings).find((rule) => {
-      if (!rule.part_no) {
-        return false
-      }
-
-      return (
-        normalizedPartNo.includes(normalizeSyneyPartNo(rule.part_no))
-        && (!predicate || predicate(rule))
-      )
-    }) ?? null
+    getNormalizedSortedRules(settings).find(
+      ({ rule, normalizedPartNo: rulePartNo }) =>
+        normalizedPartNo.includes(rulePartNo)
+        && (!predicate || predicate(rule)),
+    )?.rule ?? null
   )
 }
 

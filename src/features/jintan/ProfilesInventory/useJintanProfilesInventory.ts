@@ -48,7 +48,7 @@ export function useJintanProfilesInventoryList({
 export function useUpdateJintanProfilesInventory() {
   return useMutationWithInvalidation({
     mutationFn: updateJintanProfilesInventory,
-    invalidateQueries: [jintanKeys.profilesInventory.all],
+    invalidateQueries: [jintanKeys.profilesInventory.all, jintanKeys.monthlyReport.all],
   })
 }
 
@@ -56,6 +56,7 @@ export function useJintanProfilesInventoryOptions(keyword?: string) {
   return useQuery({
     queryKey: jintanKeys.profilesInventory.options(keyword),
     queryFn: () => getJintanProfilesInventoryOptions(keyword),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }
@@ -63,6 +64,6 @@ export function useJintanProfilesInventoryOptions(keyword?: string) {
 export function useImportJintanProfilesInventory() {
   return useMutationWithInvalidation({
     mutationFn: createJintanProfilesInventoryBatch,
-    invalidateQueries: [jintanKeys.profilesInventory.all],
+    invalidateQueries: [jintanKeys.profilesInventory.all, jintanKeys.monthlyReport.all],
   })
 }

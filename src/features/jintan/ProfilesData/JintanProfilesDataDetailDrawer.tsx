@@ -232,7 +232,7 @@ export default function JintanProfilesDataDetailDrawer({
   )
 
   const tabItems = useMemo<NonNullable<TabsProps['items']>>(() => {
-    if (!inventory)
+    if (!record)
       return []
 
     const items: NonNullable<TabsProps['items']> = []
@@ -242,7 +242,7 @@ export default function JintanProfilesDataDetailDrawer({
         key: 'stock-in',
         label: '入库记录',
         children: (
-          <JintanProfilesStockInRecordsTab inventoryId={inventory.id} />
+          <JintanProfilesStockInRecordsTab profileDataId={record.id} />
         ),
       })
     }
@@ -252,7 +252,7 @@ export default function JintanProfilesDataDetailDrawer({
         key: 'stock-out',
         label: '出库记录',
         children: (
-          <JintanProfilesStockOutRecordsTab inventoryId={inventory.id} />
+          <JintanProfilesStockOutRecordsTab profileDataId={record.id} />
         ),
       })
     }
@@ -264,14 +264,15 @@ export default function JintanProfilesDataDetailDrawer({
         children: (
           <JintanInventoryAdjustmentRecordsTab
             category="profiles"
-            inventoryId={inventory.id}
+            inventoryId={inventory?.id}
+            isInventoryLoading={isInventoryLoading}
           />
         ),
       })
     }
 
     return items
-  }, [canViewInventory, canViewStockIn, canViewStockOut, inventory])
+  }, [canViewInventory, canViewStockIn, canViewStockOut, inventory?.id, isInventoryLoading, record])
 
   const canQuickCreate = canViewStockIn || canViewStockOut
 

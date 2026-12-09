@@ -166,7 +166,7 @@ export default function WorkshopMiscMaterialsDataDetailDrawer({
   )
 
   const tabItems = useMemo<NonNullable<TabsProps['items']>>(() => {
-    if (!inventory)
+    if (!record)
       return []
     const items: NonNullable<TabsProps['items']> = []
     if (canStockIn) {
@@ -176,7 +176,7 @@ export default function WorkshopMiscMaterialsDataDetailDrawer({
         children: (
           <WorkshopMiscMaterialsStockRecordsTab
             direction="in"
-            inventoryId={inventory.id}
+            materialDataId={record.id}
           />
         ),
       })
@@ -188,7 +188,7 @@ export default function WorkshopMiscMaterialsDataDetailDrawer({
         children: (
           <WorkshopMiscMaterialsStockRecordsTab
             direction="out"
-            inventoryId={inventory.id}
+            materialDataId={record.id}
           />
         ),
       })
@@ -198,12 +198,15 @@ export default function WorkshopMiscMaterialsDataDetailDrawer({
         key: 'adjustments',
         label: '调整记录',
         children: (
-          <WorkshopMiscMaterialsAdjustmentRecordsTab inventoryId={inventory.id} />
+          <WorkshopMiscMaterialsAdjustmentRecordsTab
+            inventoryId={inventory?.id}
+            isInventoryLoading={isInventoryLoading}
+          />
         ),
       })
     }
     return items
-  }, [canStockIn, canStockOut, canViewInventory, inventory])
+  }, [canStockIn, canStockOut, canViewInventory, inventory?.id, isInventoryLoading, record])
 
   const stockMode = quickMode === 'in' || quickMode === 'out' ? quickMode : null
   const stockMutationPending

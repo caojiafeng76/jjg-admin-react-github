@@ -26,6 +26,7 @@ describe('型材出库缓存联动', () => {
       expect(options.invalidateQueries).toEqual([
         jintanKeys.profilesStockOut.all,
         jintanKeys.profilesInventory.all,
+        jintanKeys.monthlyReport.all,
       ])
     }
   })

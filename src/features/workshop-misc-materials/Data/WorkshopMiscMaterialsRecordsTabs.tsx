@@ -27,11 +27,12 @@ function RecordsShell<T extends { id: string }>({
   emptyTitle,
   emptyDescription,
   scrollX = 640,
+  extraLoading = false,
 }: {
   title: string
   query: {
     data?: { items: T[], total: number }
-    isLoading: boolean
+    isFetching: boolean
     error: unknown
     refetch: () => unknown
   }
@@ -41,8 +42,9 @@ function RecordsShell<T extends { id: string }>({
   emptyTitle: string
   emptyDescription: string
   scrollX?: number
+  extraLoading?: boolean
 }) {
-  const { data, isLoading, error, refetch } = query
+  const { data, isFetching, error, refetch } = query
 
   useEffect(() => {
     if (page > 1 && data && data.items.length === 0)
@@ -68,7 +70,7 @@ function RecordsShell<T extends { id: string }>({
     <>
       <Table<T>
         rowKey="id"
-        loading={isLoading}
+        loading={isFetching || extraLoading}
         columns={columns}
         dataSource={data?.items || []}
         pagination={false}
@@ -99,14 +101,17 @@ function RecordsShell<T extends { id: string }>({
 export function WorkshopMiscMaterialsStockRecordsTab({
   direction,
   inventoryId,
+  materialDataId,
 }: {
   direction: WorkshopMiscMaterialsStockDirection
-  inventoryId: string
+  inventoryId?: string
+  materialDataId?: string
 }) {
   const label = WORKSHOP_MISC_MATERIALS_STOCK_LABELS[direction]
   const [page, setPage] = useState(1)
   const query = useWorkshopMiscMaterialsStockRecords(direction, {
     inventoryId,
+    materialDataId,
     page,
   })
 
@@ -274,8 +279,10 @@ const ADJUSTMENT_COLUMNS: TableColumnsType<WorkshopMiscMaterialsAdjustment> = [
 
 export function WorkshopMiscMaterialsAdjustmentRecordsTab({
   inventoryId,
+  isInventoryLoading,
 }: {
-  inventoryId: string
+  inventoryId?: string
+  isInventoryLoading?: boolean
 }) {
   const [page, setPage] = useState(1)
   const query = useWorkshopMiscMaterialsAdjustments({ inventoryId, page })
@@ -290,6 +297,7 @@ export function WorkshopMiscMaterialsAdjustmentRecordsTab({
       emptyTitle="暂无调整记录"
       emptyDescription="直接修改或导入库存数量后会在这里留下记录"
       scrollX={885}
+      extraLoading={Boolean(isInventoryLoading)}
     />
   )
 }

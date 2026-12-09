@@ -261,9 +261,18 @@ export default function ProductionScheduling() {
       return
     }
 
-    const { exportProductionScheduledPlanToExcel }
-      = await loadProductionSchedulingPlanExcel()
-    exportProductionScheduledPlanToExcel(selectedOrders)
+    try {
+      const { exportProductionScheduledPlanToExcel }
+        = await loadProductionSchedulingPlanExcel()
+      await exportProductionScheduledPlanToExcel(selectedOrders)
+    }
+    catch (err) {
+      const { message: errorMessage } = getErrorDisplayInfo(
+        err,
+        '导出订单排产计划表失败',
+      )
+      message.error(errorMessage)
+    }
   }, [message, selectedOrders, selectedRowKeys])
 
   return (
@@ -299,7 +308,7 @@ export default function ProductionScheduling() {
         className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden"
       >
         <div className="min-h-0 flex-1 overflow-x-auto">
-          <TableState loading={isLoading && !schedulingResult} error={error} onRetry={refetch}>
+          <TableState loading={isLoading && !schedulingResult} error={error} hasData={Boolean(schedulingResult)} onRetry={refetch}>
             <Table<ProductionSchedulingOrder>
               size="small"
               rowKey={getOrderRowKey}

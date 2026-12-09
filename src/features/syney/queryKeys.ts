@@ -119,3 +119,11 @@ export const syneyKeys = {
 } as const
 
 export const syneyPoKeys = syneyKeys.po
+
+/** 采购订单变更时仅失效订单相关缓存，保留 1h 静态的 serialNumbers 缓存 */
+export const SYNEY_PO_MUTATION_INVALIDATE_KEYS = [
+  poKeys.lists(),
+  poKeys.details(),
+  poKeys.selections(),
+  poKeys.items(),
+] as const

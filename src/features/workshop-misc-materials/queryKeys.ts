@@ -16,6 +16,12 @@ export interface WorkshopMiscMaterialsByInventoryKeyParams {
   pageSize: number
 }
 
+export interface WorkshopMiscMaterialsByDataKeyParams {
+  materialDataId: string
+  page: number
+  pageSize: number
+}
+
 const DATA_ROOT = 'workshop-misc-materials-data'
 const CATEGORIES_ROOT = 'workshop-misc-materials-categories'
 const INVENTORY_ROOT = 'workshop-misc-materials-inventory'
@@ -41,6 +47,14 @@ function byInventoryParams(params: WorkshopMiscMaterialsByInventoryKeyParams) {
   }
 }
 
+function byDataParams(params: WorkshopMiscMaterialsByDataKeyParams) {
+  return {
+    materialDataId: params.materialDataId,
+    page: params.page,
+    pageSize: params.pageSize,
+  }
+}
+
 function createStockKeys<Root extends string>(root: Root) {
   return {
     all: [root] as const,
@@ -48,6 +62,8 @@ function createStockKeys<Root extends string>(root: Root) {
       [root, 'list', listParams(params)] as const,
     byInventory: (params: WorkshopMiscMaterialsByInventoryKeyParams) =>
       [root, 'by-inventory', byInventoryParams(params)] as const,
+    byData: (params: WorkshopMiscMaterialsByDataKeyParams) =>
+      [root, 'by-data', byDataParams(params)] as const,
   }
 }
 

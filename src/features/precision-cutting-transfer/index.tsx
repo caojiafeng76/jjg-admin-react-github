@@ -411,6 +411,7 @@ export default function MaterialTransferPage() {
               <TableState
                 loading={isLoading && !data}
                 error={error}
+                hasData={Boolean(data)}
                 onRetry={() => void refetch()}
               >
                 <MaterialTransferTable

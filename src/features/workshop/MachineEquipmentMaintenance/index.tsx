@@ -258,7 +258,7 @@ export default function MachineEquipmentMaintenancePage() {
               className="flex h-full flex-col gap-2 overflow-hidden"
             >
               <div className="min-h-0 flex-1 overflow-x-auto">
-                <TableState loading={isLoading && !data} error={error} onRetry={refetch}>
+                <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
                   <MachineEquipmentMaintenanceTable
                     loading={isLoading}
                     data={data?.items || []}

@@ -235,6 +235,7 @@ export default function CuttingProcessPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <CuttingProcessTable

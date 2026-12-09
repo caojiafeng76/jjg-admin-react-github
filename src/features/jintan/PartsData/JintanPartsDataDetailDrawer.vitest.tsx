@@ -51,6 +51,9 @@ const state = vi.hoisted(() => ({
   | undefined,
   updateInventory: vi.fn().mockResolvedValue(undefined),
   denyInventory: false,
+  inventoryLoading: false,
+  inventoryData: undefined as typeof inventory | undefined,
+  stockInTabProps: undefined as Record<string, unknown> | undefined,
   message: { warning: vi.fn(), success: vi.fn(), error: vi.fn() },
 }))
 
@@ -88,10 +91,15 @@ vi.mock('antd', () => ({
           </div>
         )
       : null,
-  Tabs: (props: { items?: { key: string, label: React.ReactNode }[] }) => (
+  Tabs: (props: {
+    items?: { key: string, label: React.ReactNode, children?: React.ReactNode }[]
+  }) => (
     <div>
-      {props.items?.map(item => (
-        <div key={item.key}>{item.label}</div>
+      {props.items?.map((item, index) => (
+        <div key={item.key}>
+          <div>{item.label}</div>
+          {index === 0 ? item.children : null}
+        </div>
       ))}
     </div>
   ),
@@ -115,15 +123,18 @@ vi.mock('@/hooks/useViewerOperationGuard', () => ({
 
 vi.mock('./useJintanPartsDataDetail', () => ({
   useJintanPartsInventoryDetail: () => ({
-    data: inventory,
-    isLoading: false,
+    data: state.inventoryData,
+    isLoading: state.inventoryLoading,
     error: null,
     refetch: vi.fn(),
   }),
 }))
 
 vi.mock('./JintanPartsStockRecordsTabs', () => ({
-  JintanPartsStockInRecordsTab: () => <div>入库记录表格</div>,
+  JintanPartsStockInRecordsTab: (props: Record<string, unknown>) => {
+    state.stockInTabProps = props
+    return <div>入库记录表格</div>
+  },
   JintanPartsStockOutRecordsTab: () => <div>出库记录表格</div>,
 }))
 
@@ -192,6 +203,9 @@ describe('JintanPartsDataDetailDrawer', () => {
     state.stockOutFinish = undefined
     state.adjustProps = undefined
     state.denyInventory = false
+    state.inventoryLoading = false
+    state.inventoryData = inventory
+    state.stockInTabProps = undefined
   })
 
   afterEach(() => cleanup())
@@ -296,5 +310,16 @@ describe('JintanPartsDataDetailDrawer', () => {
     ).not.toBeInTheDocument()
     expect(screen.queryByText('调整记录')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '新建入库' })).toBeInTheDocument()
+  })
+
+  it('mounts record tabs with partDataId immediately before inventory finishes loading', () => {
+    state.inventoryData = undefined
+    state.inventoryLoading = true
+    renderDrawer()
+
+    expect(screen.getByText('入库记录')).toBeInTheDocument()
+    expect(screen.getByText('出库记录')).toBeInTheDocument()
+    expect(screen.getByText('调整记录')).toBeInTheDocument()
+    expect(state.stockInTabProps).toEqual({ partDataId: 'part-1' })
   })
 })

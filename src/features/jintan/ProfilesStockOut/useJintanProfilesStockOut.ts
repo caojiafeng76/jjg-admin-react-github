@@ -44,6 +44,7 @@ export function useCreateJintanProfilesStockOut() {
     invalidateQueries: [
       jintanKeys.profilesStockOut.all,
       jintanKeys.profilesInventory.all,
+      jintanKeys.monthlyReport.all,
     ],
   })
 }
@@ -54,6 +55,7 @@ export function useDeleteJintanProfilesStockOut() {
     invalidateQueries: [
       jintanKeys.profilesStockOut.all,
       jintanKeys.profilesInventory.all,
+      jintanKeys.monthlyReport.all,
     ],
   })
 }

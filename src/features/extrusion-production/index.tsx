@@ -290,7 +290,7 @@ export default function ExtrusionProductionPage() {
           <Splitter.Panel defaultSize="65%" min="45%">
             <div className="flex h-full min-h-0 flex-col gap-4 pr-2">
               <div className="min-h-0 flex-1 overflow-hidden">
-                <TableState loading={isLoading && !data} error={error} onRetry={refetch}>
+                <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
                   <ExtrusionProductionTable
                     loading={isLoading}
                     data={records}

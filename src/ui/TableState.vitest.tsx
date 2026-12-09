@@ -89,4 +89,20 @@ describe('TableState', () => {
     expect(screen.getByText('表格内容')).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
   })
+
+  it('preserves cached children and shows retry alert when hasData is true on error', () => {
+    const onRetry = vi.fn()
+    render(
+      <TableState loading={false} error={new Error('refresh failed')} hasData onRetry={onRetry}>
+        <div>表格内容</div>
+      </TableState>,
+    )
+
+    expect(screen.getByText('表格内容')).toBeTruthy()
+    expect(screen.queryByText('数据加载失败')).toBeNull()
+    expect(screen.getByText('刷新失败，当前展示缓存数据')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /重试/ }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
 })

@@ -49,27 +49,27 @@ export function useJintanMaterialsDataList({
 export function useCreateJintanMaterialsData() {
   return useMutationWithInvalidation({
     mutationFn: createJintanMaterialsData,
-    invalidateQueries: [jintanKeys.materialsData.all],
+    invalidateQueries: [jintanKeys.materialsData.all, jintanKeys.monthlyReport.all],
   })
 }
 
 export function useImportJintanMaterialsData() {
   return useMutationWithInvalidation({
     mutationFn: createJintanMaterialsDataBatch,
-    invalidateQueries: [jintanKeys.materialsData.all],
+    invalidateQueries: [jintanKeys.materialsData.all, jintanKeys.monthlyReport.all],
   })
 }
 
 export function useUpdateJintanMaterialsData() {
   return useMutationWithInvalidation({
     mutationFn: updateJintanMaterialsData,
-    invalidateQueries: [jintanKeys.materialsData.all],
+    invalidateQueries: [jintanKeys.materialsData.all, jintanKeys.monthlyReport.all],
   })
 }
 
 export function useDeleteJintanMaterialsData() {
   return useMutationWithInvalidation({
     mutationFn: deleteJintanMaterialsData,
-    invalidateQueries: [jintanKeys.materialsData.all],
+    invalidateQueries: [jintanKeys.materialsData.all, jintanKeys.monthlyReport.all],
   })
 }

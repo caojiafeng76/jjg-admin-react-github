@@ -112,7 +112,7 @@ export default function SyneyMaterialsMonthlyReportPage() {
         ref={tableContainerRef}
         className="min-h-0 flex-1 overflow-hidden"
       >
-        <TableState loading={isLoading && !data} error={error} onRetry={refetch}>
+        <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
           <SyneyMaterialsMonthlyReportTable
             loading={isFetching}
             data={data ?? []}

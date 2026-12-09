@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { exportAttendanceLateEarlyExcel, exportAttendanceMonthlyExcel } from './attendanceMonthlyExcel'
+import { exportCostAccountingToExcel } from './costAccountingExcel'
+import * as excelExportWorkerModule from './excelExportWorker'
+import { exportMaterialTransfersToExcel } from './materialTransferExcel'
+import { exportOrderStatusDashboardToExcel } from './orderStatusDashboardExcel'
+import { exportProductionScheduledPlanToExcel } from './productionSchedulingPlanExcel'
+import { exportYoumaiFinishedGoodsStockOutToExcel } from './youmaiFinishedGoodsStockOutExport'
+
+describe('excel export worker dispatch and fallback', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('dispatches all 6 heavy exports through buildExcelInWorker when Worker succeeds', async () => {
+    const buildSpy = vi
+      .spyOn(excelExportWorkerModule, 'buildExcelInWorker')
+      .mockResolvedValue({
+        buffer: new ArrayBuffer(8),
+        filename: 'mock.xlsx',
+      })
+    const downloadSpy = vi
+      .spyOn(excelExportWorkerModule, 'downloadExcelBuffer')
+      .mockImplementation(() => {})
+
+    await exportOrderStatusDashboardToExcel([{} as never], [])
+    await exportAttendanceMonthlyExcel([], 2026, 12)
+    await exportAttendanceLateEarlyExcel([])
+    await exportCostAccountingToExcel([])
+    await exportProductionScheduledPlanToExcel([])
+    await exportMaterialTransfersToExcel([], new Map([['P-1', { transferTotal: 1, orderQuantity: 2, completionRate: 50, isCompleted: false }]]))
+    await exportYoumaiFinishedGoodsStockOutToExcel([])
+
+    expect(buildSpy.mock.calls.map(([req]) => req.kind)).toEqual([
+      'orderStatusDashboard',
+      'attendanceMonthly',
+      'attendanceLateEarly',
+      'costAccounting',
+      'productionScheduledPlan',
+      'materialTransfer',
+      'youmaiFinishedGoodsStockOut',
+    ])
+    expect(downloadSpy).toHaveBeenCalledTimes(7)
+  })
+
+  it('falls back cleanly to main-thread workbook builders when Worker fails', async () => {
+    vi.spyOn(excelExportWorkerModule, 'buildExcelInWorker').mockRejectedValue(
+      new Error('worker unavailable'),
+    )
+    const downloadSpy = vi
+      .spyOn(excelExportWorkerModule, 'downloadExcelBuffer')
+      .mockImplementation(() => {})
+
+    await exportCostAccountingToExcel([])
+    await exportAttendanceLateEarlyExcel([])
+    await exportProductionScheduledPlanToExcel([])
+    await exportMaterialTransfersToExcel([])
+    await exportYoumaiFinishedGoodsStockOutToExcel([])
+
+    expect(downloadSpy).toHaveBeenCalledTimes(5)
+    for (const [buffer, filename] of downloadSpy.mock.calls) {
+      expect(buffer.byteLength).toBeGreaterThan(0)
+      expect(filename).toMatch(/\.xlsx$/)
+    }
+  })
+})

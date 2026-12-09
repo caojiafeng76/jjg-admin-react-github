@@ -48,7 +48,7 @@ export function useJintanMaterialsInventoryList({
 export function useUpdateJintanMaterialsInventory() {
   return useMutationWithInvalidation({
     mutationFn: updateJintanMaterialsInventory,
-    invalidateQueries: [jintanKeys.materialsInventory.all],
+    invalidateQueries: [jintanKeys.materialsInventory.all, jintanKeys.monthlyReport.all],
   })
 }
 
@@ -56,6 +56,7 @@ export function useJintanMaterialsInventoryOptions(keyword?: string) {
   return useQuery({
     queryKey: jintanKeys.materialsInventory.options(keyword),
     queryFn: () => getJintanMaterialsInventoryOptions(keyword),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }
@@ -63,6 +64,6 @@ export function useJintanMaterialsInventoryOptions(keyword?: string) {
 export function useImportJintanMaterialsInventory() {
   return useMutationWithInvalidation({
     mutationFn: createJintanMaterialsInventoryBatch,
-    invalidateQueries: [jintanKeys.materialsInventory.all],
+    invalidateQueries: [jintanKeys.materialsInventory.all, jintanKeys.monthlyReport.all],
   })
 }

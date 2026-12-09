@@ -64,6 +64,7 @@ export async function getWorkshopMiscMaterialsStockList(
     filters,
     keyword,
     inventoryId,
+    materialDataId,
     signal,
   }: {
     page: number
@@ -71,16 +72,29 @@ export async function getWorkshopMiscMaterialsStockList(
     filters?: WorkshopMiscMaterialsSearchFilters
     keyword?: string
     inventoryId?: string
+    materialDataId?: string
     signal?: AbortSignal
   },
 ): Promise<{ items: WorkshopMiscMaterialsStockRecord[], total: number }> {
   let query = supabase
     .from(stockTable(direction))
-    .select('*', { count: 'exact' })
+    .select(
+      (materialDataId
+        ? '*, inventory:workshop_misc_materials_inventory!inner(material_data_id)'
+        : '*') as '*',
+      { count: 'exact' },
+    )
   query = applyWorkshopMiscMaterialsSearchFilters(query, filters)
   query = applyWorkshopMiscMaterialsKeyword(query, keyword)
   if (inventoryId)
     query = query.eq('inventory_id', inventoryId)
+  if (materialDataId) {
+    query = (
+      query as typeof query & {
+        eq: (column: string, value: string) => typeof query
+      }
+    ).eq('inventory.material_data_id', materialDataId)
+  }
   if (signal)
     query = query.abortSignal(signal)
 
@@ -94,8 +108,12 @@ export async function getWorkshopMiscMaterialsStockList(
       `获取材料${WORKSHOP_MISC_MATERIALS_STOCK_LABELS[direction]}列表失败`,
     )
   }
+  const rows = (data ?? []) as (WorkshopMiscMaterialsStockRecord & { inventory?: unknown })[]
+  const items: WorkshopMiscMaterialsStockRecord[] = materialDataId
+    ? rows.map(({ inventory: _inventory, ...item }) => item)
+    : rows
   return {
-    items: (data ?? []) as WorkshopMiscMaterialsStockRecord[],
+    items,
     total: count ?? 0,
   }
 }

@@ -6,6 +6,7 @@ import {
   KeyIcon,
   Square3Stack3DIcon,
 } from '@heroicons/react/16/solid'
+import { preloadRouteByKey } from '@/routes/routePreloaders'
 
 // ----------------------------------------------------------------
 // 菜单项类型扩展：新增可选 permission 字段
@@ -535,6 +536,12 @@ export const allMenuItems: MenuItemDef[] = [
 // ----------------------------------------------------------------
 // filterMenuByPermissions：根据 can 函数过滤菜单
 // ----------------------------------------------------------------
+const handleLeafMenuMouseEnter: NonNullable<
+  Extract<MenuItemBase, { onMouseEnter?: unknown }>['onMouseEnter']
+> = ({ key }) => {
+  preloadRouteByKey(key)
+}
+
 export function filterMenuByPermissions(
   items: MenuItemDef[],
   can: (key: string) => boolean,
@@ -581,6 +588,7 @@ export function filterMenuByPermissions(
       key: item.key,
       label: item.label,
       icon: item.icon,
+      onMouseEnter: handleLeafMenuMouseEnter,
     } as MenuItemBase)
   }
 

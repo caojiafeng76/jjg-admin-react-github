@@ -62,6 +62,7 @@ export function usePrecisionFinishingCuttingQuantityStats({
       filters || null,
     ],
     queryFn: () => getPrecisionFinishingCuttingQuantityStats({ ids, filters }),
+    placeholderData: keepPreviousData,
     enabled,
     ...queryConfig.list,
   })

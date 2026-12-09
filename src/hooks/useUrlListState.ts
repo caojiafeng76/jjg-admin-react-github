@@ -39,20 +39,25 @@ export function useUrlListState<K extends string>(
   const pageSize = Number(searchParams.get('pageSize')) || defaultPageSize
 
   const keysSignature = filterKeys.join('|')
+  const filterKeyList = useMemo(
+    () => (keysSignature ? (keysSignature.split('|') as K[]) : []),
+    [keysSignature],
+  )
+
   const filters = useMemo(() => {
     const result: UrlListFilters<K> = {}
-    for (const key of keysSignature.split('|') as K[]) {
+    for (const key of filterKeyList) {
       const value = searchParams.get(key)?.trim()
       if (value)
         result[key] = value
     }
     return result
-  }, [keysSignature, searchParams])
+  }, [filterKeyList, searchParams])
 
   const setFilters = useCallback((next: UrlListFilters<K>) => {
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev)
-      for (const key of keysSignature.split('|') as K[]) {
+      for (const key of filterKeyList) {
         const value = next[key]?.trim()
         if (value)
           params.set(key, value)
@@ -62,7 +67,7 @@ export function useUrlListState<K extends string>(
       params.set('page', '1')
       return params
     }, { replace: true })
-  }, [keysSignature, setSearchParams])
+  }, [filterKeyList, setSearchParams])
 
   const resetFilters = useCallback(() => {
     setFilters({})

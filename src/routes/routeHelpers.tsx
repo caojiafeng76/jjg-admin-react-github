@@ -7,9 +7,14 @@ import { Suspense } from 'react'
 import { Navigate } from 'react-router-dom'
 import RouteErrorFallback from './RouteErrorFallback'
 import { PermissionProtectedRoute } from './RouteGuards'
+import { registerRoutePreloader } from './routePreloaders'
 
 export interface PermissionRouteHandle {
   permission: string
+}
+
+interface PreloadableComponent {
+  preload?: () => Promise<unknown>
 }
 
 /**
@@ -19,8 +24,12 @@ export interface PermissionRouteHandle {
 export function permissionRoute(
   path: string,
   permissionKey: string,
-  Page: ComponentType,
+  Page: ComponentType & PreloadableComponent,
 ): RouteObject {
+  if (typeof Page.preload === 'function') {
+    registerRoutePreloader(path, Page.preload)
+  }
+
   return {
     path,
     handle: { permission: permissionKey } satisfies PermissionRouteHandle,

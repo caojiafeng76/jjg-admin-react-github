@@ -424,6 +424,7 @@ export default function JintanPartsDataPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <JintanPartsDataTable

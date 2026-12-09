@@ -78,6 +78,7 @@ export function useAttendanceShiftStats({
     queryKey: [ATTENDANCE_DETAILS_KEY, 'stats', { startDate, endDate, name }],
     queryFn: ({ signal }) =>
       getAttendanceShiftStats({ startDate, endDate, name, signal }),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }
@@ -99,6 +100,7 @@ export function useAttendanceLateEarlyStats({
     ],
     queryFn: ({ signal }) =>
       getAttendanceLateEarlyStats({ startDate, endDate, name, signal }),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }

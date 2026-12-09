@@ -57,30 +57,38 @@ export function useWorkshopMiscMaterialsStockList(
   })
 }
 
-/** 详情抽屉内单个库存行的出入库记录 */
+/** 详情抽屉内单个材料的出入库记录 */
 export function useWorkshopMiscMaterialsStockRecords(
   direction: WorkshopMiscMaterialsStockDirection,
   {
     inventoryId,
+    materialDataId,
     page,
     pageSize = WORKSHOP_MISC_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
   }: {
-    inventoryId: string
+    inventoryId?: string
+    materialDataId?: string
     page: number
     pageSize?: number
   },
 ) {
   return useQuery({
-    queryKey: workshopMiscMaterialsKeys
-      .stock(direction)
-      .byInventory({ inventoryId, page, pageSize }),
+    queryKey: materialDataId
+      ? workshopMiscMaterialsKeys
+          .stock(direction)
+          .byData({ materialDataId, page, pageSize })
+      : workshopMiscMaterialsKeys
+          .stock(direction)
+          .byInventory({ inventoryId: inventoryId ?? '', page, pageSize }),
     queryFn: ({ signal }) =>
       getWorkshopMiscMaterialsStockList(direction, {
         page,
         pageSize,
         inventoryId,
+        materialDataId,
         signal,
       }),
+    enabled: Boolean(materialDataId || inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

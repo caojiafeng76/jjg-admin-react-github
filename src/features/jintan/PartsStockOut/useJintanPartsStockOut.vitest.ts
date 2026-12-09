@@ -27,6 +27,7 @@ describe('配件出库缓存联动', () => {
       expect(options.invalidateQueries).toEqual([
         jintanKeys.partsStockOut.all,
         jintanKeys.partsInventory.all,
+        jintanKeys.monthlyReport.all,
       ])
     }
   })

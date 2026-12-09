@@ -30,11 +30,12 @@ function RecordsShell<T extends { id: string }>({
   columns,
   emptyTitle,
   emptyDescription,
+  extraLoading = false,
 }: {
   title: string
   query: {
     data?: { items: T[], total: number }
-    isLoading: boolean
+    isFetching: boolean
     error: unknown
     refetch: () => unknown
   }
@@ -43,8 +44,9 @@ function RecordsShell<T extends { id: string }>({
   columns: TableColumnsType<T>
   emptyTitle: string
   emptyDescription: string
+  extraLoading?: boolean
 }) {
-  const { data, isLoading, error, refetch } = query
+  const { data, isFetching, error, refetch } = query
 
   useEffect(() => {
     if (page > 1 && data && data.items.length === 0)
@@ -70,7 +72,7 @@ function RecordsShell<T extends { id: string }>({
     <>
       <Table<T>
         rowKey="id"
-        loading={isLoading}
+        loading={isFetching || extraLoading}
         columns={columns}
         dataSource={data?.items || []}
         pagination={false}
@@ -99,13 +101,19 @@ function RecordsShell<T extends { id: string }>({
 export function SyneyMaterialsStockRecordsTab({
   direction,
   inventoryId,
+  materialDataId,
 }: {
   direction: SyneyMaterialsStockDirection
-  inventoryId: string
+  inventoryId?: string
+  materialDataId?: string
 }) {
   const label = SYNEY_MATERIALS_STOCK_LABELS[direction]
   const [page, setPage] = useState(1)
-  const query = useSyneyMaterialsStockRecords(direction, { inventoryId, page })
+  const query = useSyneyMaterialsStockRecords(direction, {
+    inventoryId,
+    materialDataId,
+    page,
+  })
 
   const columns: TableColumnsType<SyneyMaterialsStockRecord> = [
     {
@@ -195,8 +203,10 @@ const ADJUSTMENT_COLUMNS: TableColumnsType<SyneyMaterialsAdjustment> = [
 
 export function SyneyMaterialsAdjustmentRecordsTab({
   inventoryId,
+  isInventoryLoading,
 }: {
-  inventoryId: string
+  inventoryId?: string
+  isInventoryLoading?: boolean
 }) {
   const [page, setPage] = useState(1)
   const query = useSyneyMaterialsAdjustments({ inventoryId, page })
@@ -210,6 +220,7 @@ export function SyneyMaterialsAdjustmentRecordsTab({
       columns={ADJUSTMENT_COLUMNS}
       emptyTitle="暂无调整记录"
       emptyDescription="直接修改或导入库存数量后会在这里留下记录"
+      extraLoading={Boolean(isInventoryLoading)}
     />
   )
 }

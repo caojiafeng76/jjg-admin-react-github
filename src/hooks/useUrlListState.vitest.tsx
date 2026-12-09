@@ -59,4 +59,28 @@ describe('useUrlListState', () => {
     })
     expect(result.current.page).toBe(1)
   })
+
+  it('handles empty filterKeys without reading or deleting an empty query param', () => {
+    function useEmptyFilterState() {
+      const state = useUrlListState([] as const)
+      const location = useLocation()
+      return { ...state, search: location.search }
+    }
+
+    const { result } = renderHook(useEmptyFilterState, {
+      wrapper: createWrapper('/detail?page=2&=%E4%B9%B1%E7%A0%81&other=keep'),
+    })
+
+    expect(result.current.page).toBe(2)
+    expect(result.current.filters).toEqual({})
+
+    act(() => {
+      result.current.setFilters({})
+    })
+
+    const params = new URLSearchParams(result.current.search)
+    expect(params.get('page')).toBe('1')
+    expect(params.get('')).toBe('乱码')
+    expect(params.get('other')).toBe('keep')
+  })
 })

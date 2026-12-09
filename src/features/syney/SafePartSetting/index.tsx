@@ -176,7 +176,7 @@ export default function SafePartSettingPage() {
       {/* 表格 + 分页 */}
       <div ref={tableContainerRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
         <div className="min-h-0 flex-1 overflow-hidden">
-          <TableState loading={Boolean(isLoading) && !data} error={error} onRetry={refetch}>
+          <TableState loading={Boolean(isLoading) && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
             <SafePartSettingTable
               data={pagedData}
               loading={

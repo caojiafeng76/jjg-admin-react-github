@@ -423,6 +423,7 @@ function PoListContent() {
           <TableState
             loading={posFirstLoading && records.length === 0}
             error={posError}
+            hasData={records.length > 0}
             onRetry={posRefetch}
           >
             <PoTable

@@ -1,5 +1,6 @@
 import type {
   FormInstance,
+  FormListFieldData,
 } from 'antd'
 import type {
   VillaLiftOrder,
@@ -17,7 +18,7 @@ import {
 } from 'antd'
 import dayjs from 'dayjs'
 
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { zebraRowClassName } from '@/ui/tableStyles'
 
 interface Props {
@@ -59,6 +60,155 @@ const DEFAULT_ORDER_VALUES: VillaLiftOrderFormValues = {
   remarks: '',
   status: 'open',
   items: [],
+}
+
+function VillaLiftOrderItemsField({
+  fields,
+  add,
+  remove,
+}: {
+  fields: FormListFieldData[]
+  add: (defaultValue?: VillaLiftOrderFormValues['items'][number]) => void
+  remove: (index: number | number[]) => void
+}) {
+  const columns = useMemo(
+    () => [
+      {
+        title: '型号',
+        key: 'model',
+        width: 120,
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item
+            name={[field.name, 'model']}
+            style={{ margin: 0 }}
+            rules={[{ max: 100 }]}
+          >
+            <Input placeholder="型号" size="small" />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '名称',
+        key: 'name',
+        width: 140,
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item
+            name={[field.name, 'name']}
+            style={{ margin: 0 }}
+            rules={[
+              { required: true, message: '请填写名称' },
+              { max: 200 },
+            ]}
+          >
+            <Input placeholder="名称" size="small" />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '规格',
+        key: 'spec',
+        width: 160,
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item
+            name={[field.name, 'spec']}
+            style={{ margin: 0 }}
+            rules={[{ max: 200 }]}
+          >
+            <Input placeholder="规格" size="small" />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '数量',
+        key: 'quantity',
+        width: 90,
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item
+            name={[field.name, 'quantity']}
+            style={{ margin: 0 }}
+          >
+            <InputNumber
+              min={0}
+              style={{ width: '100%' }}
+              size="small"
+              placeholder="0"
+            />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '备注',
+        key: 'remarks',
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item
+            name={[field.name, 'remarks']}
+            style={{ margin: 0 }}
+            rules={[{ max: 500 }]}
+          >
+            <Input placeholder="备注" size="small" />
+          </Form.Item>
+        ),
+      },
+      {
+        title: '',
+        key: 'action',
+        width: 40,
+        render: (_: unknown, field: FormListFieldData) => (
+          <Button
+            type="text"
+            size="small"
+            danger
+            icon={<XMarkIcon className="size-4" />}
+            aria-label={`删除订单明细 ${field.name + 1}`}
+            onClick={() => remove(field.name)}
+          />
+        ),
+      },
+    ],
+    [remove],
+  )
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
+          订单明细
+        </span>
+        <Button
+          type="dashed"
+          size="small"
+          icon={<PlusCircleIcon className="size-4" />}
+          onClick={() =>
+            add({
+              model: '',
+              name: '',
+              spec: '',
+              quantity: 0,
+              remarks: '',
+            })}
+        >
+          添加明细
+        </Button>
+      </div>
+      {fields.length > 0
+        ? (
+            <Table
+              rowClassName={zebraRowClassName}
+              dataSource={fields}
+              columns={columns}
+              rowKey="key"
+              pagination={false}
+              size="small"
+              className="mb-2"
+            />
+          )
+        : (
+            <div className="py-3 text-center text-sm text-slate-400 dark:text-slate-500">
+              暂无明细，可点击「添加明细」
+            </div>
+          )}
+    </div>
+  )
 }
 
 export default function VillaLiftOrderForm({
@@ -363,144 +513,9 @@ export default function VillaLiftOrderForm({
       {/* 订单明细 */}
       {!orderOnly && (
         <Form.List name="items">
-          {(fields, { add, remove }) => {
-            type FieldType = (typeof fields)[number]
-            const columns = [
-              {
-                title: '型号',
-                key: 'model',
-                width: 120,
-                render: (_: unknown, field: FieldType) => (
-                  <Form.Item
-                    name={[field.name, 'model']}
-                    style={{ margin: 0 }}
-                    rules={[{ max: 100 }]}
-                  >
-                    <Input placeholder="型号" size="small" />
-                  </Form.Item>
-                ),
-              },
-              {
-                title: '名称',
-                key: 'name',
-                width: 140,
-                render: (_: unknown, field: FieldType) => (
-                  <Form.Item
-                    name={[field.name, 'name']}
-                    style={{ margin: 0 }}
-                    rules={[
-                      { required: true, message: '请填写名称' },
-                      { max: 200 },
-                    ]}
-                  >
-                    <Input placeholder="名称" size="small" />
-                  </Form.Item>
-                ),
-              },
-              {
-                title: '规格',
-                key: 'spec',
-                width: 160,
-                render: (_: unknown, field: FieldType) => (
-                  <Form.Item
-                    name={[field.name, 'spec']}
-                    style={{ margin: 0 }}
-                    rules={[{ max: 200 }]}
-                  >
-                    <Input placeholder="规格" size="small" />
-                  </Form.Item>
-                ),
-              },
-              {
-                title: '数量',
-                key: 'quantity',
-                width: 90,
-                render: (_: unknown, field: FieldType) => (
-                  <Form.Item
-                    name={[field.name, 'quantity']}
-                    style={{ margin: 0 }}
-                  >
-                    <InputNumber
-                      min={0}
-                      style={{ width: '100%' }}
-                      size="small"
-                      placeholder="0"
-                    />
-                  </Form.Item>
-                ),
-              },
-              {
-                title: '备注',
-                key: 'remarks',
-                render: (_: unknown, field: FieldType) => (
-                  <Form.Item
-                    name={[field.name, 'remarks']}
-                    style={{ margin: 0 }}
-                    rules={[{ max: 500 }]}
-                  >
-                    <Input placeholder="备注" size="small" />
-                  </Form.Item>
-                ),
-              },
-              {
-                title: '',
-                key: 'action',
-                width: 40,
-                render: (_: unknown, field: FieldType) => (
-                  <Button
-                    type="text"
-                    size="small"
-                    danger
-                    icon={<XMarkIcon className="size-4" />}
-                    aria-label={`删除订单明细 ${field.name + 1}`}
-                    onClick={() => remove(field.name)}
-                  />
-                ),
-              },
-            ]
-
-            return (
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                    订单明细
-                  </span>
-                  <Button
-                    type="dashed"
-                    size="small"
-                    icon={<PlusCircleIcon className="size-4" />}
-                    onClick={() =>
-                      add({
-                        model: '',
-                        name: '',
-                        spec: '',
-                        quantity: 0,
-                        remarks: '',
-                      })}
-                  >
-                    添加明细
-                  </Button>
-                </div>
-                {fields.length > 0
-                  ? (
-                      <Table
-                        rowClassName={zebraRowClassName}
-                        dataSource={fields}
-                        columns={columns}
-                        rowKey="key"
-                        pagination={false}
-                        size="small"
-                        className="mb-2"
-                      />
-                    )
-                  : (
-                      <div className="py-3 text-center text-sm text-slate-400 dark:text-slate-500">
-                        暂无明细，可点击「添加明细」
-                      </div>
-                    )}
-              </div>
-            )
-          }}
+          {(fields, { add, remove }) => (
+            <VillaLiftOrderItemsField fields={fields} add={add} remove={remove} />
+          )}
         </Form.List>
       )}
     </Form>

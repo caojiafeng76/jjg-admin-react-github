@@ -348,6 +348,7 @@ export default function LaborProtectionRequisitionPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <LaborProtectionRequisitionTable

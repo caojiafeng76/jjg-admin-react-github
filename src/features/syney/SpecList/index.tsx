@@ -177,6 +177,7 @@ export default function SpecList() {
           <TableState
             loading={Boolean(isLoading) && !hasData}
             error={error}
+            hasData={hasData}
             onRetry={refetch}
           >
             <SpecTable

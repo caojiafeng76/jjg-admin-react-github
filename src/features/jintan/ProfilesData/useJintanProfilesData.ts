@@ -49,27 +49,27 @@ export function useJintanProfilesDataList({
 export function useCreateJintanProfilesData() {
   return useMutationWithInvalidation({
     mutationFn: createJintanProfilesData,
-    invalidateQueries: [jintanKeys.profilesData.all],
+    invalidateQueries: [jintanKeys.profilesData.all, jintanKeys.monthlyReport.all],
   })
 }
 
 export function useImportJintanProfilesData() {
   return useMutationWithInvalidation({
     mutationFn: createJintanProfilesDataBatch,
-    invalidateQueries: [jintanKeys.profilesData.all],
+    invalidateQueries: [jintanKeys.profilesData.all, jintanKeys.monthlyReport.all],
   })
 }
 
 export function useUpdateJintanProfilesData() {
   return useMutationWithInvalidation({
     mutationFn: updateJintanProfilesData,
-    invalidateQueries: [jintanKeys.profilesData.all],
+    invalidateQueries: [jintanKeys.profilesData.all, jintanKeys.monthlyReport.all],
   })
 }
 
 export function useDeleteJintanProfilesData() {
   return useMutationWithInvalidation({
     mutationFn: deleteJintanProfilesData,
-    invalidateQueries: [jintanKeys.profilesData.all],
+    invalidateQueries: [jintanKeys.profilesData.all, jintanKeys.monthlyReport.all],
   })
 }

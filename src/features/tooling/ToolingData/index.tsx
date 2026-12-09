@@ -493,6 +493,7 @@ export default function ToolingDataPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <ToolingDataTable

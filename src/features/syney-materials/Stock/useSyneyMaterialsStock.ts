@@ -52,30 +52,38 @@ export function useSyneyMaterialsStockList(
   })
 }
 
-/** 详情抽屉内单个库存行的出入库记录 */
+/** 详情抽屉内单个材料的出入库记录 */
 export function useSyneyMaterialsStockRecords(
   direction: SyneyMaterialsStockDirection,
   {
     inventoryId,
+    materialDataId,
     page,
     pageSize = SYNEY_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
   }: {
-    inventoryId: string
+    inventoryId?: string
+    materialDataId?: string
     page: number
     pageSize?: number
   },
 ) {
   return useQuery({
-    queryKey: syneyMaterialsKeys
-      .stock(direction)
-      .byInventory({ inventoryId, page, pageSize }),
+    queryKey: materialDataId
+      ? syneyMaterialsKeys
+          .stock(direction)
+          .byData({ materialDataId, page, pageSize })
+      : syneyMaterialsKeys
+          .stock(direction)
+          .byInventory({ inventoryId: inventoryId ?? '', page, pageSize }),
     queryFn: ({ signal }) =>
       getSyneyMaterialsStockList(direction, {
         page,
         pageSize,
         inventoryId,
+        materialDataId,
         signal,
       }),
+    enabled: Boolean(materialDataId || inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

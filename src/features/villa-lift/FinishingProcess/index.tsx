@@ -234,6 +234,7 @@ export default function FinishingProcessPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <FinishingProcessTable

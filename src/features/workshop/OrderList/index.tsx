@@ -499,7 +499,7 @@ export default function WorkshopOrderList() {
               ref={tableContainerRef}
               className="min-h-0 flex-1 overflow-hidden"
             >
-              <TableState loading={isLoading && !data} error={error} onRetry={refetch}>
+              <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
                 <WorkshopOrderTable
                   loading={isLoading}
                   data={data?.items || []}

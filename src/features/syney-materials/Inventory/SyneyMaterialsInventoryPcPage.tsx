@@ -204,7 +204,7 @@ export default function SyneyMaterialsInventoryPcPage() {
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden"
       >
         <div className="min-h-0 flex-1 overflow-hidden">
-          <TableState loading={isLoading && !data} error={error} onRetry={refetch}>
+          <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
             <SyneyMaterialsInventoryTable
               loading={isLoading}
               data={data?.items || []}

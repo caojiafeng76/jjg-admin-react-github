@@ -250,6 +250,7 @@ export default function PackagingEmployeeListPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <EmployeeTable

@@ -98,6 +98,12 @@ export interface JintanStockByInventoryKeyParams {
   pageSize: number
 }
 
+export interface JintanStockByDataKeyParams {
+  dataId: string
+  page: number
+  pageSize: number
+}
+
 function normalizeKeyword(keyword?: string): string {
   return keyword?.trim() ?? ''
 }
@@ -195,6 +201,16 @@ export const jintanKeys = {
           pageSize: params.pageSize,
         },
       ] as const,
+    byData: (params: JintanStockByDataKeyParams) =>
+      [
+        PARTS_STOCK_IN_ROOT,
+        'by-data',
+        {
+          dataId: params.dataId,
+          page: params.page,
+          pageSize: params.pageSize,
+        },
+      ] as const,
     list: (params: JintanPartsStockInListKeyParams) =>
       [
         PARTS_STOCK_IN_ROOT,
@@ -216,6 +232,16 @@ export const jintanKeys = {
         'by-inventory',
         {
           inventoryId: params.inventoryId,
+          page: params.page,
+          pageSize: params.pageSize,
+        },
+      ] as const,
+    byData: (params: JintanStockByDataKeyParams) =>
+      [
+        PARTS_STOCK_OUT_ROOT,
+        'by-data',
+        {
+          dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
         },
@@ -286,6 +312,16 @@ export const jintanKeys = {
           pageSize: params.pageSize,
         },
       ] as const,
+    byData: (params: JintanStockByDataKeyParams) =>
+      [
+        PROFILES_STOCK_IN_ROOT,
+        'by-data',
+        {
+          dataId: params.dataId,
+          page: params.page,
+          pageSize: params.pageSize,
+        },
+      ] as const,
     list: (params: JintanProfilesStockInListKeyParams) =>
       [
         PROFILES_STOCK_IN_ROOT,
@@ -306,6 +342,16 @@ export const jintanKeys = {
         'by-inventory',
         {
           inventoryId: params.inventoryId,
+          page: params.page,
+          pageSize: params.pageSize,
+        },
+      ] as const,
+    byData: (params: JintanStockByDataKeyParams) =>
+      [
+        PROFILES_STOCK_OUT_ROOT,
+        'by-data',
+        {
+          dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
         },
@@ -375,6 +421,16 @@ export const jintanKeys = {
           pageSize: params.pageSize,
         },
       ] as const,
+    byData: (params: JintanStockByDataKeyParams) =>
+      [
+        MATERIALS_STOCK_IN_ROOT,
+        'by-data',
+        {
+          dataId: params.dataId,
+          page: params.page,
+          pageSize: params.pageSize,
+        },
+      ] as const,
     list: (params: JintanMaterialsStockInListKeyParams) =>
       [
         MATERIALS_STOCK_IN_ROOT,
@@ -395,6 +451,16 @@ export const jintanKeys = {
         'by-inventory',
         {
           inventoryId: params.inventoryId,
+          page: params.page,
+          pageSize: params.pageSize,
+        },
+      ] as const,
+    byData: (params: JintanStockByDataKeyParams) =>
+      [
+        MATERIALS_STOCK_OUT_ROOT,
+        'by-data',
+        {
+          dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
         },

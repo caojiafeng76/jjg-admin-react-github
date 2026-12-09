@@ -62,6 +62,7 @@ export function useWorkshopMiscMaterialsInventoryOptions(keyword?: string) {
   return useQuery({
     queryKey: workshopMiscMaterialsKeys.inventory.options(keyword),
     queryFn: () => getWorkshopMiscMaterialsInventoryOptions(keyword),
+    placeholderData: keepPreviousData,
     ...queryConfig.list,
   })
 }
@@ -73,18 +74,24 @@ export function useWorkshopMiscMaterialsAdjustments({
   page,
   pageSize = WORKSHOP_MISC_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
 }: {
-  inventoryId: string
+  inventoryId?: string
   page: number
   pageSize?: number
 }) {
   return useQuery({
     queryKey: workshopMiscMaterialsKeys.inventory.adjustments({
-      inventoryId,
+      inventoryId: inventoryId ?? '',
       page,
       pageSize,
     }),
     queryFn: ({ signal }) =>
-      getWorkshopMiscMaterialsAdjustmentList({ inventoryId, page, pageSize, signal }),
+      getWorkshopMiscMaterialsAdjustmentList({
+        inventoryId: inventoryId as string,
+        page,
+        pageSize,
+        signal,
+      }),
+    enabled: Boolean(inventoryId),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

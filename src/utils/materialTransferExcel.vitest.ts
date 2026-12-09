@@ -2,27 +2,13 @@ import type {
   MaterialTransferOrderProgress,
   MaterialTransferWithEmployee,
 } from '@/services/apiMaterialTransfers'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import * as XLSX from 'xlsx-js-style'
-import { exportMaterialTransfersToExcel } from './materialTransferExcel'
-
-const writeFileMock = vi.hoisted(() => vi.fn())
-
-vi.mock('xlsx-js-style', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>()
-  const xlsx = (actual.default ?? actual) as typeof import('xlsx-js-style')
-
-  return {
-    ...actual,
-    ...xlsx,
-    default: {
-      ...xlsx,
-      writeFile: writeFileMock,
-    },
-    writeFile: writeFileMock,
-  }
-})
+import {
+  buildMaterialTransfersExcelBuffer,
+  createMaterialTransfersWorkbook,
+} from './materialTransferExcelWorkbook'
 
 function createRecord(
   id: string,
@@ -75,11 +61,7 @@ function createProgress(
   }
 }
 
-describe('exportMaterialTransfersToExcel', () => {
-  beforeEach(() => {
-    writeFileMock.mockClear()
-  })
-
+describe('materialTransferExcelWorkbook', () => {
   it('exports order appearance and leaves missing values empty', () => {
     const records = [
       {
@@ -90,9 +72,7 @@ describe('exportMaterialTransfersToExcel', () => {
       createRecord('002', 8),
     ]
 
-    exportMaterialTransfersToExcel(records)
-
-    const workbook = writeFileMock.mock.calls[0]?.[0]
+    const workbook = createMaterialTransfersWorkbook(records)
     const worksheet = workbook.Sheets['物料转移单']
     expect(worksheet.S2?.v).toBe('表面处理')
     expect(worksheet.T2?.v).toBe('颜色')
@@ -103,12 +83,10 @@ describe('exportMaterialTransfersToExcel', () => {
   })
 
   it('adds a final total row for transfer quantity', () => {
-    exportMaterialTransfersToExcel([
+    const workbook = createMaterialTransfersWorkbook([
       createRecord('001', 12),
       createRecord('002', 8),
     ])
-
-    const workbook = vi.mocked(XLSX.writeFile).mock.calls[0][0] as XLSX.WorkBook
     const worksheet = workbook.Sheets[workbook.SheetNames[0]]
 
     expect(worksheet.F5?.v).toBe('合计')
@@ -116,18 +94,17 @@ describe('exportMaterialTransfersToExcel', () => {
     expect(worksheet.G5?.v).toBe(20)
   })
 
-  it('writes order progress and status from the provided map', () => {
+  it('writes order progress and status from the provided map and entries', () => {
     const progressMap = new Map<string, MaterialTransferOrderProgress>([
       ['P-001', createProgress(120, 100)],
       ['P-002', createProgress(50, 200)],
     ])
 
-    exportMaterialTransfersToExcel(
+    const buffer = buildMaterialTransfersExcelBuffer(
       [createRecord('001', 120, 'P-001'), createRecord('002', 50, 'P-002')],
-      progressMap,
+      Array.from(progressMap.entries()),
     )
-
-    const workbook = vi.mocked(XLSX.writeFile).mock.calls[0][0] as XLSX.WorkBook
+    const workbook = XLSX.read(buffer, { type: 'array' })
     const worksheet = workbook.Sheets[workbook.SheetNames[0]]
 
     expect(worksheet.Q3?.v).toBe('120.0%')
@@ -137,9 +114,9 @@ describe('exportMaterialTransfersToExcel', () => {
   })
 
   it('leaves order progress and status empty when map is missing entries', () => {
-    exportMaterialTransfersToExcel([createRecord('001', 10, 'P-001')])
-
-    const workbook = vi.mocked(XLSX.writeFile).mock.calls[0][0] as XLSX.WorkBook
+    const workbook = createMaterialTransfersWorkbook([
+      createRecord('001', 10, 'P-001'),
+    ])
     const worksheet = workbook.Sheets[workbook.SheetNames[0]]
 
     expect(worksheet.Q3?.v).toBe('')
@@ -147,7 +124,7 @@ describe('exportMaterialTransfersToExcel', () => {
   })
 
   it('adds a summary worksheet that groups the same product in the same workshop', () => {
-    exportMaterialTransfersToExcel([
+    const workbook = createMaterialTransfersWorkbook([
       createRecord('001', 12, 'P-001'),
       {
         ...createRecord('002', 8, 'P-001'),
@@ -159,8 +136,6 @@ describe('exportMaterialTransfersToExcel', () => {
       },
       createRecord('004', 7, 'P-002'),
     ])
-
-    const workbook = vi.mocked(XLSX.writeFile).mock.calls[0][0] as XLSX.WorkBook
     const worksheet = workbook.Sheets['汇总表']
 
     expect(workbook.SheetNames).toEqual(['物料转移单', '汇总表'])

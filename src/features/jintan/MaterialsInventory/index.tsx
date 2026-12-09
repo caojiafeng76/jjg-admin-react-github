@@ -304,6 +304,7 @@ export default function JintanMaterialsInventoryPage() {
           <TableState
             loading={isLoading && !data}
             error={error}
+            hasData={Boolean(data)}
             onRetry={refetch}
           >
             <JintanMaterialsInventoryTable

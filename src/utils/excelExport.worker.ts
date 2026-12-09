@@ -3,7 +3,26 @@
 import type {
   ExcelExportWorkerRequest,
   ExcelExportWorkerResponse,
+  ExcelExportWorkerResult,
 } from './excelExportWorker'
+import {
+  buildAttendanceLateEarlyExcelBuffer,
+  buildAttendanceMonthlyExcelBuffer,
+  getAttendanceLateEarlyExportFilename,
+  getAttendanceMonthlyExportFilename,
+} from './attendanceMonthlyExcelWorkbook'
+import {
+  buildCostAccountingExcelBuffer,
+  getCostAccountingExportFilename,
+} from './costAccountingExcelWorkbook'
+import {
+  buildMaterialTransfersExcelBuffer,
+  getMaterialTransfersExportFilename,
+} from './materialTransferExcelWorkbook'
+import {
+  buildOrderStatusDashboardExcelBuffer,
+  getOrderStatusDashboardExportFilename,
+} from './orderStatusDashboardExcelWorkbook'
 import {
   buildProductionDailyReportExcelBuffer,
   getProductionDailyReportExportFilename,
@@ -12,9 +31,19 @@ import {
   buildProductionOrderExcelBuffer,
   getProductionOrderExportFilename,
 } from './productionOrderExcelWorkbook'
+import {
+  buildProductionScheduledPlanExcelBuffer,
+  getProductionScheduledPlanExportFilename,
+} from './productionSchedulingPlanExcelWorkbook'
+import {
+  buildWorkbookBuffer as buildYoumaiFinishedGoodsStockOutExcelBuffer,
+  getYoumaiFinishedGoodsStockOutExportFilename,
+} from './youmaiFinishedGoodsStockOutWorkbook'
 
 // 所有 Excel 导出共用一个 Worker，xlsx-js-style 只打包一份
-function buildExcel(request: ExcelExportWorkerRequest) {
+async function buildExcel(
+  request: ExcelExportWorkerRequest,
+): Promise<ExcelExportWorkerResult> {
   switch (request.kind) {
     case 'productionOrder':
       return {
@@ -26,12 +55,77 @@ function buildExcel(request: ExcelExportWorkerRequest) {
         buffer: buildProductionDailyReportExcelBuffer(request.rows),
         filename: getProductionDailyReportExportFilename(),
       }
+    case 'orderStatusDashboard': {
+      const exportedAt = request.options?.exportedAtMs !== undefined
+        ? new Date(request.options.exportedAtMs)
+        : new Date()
+      return {
+        buffer: buildOrderStatusDashboardExcelBuffer(
+          request.rows,
+          request.jobColumns,
+          request.startIndex,
+          {
+            exportedAt,
+            tabLabel: request.options?.tabLabel,
+          },
+        ),
+        filename: getOrderStatusDashboardExportFilename(
+          request.rows.length,
+          exportedAt,
+        ),
+      }
+    }
+    case 'attendanceMonthly':
+      return {
+        buffer: buildAttendanceMonthlyExcelBuffer(
+          request.rows,
+          request.year,
+          request.month,
+        ),
+        filename: getAttendanceMonthlyExportFilename(
+          request.year,
+          request.month,
+        ),
+      }
+    case 'attendanceLateEarly':
+      return {
+        buffer: buildAttendanceLateEarlyExcelBuffer(
+          request.data,
+          request.dateRange,
+        ),
+        filename: getAttendanceLateEarlyExportFilename(request.dateRange),
+      }
+    case 'costAccounting':
+      return {
+        buffer: buildCostAccountingExcelBuffer(request.records),
+        filename: getCostAccountingExportFilename(),
+      }
+    case 'productionScheduledPlan':
+      return {
+        buffer: buildProductionScheduledPlanExcelBuffer(request.orders),
+        filename: getProductionScheduledPlanExportFilename(),
+      }
+    case 'materialTransfer':
+      return {
+        buffer: buildMaterialTransfersExcelBuffer(
+          request.records,
+          request.orderProgressEntries,
+        ),
+        filename: getMaterialTransfersExportFilename(),
+      }
+    case 'youmaiFinishedGoodsStockOut':
+      return {
+        buffer: await buildYoumaiFinishedGoodsStockOutExcelBuffer(request.items),
+        filename: getYoumaiFinishedGoodsStockOutExportFilename(
+          request.items.length,
+        ),
+      }
   }
 }
 
-self.onmessage = (event: MessageEvent<ExcelExportWorkerRequest>) => {
+self.onmessage = async (event: MessageEvent<ExcelExportWorkerRequest>) => {
   try {
-    const { buffer, filename } = buildExcel(event.data)
+    const { buffer, filename } = await buildExcel(event.data)
     const response: ExcelExportWorkerResponse = { buffer, filename }
 
     self.postMessage(response, [buffer])

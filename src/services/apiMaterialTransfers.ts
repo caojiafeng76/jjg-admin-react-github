@@ -27,6 +27,16 @@ export {
 export * from './apiMaterialTransfersTypes'
 
 const MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE = 1000
+const SALES_ORDER_PROJECT_NO_CHUNK_SIZE = 100
+
+function chunkProjectNos(projectNos: string[], chunkSize = SALES_ORDER_PROJECT_NO_CHUNK_SIZE) {
+  const unique = [...new Set(projectNos.map(item => item.trim()).filter(Boolean))]
+  const chunks: string[][] = []
+  for (let offset = 0; offset < unique.length; offset += chunkSize) {
+    chunks.push(unique.slice(offset, offset + chunkSize))
+  }
+  return chunks
+}
 
 export interface MaterialTransferFilterOptions {
   projectNos: string[]
@@ -83,19 +93,16 @@ async function attachOrderAppearance(
   rows: MaterialTransferWithEmployee[],
   signal?: AbortSignal,
 ): Promise<MaterialTransferWithEmployee[]> {
-  const projectNos = [
-    ...new Set(rows.map(row => row.project_no.trim()).filter(Boolean)),
-  ]
   const appearance = new Map<
     string,
     { product_category: string | null, color_name: string | null }
   >()
 
-  for (let offset = 0; offset < projectNos.length; offset += 100) {
+  for (const chunk of chunkProjectNos(rows.map(row => row.project_no))) {
     let query = supabase
       .from('sales_orders')
       .select('project_no, product_category, color_name')
-      .in('project_no', projectNos.slice(offset, offset + 100))
+      .in('project_no', chunk)
 
     if (signal) {
       query = query.abortSignal(signal)
@@ -467,31 +474,34 @@ export async function getOrderQuantitiesByProjectNos(
   signal?: AbortSignal,
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>()
-  if (projectNos.length === 0)
+  const chunks = chunkProjectNos(projectNos)
+  if (chunks.length === 0)
     return map
 
-  let query = supabase
-    .from('sales_orders')
-    .select('project_no, order_quantity')
-    .in('project_no', projectNos)
+  for (const chunk of chunks) {
+    let query = supabase
+      .from('sales_orders')
+      .select('project_no, order_quantity')
+      .in('project_no', chunk)
 
-  if (signal) {
-    query = query.abortSignal(signal)
-  }
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
 
-  const { data, error } = await query
+    const { data, error } = await query
 
-  if (error) {
-    throw handleApiError(error, '获取订单数量失败')
-  }
+    if (error) {
+      throw handleApiError(error, '获取订单数量失败')
+    }
 
-  for (const row of data || []) {
-    if (!row.project_no)
-      continue
-    const key = row.project_no.trim()
-    if (!key)
-      continue
-    map.set(key, Number(row.order_quantity ?? 0))
+    for (const row of data || []) {
+      if (!row.project_no)
+        continue
+      const key = row.project_no.trim()
+      if (!key)
+        continue
+      map.set(key, Number(row.order_quantity ?? 0))
+    }
   }
 
   return map

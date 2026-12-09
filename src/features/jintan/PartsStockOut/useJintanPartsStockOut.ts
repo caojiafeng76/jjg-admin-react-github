@@ -56,6 +56,7 @@ export function useCreateJintanPartsStockOut() {
     invalidateQueries: [
       jintanKeys.partsStockOut.all,
       jintanKeys.partsInventory.all,
+      jintanKeys.monthlyReport.all,
     ],
   })
 }
@@ -72,6 +73,7 @@ export function useDeleteJintanPartsStockOut() {
     invalidateQueries: [
       jintanKeys.partsStockOut.all,
       jintanKeys.partsInventory.all,
+      jintanKeys.monthlyReport.all,
     ],
   })
 }

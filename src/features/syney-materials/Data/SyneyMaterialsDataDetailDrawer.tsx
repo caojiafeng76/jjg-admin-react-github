@@ -149,32 +149,37 @@ export default function SyneyMaterialsDataDetailDrawer({
   )
 
   const tabItems = useMemo<NonNullable<TabsProps['items']>>(() => {
-    if (!inventory)
+    if (!record)
       return []
     const items: NonNullable<TabsProps['items']> = []
     if (canStockIn) {
       items.push({
         key: 'stock-in',
         label: '入库记录',
-        children: <SyneyMaterialsStockRecordsTab direction="in" inventoryId={inventory.id} />,
+        children: <SyneyMaterialsStockRecordsTab direction="in" materialDataId={record.id} />,
       })
     }
     if (canStockOut) {
       items.push({
         key: 'stock-out',
         label: '出库记录',
-        children: <SyneyMaterialsStockRecordsTab direction="out" inventoryId={inventory.id} />,
+        children: <SyneyMaterialsStockRecordsTab direction="out" materialDataId={record.id} />,
       })
     }
     if (canViewInventory) {
       items.push({
         key: 'adjustments',
         label: '调整记录',
-        children: <SyneyMaterialsAdjustmentRecordsTab inventoryId={inventory.id} />,
+        children: (
+          <SyneyMaterialsAdjustmentRecordsTab
+            inventoryId={inventory?.id}
+            isInventoryLoading={isInventoryLoading}
+          />
+        ),
       })
     }
     return items
-  }, [canStockIn, canStockOut, canViewInventory, inventory])
+  }, [canStockIn, canStockOut, canViewInventory, inventory?.id, isInventoryLoading, record])
 
   const stockMode = quickMode === 'in' || quickMode === 'out' ? quickMode : null
   const stockMutationPending = stockMode === 'in'

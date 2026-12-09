@@ -66,6 +66,7 @@ export function usePrecisionCuttingTransferQuantityStats({
       filters || null,
     ],
     queryFn: () => getPrecisionCuttingTransferQuantityStats({ ids, filters }),
+    placeholderData: keepPreviousData,
     enabled,
     ...queryConfig.list,
   })

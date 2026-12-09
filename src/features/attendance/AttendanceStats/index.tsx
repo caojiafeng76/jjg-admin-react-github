@@ -210,6 +210,7 @@ function ShiftStatsTab({ searchParams }: { searchParams: SearchParams }) {
       <TableState
         loading={isLoading && !data}
         error={error}
+        hasData={Boolean(data)}
         onRetry={refetch}
       >
         <Table<AttendanceShiftStat>
@@ -248,6 +249,7 @@ function LateEarlyTab({ searchParams }: { searchParams: SearchParams }) {
       <TableState
         loading={isLoading && !data}
         error={error}
+        hasData={Boolean(data)}
         onRetry={refetch}
       >
         <Table<AttendanceLateEarlyStat>
@@ -298,7 +300,7 @@ export default function AttendanceStatsPage() {
         messageApi.warning('暂无迟到/早退数据')
         return
       }
-      exportAttendanceLateEarlyExcel(rows, {
+      await exportAttendanceLateEarlyExcel(rows, {
         startDate: searchParams.startDate,
         endDate: searchParams.endDate,
       })
@@ -338,7 +340,7 @@ export default function AttendanceStatsPage() {
         messageApi.warning('该月暂无出勤数据')
         return
       }
-      exportAttendanceMonthlyExcel(rows, year, month)
+      await exportAttendanceMonthlyExcel(rows, year, month)
       messageApi.success('导出成功')
     }
     catch (e) {

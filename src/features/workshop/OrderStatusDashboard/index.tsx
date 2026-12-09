@@ -399,7 +399,7 @@ export default function OrderStatusDashboard() {
       </div>
 
       <div className="[container-type:size] min-h-0 flex-1 overflow-auto">
-        <TableState loading={isLoading && !data} error={error} onRetry={handleRefetch}>
+        <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={handleRefetch}>
           <Table<OrderStatusDashboardItem>
             rowKey="id"
             bordered

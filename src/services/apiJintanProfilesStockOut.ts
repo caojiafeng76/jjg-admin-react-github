@@ -31,6 +31,7 @@ export async function getJintanProfilesStockOutList({
   filters,
   itemType,
   inventoryId,
+  profileDataId,
   signal,
 }: {
   page: number
@@ -38,16 +39,29 @@ export async function getJintanProfilesStockOutList({
   filters?: JintanSearchFilters
   itemType?: JintanItemType
   inventoryId?: string
+  profileDataId?: string
   signal?: AbortSignal
 }): Promise<{ items: JintanProfilesStockOut[], total: number }> {
   let query = supabase
     .from('jintan_profiles_stock_out')
-    .select('*', { count: 'exact' })
+    .select(
+      (profileDataId
+        ? '*, inventory:jintan_profiles_inventory!inner(profile_data_id)'
+        : '*') as '*',
+      { count: 'exact' },
+    )
   query = applyJintanSearchFilters(query, filters, JINTAN_PROFILES_SEARCH_FIELDS)
   if (itemType)
     query = query.eq('item_type', itemType)
   if (inventoryId)
     query = query.eq('inventory_id', inventoryId)
+  if (profileDataId) {
+    query = (
+      query as typeof query & {
+        eq: (column: string, value: string) => typeof query
+      }
+    ).eq('inventory.profile_data_id', profileDataId)
+  }
   if (signal)
     query = query.abortSignal(signal)
 
@@ -57,7 +71,11 @@ export async function getJintanProfilesStockOutList({
 
   if (error)
     throw handleApiError(error, '获取型材出库列表失败')
-  return { items: (data ?? []) as JintanProfilesStockOut[], total: count ?? 0 }
+  const rows = (data ?? []) as (JintanProfilesStockOut & { inventory?: unknown })[]
+  const items: JintanProfilesStockOut[] = profileDataId
+    ? rows.map(({ inventory: _inventory, ...item }) => item)
+    : rows
+  return { items, total: count ?? 0 }
 }
 
 export async function createJintanProfilesStockOut(
