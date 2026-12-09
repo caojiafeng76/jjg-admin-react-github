@@ -227,8 +227,9 @@ export async function getOrderStatusDashboardRaw({
         .filter((projectNo): projectNo is string => Boolean(projectNo)),
     ),
   )
-  const packagingRows
-    = projectNos.length > 0
+  const packagingRows = Array.isArray(rpcResult.packagingRows)
+    ? rpcResult.packagingRows
+    : projectNos.length > 0
       ? await getPackagingWorkOrderRowsByProjectNos({ projectNos, signal })
       : []
 

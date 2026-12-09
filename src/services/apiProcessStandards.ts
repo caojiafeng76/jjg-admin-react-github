@@ -268,10 +268,7 @@ export async function getStandardSeconds({
 }
 
 export async function getModels(signal?: AbortSignal) {
-  let query = supabase
-    .from('process_standards')
-    .select('model')
-    .order('model', { ascending: true })
+  let query = supabase.rpc('get_process_standard_models')
 
   if (signal) {
     query = query.abortSignal(signal)
@@ -283,10 +280,7 @@ export async function getModels(signal?: AbortSignal) {
     throw handleApiError(error, '获取型号列表失败')
   }
 
-  const uniqueModels = Array.from(
-    new Set((data || []).map(item => item.model)),
-  )
-  return uniqueModels as string[]
+  return Array.from(new Set(data || []))
 }
 
 // PostgREST 默认 db-max-rows 为 1000，单次查询会截断生产中订单选项，

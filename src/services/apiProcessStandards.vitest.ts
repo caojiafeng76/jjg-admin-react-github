@@ -67,6 +67,28 @@ vi.mock('./supabase', () => ({
 
       return builder
     },
+    rpc: (fn: string, params?: Record<string, unknown>) => {
+      const response = database.responses.shift() ?? {
+        data: [],
+        error: null,
+      }
+      database.calls.push({
+        args: params ? [params] : [],
+        method: 'rpc',
+        table: fn,
+      })
+      const builder = {} as QueryBuilder & {
+        abortSignal?: (...args: unknown[]) => QueryBuilder
+      }
+      builder.abortSignal = (...args: unknown[]) => {
+        database.calls.push({ args, method: 'abortSignal', table: fn })
+        return builder
+      }
+      builder.then = (resolve, reject) =>
+        Promise.resolve(response).then(resolve, reject)
+
+      return builder
+    },
   },
 }))
 
@@ -187,10 +209,11 @@ describe('apiProcessStandards', () => {
 
   it('deduplicates the model list and translates query errors', async () => {
     enqueue({
-      data: [{ model: 'M-1' }, { model: 'M-2' }, { model: 'M-1' }],
+      data: ['M-1', 'M-2', 'M-1'],
       error: null,
     })
     await expect(getModels()).resolves.toEqual(['M-1', 'M-2'])
+    expect(callsFor('rpc')[0]?.table).toBe('get_process_standard_models')
 
     enqueue({ data: null, error: { message: 'offline' } })
     await expect(getModels()).rejects.toThrow('获取型号列表失败: offline')

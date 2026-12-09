@@ -9,9 +9,7 @@ import {
   createMaterialTransfer,
   deleteMaterialTransfers,
   getMaterialTransferById,
-  getMaterialTransferLengths,
-  getMaterialTransferModels,
-  getMaterialTransferProjectNos,
+  getMaterialTransferFilterOptions,
   getMaterialTransferQuantityStats,
   getMaterialTransfers,
   getOrderQuantitiesByProjectNos,
@@ -95,24 +93,27 @@ export function useOrderProgressByProjectNos(
 
 export function useMaterialTransferProjectNos() {
   return useQuery({
-    queryKey: [MATERIAL_TRANSFERS_KEY, 'project-no-options'],
-    queryFn: ({ signal }) => getMaterialTransferProjectNos(signal),
+    queryKey: [MATERIAL_TRANSFERS_KEY, 'filter-options'],
+    queryFn: ({ signal }) => getMaterialTransferFilterOptions(signal),
+    select: data => data.projectNos,
     ...queryConfig.detail,
   })
 }
 
 export function useMaterialTransferModels() {
   return useQuery({
-    queryKey: [MATERIAL_TRANSFERS_KEY, 'model-options'],
-    queryFn: ({ signal }) => getMaterialTransferModels(signal),
+    queryKey: [MATERIAL_TRANSFERS_KEY, 'filter-options'],
+    queryFn: ({ signal }) => getMaterialTransferFilterOptions(signal),
+    select: data => data.productModels,
     ...queryConfig.detail,
   })
 }
 
 export function useMaterialTransferLengths() {
   return useQuery({
-    queryKey: [MATERIAL_TRANSFERS_KEY, 'length-options'],
-    queryFn: ({ signal }) => getMaterialTransferLengths(signal),
+    queryKey: [MATERIAL_TRANSFERS_KEY, 'filter-options'],
+    queryFn: ({ signal }) => getMaterialTransferFilterOptions(signal),
+    select: data => data.lengths,
     ...queryConfig.detail,
   })
 }

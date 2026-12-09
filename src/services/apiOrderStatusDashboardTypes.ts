@@ -116,6 +116,7 @@ export interface OrderStatusDashboardRpcResult {
   items?: OrderStatusDashboardRpcItem[]
   kpis?: Partial<OrderStatusDashboardKpis>
   materialTransferCount?: number
+  packagingRows?: PackagingDashboardWorkOrderRow[]
   productionItemCount?: number
   total?: number
 }

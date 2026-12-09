@@ -10,7 +10,7 @@ import {
 export function useMachineRuntimeDetail(filters: MachineRuntimeFilters) {
   return useQuery({
     queryKey: ['machine-runtime-detail', filters],
-    queryFn: () => getMachineRuntimeItems(filters),
+    queryFn: ({ signal }) => getMachineRuntimeItems({ ...filters, signal }),
     placeholderData: keepPreviousData,
     ...queryConfig.list,
   })

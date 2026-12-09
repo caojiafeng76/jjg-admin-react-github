@@ -24,14 +24,22 @@ export type ProductionOrderItem = ProductionOrderItemRowBase
   & ProductionOrderItemExtraFields & {
     data_category: ProductionOrderDataCategory
   }
-export type ProductionOrderItemInsert = ProductionOrderItemInsertBase
-  & Partial<ProductionOrderItemExtraFields> & {
-    data_category?: ProductionOrderDataCategory
-  }
-export type ProductionOrderItemUpdate = ProductionOrderItemUpdateBase
-  & Partial<ProductionOrderItemExtraFields> & {
-    data_category?: ProductionOrderDataCategory
-  }
+export type ProductionOrderItemInsert = Omit<
+  ProductionOrderItemInsertBase,
+  'defect_hours' | 'qualified_hours'
+> & Partial<ProductionOrderItemExtraFields> & {
+  data_category?: ProductionOrderDataCategory
+  defect_hours?: number | null
+  qualified_hours?: number | null
+}
+export type ProductionOrderItemUpdate = Omit<
+  ProductionOrderItemUpdateBase,
+  'defect_hours' | 'qualified_hours'
+> & Partial<ProductionOrderItemExtraFields> & {
+  data_category?: ProductionOrderDataCategory
+  defect_hours?: number | null
+  qualified_hours?: number | null
+}
 
 type ProductionOrderItemInsertPayload = ProductionOrderItemInsertBase
   & Partial<ProductionOrderItemExtraFields>
@@ -239,8 +247,14 @@ async function resolveProductionOrderItemStandardSeconds<
 function buildProductionOrderItemInsertPayload(
   values: ProductionOrderItemInsert,
 ): ProductionOrderItemInsertPayload {
+  const {
+    defect_hours: _defectHours,
+    qualified_hours: _qualifiedHours,
+    ...rest
+  } = values
+
   return {
-    ...values,
+    ...rest,
     outsource_defect_quantity: Number(values.outsource_defect_quantity ?? 0),
     outsource_defect_reason: values.outsource_defect_reason ?? null,
     outsource_unit: values.outsource_unit ?? null,
@@ -252,8 +266,14 @@ function buildProductionOrderItemInsertPayload(
 function buildProductionOrderItemUpdatePayload(
   values: ProductionOrderItemUpdate,
 ): ProductionOrderItemUpdatePayload {
+  const {
+    defect_hours: _defectHours,
+    qualified_hours: _qualifiedHours,
+    ...rest
+  } = values
+
   return {
-    ...values,
+    ...rest,
     ...(values.outsource_defect_quantity !== undefined
       ? {
           outsource_defect_quantity: Number(values.outsource_defect_quantity),

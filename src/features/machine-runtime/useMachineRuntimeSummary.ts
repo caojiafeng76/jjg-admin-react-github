@@ -12,7 +12,7 @@ export function useMachineRuntimeSummary(
 ) {
   return useQuery({
     queryKey: ['machine-runtime-summary', filters],
-    queryFn: () => getMachineRuntimeSummary(filters),
+    queryFn: ({ signal }) => getMachineRuntimeSummary(filters, signal),
     placeholderData: keepPreviousData,
     ...queryConfig.list,
   })

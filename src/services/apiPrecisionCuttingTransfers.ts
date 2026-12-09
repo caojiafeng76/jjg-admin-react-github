@@ -266,56 +266,43 @@ export async function getPrecisionCuttingTransferQuantityStats({
   ids?: string[]
   filters?: PrecisionCuttingTransferFilters
 } = {}): Promise<PrecisionCuttingTransferQuantityStats> {
-  const rows: Array<{ transfer_quantity: number | null }> = []
-
-  if (ids && ids.length > 0) {
-    const { data, error } = await getPrecisionCuttingTransfersQuery()
-      .select('id, transfer_quantity')
-      .in('id', ids)
-
-    if (error) {
-      throw handleApiError(error, '获取精切转移单数量统计失败')
-    }
-
-    rows.push(...((data || []) as Array<{ transfer_quantity: number | null }>))
-  }
-  else if (filters) {
-    let from = 0
-
-    while (true) {
-      const to = from + EXPORT_PAGE_SIZE - 1
-      let query = getPrecisionCuttingTransfersQuery()
-        .select('id, transfer_quantity')
-        .order('id', { ascending: true })
-        .range(from, to)
-
-      query = applyPrecisionCuttingTransferFilters(query, filters)
-
-      const { data, error } = await query
-
-      if (error) {
-        throw handleApiError(error, '获取精切转移单数量统计失败')
-      }
-
-      const pageRows = (data || []) as Array<{
-        transfer_quantity: number | null
-      }>
-      rows.push(...pageRows)
-
-      if (pageRows.length < EXPORT_PAGE_SIZE) {
-        break
-      }
-
-      from += EXPORT_PAGE_SIZE
+  if ((!ids || ids.length === 0) && !filters) {
+    return {
+      totalQuantity: 0,
+      totalRecords: 0,
     }
   }
+
+  const { data, error } = await supabase.rpc(
+    'get_precision_cutting_transfer_quantity_stats',
+    {
+      p_ids: ids && ids.length > 0 ? ids : undefined,
+      p_has_filters: Boolean(filters),
+      p_start_date: filters?.startDate
+        ? dayjs(filters.startDate).startOf('day').toISOString()
+        : undefined,
+      p_end_date_exclusive: filters?.endDate
+        ? dayjs(filters.endDate).add(1, 'day').startOf('day').toISOString()
+        : undefined,
+      p_project_no: filters?.projectNo || undefined,
+      p_product_model: filters?.productModel || undefined,
+      p_operator_name: filters?.operatorName || undefined,
+      p_target_workshop: filters?.targetWorkshop || undefined,
+      p_recipient_name: filters?.recipientName || undefined,
+      p_is_audited:
+        typeof filters?.isAudited === 'boolean' ? filters.isAudited : undefined,
+    },
+  )
+
+  if (error) {
+    throw handleApiError(error, '获取精切转移单数量统计失败')
+  }
+
+  const stats = (data || {}) as Partial<PrecisionCuttingTransferQuantityStats>
 
   return {
-    totalQuantity: rows.reduce(
-      (total: number, row) => total + Number(row.transfer_quantity || 0),
-      0,
-    ),
-    totalRecords: rows.length,
+    totalQuantity: Number(stats.totalQuantity || 0),
+    totalRecords: Number(stats.totalRecords || 0),
   }
 }
 

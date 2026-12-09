@@ -9,7 +9,9 @@ import type {
   ProjectTransferStats,
   TransferWorkshopStat,
 } from './apiMaterialTransfersTypes'
+import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
+import { normalizeSearchKeywords } from '@/utils/searchKeywords'
 import {
   applyMaterialTransferFilters,
   normalizeMaterialTransferInsertPayload,
@@ -26,112 +28,55 @@ export * from './apiMaterialTransfersTypes'
 
 const MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE = 1000
 
-export async function getMaterialTransferProjectNos(signal?: AbortSignal) {
-  const values = new Set<string>()
-  let from = 0
+export interface MaterialTransferFilterOptions {
+  projectNos: string[]
+  productModels: string[]
+  lengths: number[]
+}
 
-  while (true) {
-    const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-    let query = supabase
-      .from('material_transfers')
-      .select('project_no')
-      .not('project_no', 'is', null)
-      .order('project_no', { ascending: true })
-      .range(from, to)
+export async function getMaterialTransferFilterOptions(
+  signal?: AbortSignal,
+): Promise<MaterialTransferFilterOptions> {
+  let query = supabase.rpc('get_material_transfer_filter_options')
 
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error)
-      throw handleApiError(error, '获取项目号选项失败')
-
-    const rows = data || []
-    rows.forEach((item) => {
-      if (item.project_no)
-        values.add(item.project_no.trim())
-    })
-
-    if (rows.length < MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE)
-      break
-    from += MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE
+  if (signal) {
+    query = query.abortSignal(signal)
   }
 
-  return Array.from(values).sort((a, b) => a.localeCompare(b))
+  const { data, error } = await query
+
+  if (error) {
+    throw handleApiError(error, '获取物料转移单筛选项失败')
+  }
+
+  const payload = (data || {}) as Partial<MaterialTransferFilterOptions>
+
+  return {
+    projectNos: Array.isArray(payload.projectNos)
+      ? payload.projectNos.map(String)
+      : [],
+    productModels: Array.isArray(payload.productModels)
+      ? payload.productModels.map(String)
+      : [],
+    lengths: Array.isArray(payload.lengths)
+      ? payload.lengths.map(Number).filter(Number.isFinite)
+      : [],
+  }
+}
+
+export async function getMaterialTransferProjectNos(signal?: AbortSignal) {
+  const options = await getMaterialTransferFilterOptions(signal)
+  return options.projectNos
 }
 
 export async function getMaterialTransferModels(signal?: AbortSignal) {
-  const values = new Set<string>()
-  let from = 0
-
-  while (true) {
-    const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-    let query = supabase
-      .from('material_transfers')
-      .select('product_model')
-      .not('product_model', 'is', null)
-      .order('product_model', { ascending: true })
-      .range(from, to)
-
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error)
-      throw handleApiError(error, '获取型号选项失败')
-
-    const rows = data || []
-    rows.forEach((item) => {
-      if (item.product_model)
-        values.add(item.product_model.trim())
-    })
-
-    if (rows.length < MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE)
-      break
-    from += MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE
-  }
-
-  return Array.from(values).sort((a, b) => a.localeCompare(b))
+  const options = await getMaterialTransferFilterOptions(signal)
+  return options.productModels
 }
 
 export async function getMaterialTransferLengths(signal?: AbortSignal) {
-  const values = new Set<number>()
-  let from = 0
-
-  while (true) {
-    const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-    let query = supabase
-      .from('material_transfers')
-      .select('length_mm')
-      .not('length_mm', 'is', null)
-      .order('length_mm', { ascending: true })
-      .range(from, to)
-
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error)
-      throw handleApiError(error, '获取长度选项失败')
-
-    const rows = data || []
-    rows.forEach((item) => {
-      if (item.length_mm !== null)
-        values.add(item.length_mm as number)
-    })
-
-    if (rows.length < MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE)
-      break
-    from += MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE
-  }
-
-  return Array.from(values).sort((a, b) => a - b)
+  const options = await getMaterialTransferFilterOptions(signal)
+  return options.lengths
 }
 
 async function attachOrderAppearance(
@@ -320,68 +265,48 @@ export async function getMaterialTransferQuantityStats({
   filters?: MaterialTransferFilters
   signal?: AbortSignal
 } = {}): Promise<MaterialTransferQuantityStats> {
-  const rows: Array<{ transfer_quantity: number | null }> = []
-
-  if (ids && ids.length > 0) {
-    let query = supabase
-      .from('material_transfers')
-      .select('id, transfer_quantity')
-      .in('id', ids)
-
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error) {
-      throw handleApiError(error, '获取物料转移单数量统计失败')
-    }
-
-    rows.push(...((data || []) as Array<{ transfer_quantity: number | null }>))
-  }
-  else if (filters) {
-    let from = 0
-
-    while (true) {
-      const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-      let query = supabase
-        .from('material_transfers')
-        .select('id, transfer_quantity')
-        .order('id', { ascending: true })
-        .range(from, to)
-
-      query = applyMaterialTransferFilters(query, filters)
-
-      if (signal) {
-        query = query.abortSignal(signal)
-      }
-
-      const { data, error } = await query
-
-      if (error) {
-        throw handleApiError(error, '获取物料转移单数量统计失败')
-      }
-
-      const pageRows = (data || []) as Array<{
-        transfer_quantity: number | null
-      }>
-      rows.push(...pageRows)
-
-      if (pageRows.length < MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE) {
-        break
-      }
-
-      from += MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE
+  if ((!ids || ids.length === 0) && !filters) {
+    return {
+      totalQuantity: 0,
+      totalRecords: 0,
     }
   }
+
+  let query = supabase.rpc('get_material_transfer_quantity_stats', {
+    p_ids: ids && ids.length > 0 ? ids : undefined,
+    p_has_filters: Boolean(filters),
+    p_start_date: filters?.startDate
+      ? dayjs(filters.startDate).startOf('day').toISOString()
+      : undefined,
+    p_end_date_exclusive: filters?.endDate
+      ? dayjs(filters.endDate).add(1, 'day').startOf('day').toISOString()
+      : undefined,
+    p_project_nos: normalizeSearchKeywords(filters?.projectNo),
+    p_product_models: normalizeSearchKeywords(filters?.productModel),
+    p_customer_models: normalizeSearchKeywords(filters?.customerModel),
+    p_lengths: filters?.length_mm?.length ? filters.length_mm : undefined,
+    p_employee_id: filters?.employeeId || undefined,
+    p_target_workshop: filters?.targetWorkshop || undefined,
+    p_recipient_name: filters?.recipientName || undefined,
+    p_is_audited:
+      typeof filters?.isAudited === 'boolean' ? filters.isAudited : undefined,
+  })
+
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
+
+  const { data, error } = await query
+
+  if (error) {
+    throw handleApiError(error, '获取物料转移单数量统计失败')
+  }
+
+  const stats = (data || {}) as Partial<MaterialTransferQuantityStats>
 
   return {
-    totalQuantity: rows.reduce(
-      (total, row) => total + Number(row.transfer_quantity || 0),
-      0,
-    ),
-    totalRecords: rows.length,
+    totalQuantity: Number(stats.totalQuantity || 0),
+    totalRecords: Number(stats.totalRecords || 0),
   }
 }
 
@@ -584,49 +509,27 @@ export async function getTransferTotalByProjectNos(
   if (projectNos.length === 0)
     return map
 
-  // .in() 只能过滤项目号，不能限制每个项目的转移记录行数；
-  // 多个项目合计记录数可能超过 1000，需分页循环拉全后再聚合。
-  let from = 0
+  let query = supabase.rpc('get_material_transfer_summaries_by_projects', {
+    p_project_nos: projectNos,
+  })
 
-  while (true) {
-    const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
-    let query = supabase
-      .from('material_transfers')
-      .select('project_no, transfer_quantity')
-      .in('project_no', projectNos)
-      .order('project_no', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, to)
+  if (signal) {
+    query = query.abortSignal(signal)
+  }
 
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
+  const { data, error } = await query
 
-    const { data, error } = await query
+  if (error) {
+    throw handleApiError(error, '获取转移数量聚合失败')
+  }
 
-    if (error) {
-      throw handleApiError(error, '获取转移数量聚合失败')
-    }
-
-    const pageRows = (data || []) as Array<{
-      project_no: string | null
-      transfer_quantity: number | null
-    }>
-
-    for (const row of pageRows) {
-      if (!row.project_no)
-        continue
-      const key = row.project_no.trim()
-      if (!key)
-        continue
-      map.set(key, (map.get(key) ?? 0) + Number(row.transfer_quantity || 0))
-    }
-
-    if (pageRows.length < MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE) {
-      break
-    }
-
-    from += MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE
+  for (const row of data || []) {
+    if (!row.project_no)
+      continue
+    const key = row.project_no.trim()
+    if (!key)
+      continue
+    map.set(key, (map.get(key) ?? 0) + Number(row.total_transfer_quantity || 0))
   }
 
   return map

@@ -88,7 +88,6 @@ interface SalesOrderWeightRow {
 }
 
 const FETCH_BATCH_SIZE = 1000
-const PRODUCT_MODEL_OPTIONS_PAGE_SIZE = 1000
 const PRODUCTION_DAILY_REPORT_SELECT = `
       id,
       data_category,
@@ -454,40 +453,19 @@ export async function getProductionDailyReportForExportChunked(
 }
 
 export async function getProductionDailyReportProductModels() {
-  const productModels = new Set<string>()
-  let from = 0
+  const { data, error } = await supabase.rpc(
+    'get_production_daily_report_product_models',
+  )
 
-  while (true) {
-    const to = from + PRODUCT_MODEL_OPTIONS_PAGE_SIZE - 1
-    const { data, error } = await supabase
-      .from('production_order_items')
-      .select('product_model')
-      .not('product_model', 'is', null)
-      .order('product_model', { ascending: true })
-      .range(from, to)
-
-    if (error) {
-      throw handleApiError(error, '获取生产日报表型号选项失败')
-    }
-
-    const rows = data || []
-
-    rows.forEach((item) => {
-      const productModel = item.product_model?.trim()
-
-      if (productModel) {
-        productModels.add(productModel)
-      }
-    })
-
-    if (rows.length < PRODUCT_MODEL_OPTIONS_PAGE_SIZE) {
-      break
-    }
-
-    from += PRODUCT_MODEL_OPTIONS_PAGE_SIZE
+  if (error) {
+    throw handleApiError(error, '获取生产日报表型号选项失败')
   }
 
-  return Array.from(productModels).sort((left, right) =>
-    left.localeCompare(right, 'zh-CN'),
-  )
+  return Array.from(
+    new Set(
+      (data || [])
+        .map(model => model?.trim())
+        .filter((model): model is string => Boolean(model)),
+    ),
+  ).sort((left, right) => left.localeCompare(right, 'zh-CN'))
 }

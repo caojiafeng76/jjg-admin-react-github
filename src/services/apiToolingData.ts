@@ -44,35 +44,8 @@ interface ToolingDataTable {
   from: (table: string) => any
 }
 
-interface ToolingInventorySnapshot {
-  tooling_data_id: string
-  current_stock: number
-}
-
-interface ToolingStockInQuantityRow {
-  tooling_data_id: string
-  stock_in_quantity: number
-}
-
-interface ToolingStockOutQuantityRow {
-  tooling_data_id: string
-  stock_out_quantity: number
-}
-
 function toolingDataTable() {
   return (supabase as unknown as ToolingDataTable).from('tooling_data')
-}
-
-function toolingInventoryTable() {
-  return (supabase as unknown as ToolingDataTable).from('tooling_inventory')
-}
-
-function toolingStockInTable() {
-  return (supabase as unknown as ToolingDataTable).from('tooling_stock_in')
-}
-
-function toolingStockOutTable() {
-  return (supabase as unknown as ToolingDataTable).from('tooling_stock_out')
 }
 
 async function fetchPagedRows<T>(
@@ -184,37 +157,11 @@ export async function getToolingDataForExport() {
   )
 }
 
-function normalizeQuantity(value: number | string | null | undefined) {
-  const parsed = Number(value ?? 0)
-  return Number.isFinite(parsed) ? parsed : 0
-}
-
-function roundQuantity(value: number) {
-  return Number(value.toFixed(3))
-}
-
-function sumRowsByToolingDataId<T extends { tooling_data_id: string }>(
-  rows: T[],
-  quantityKey: keyof T,
-) {
-  const quantityMap = new Map<string, number>()
-
-  rows.forEach((row) => {
-    const quantity = normalizeQuantity(row[quantityKey] as number | string)
-    quantityMap.set(
-      row.tooling_data_id,
-      (quantityMap.get(row.tooling_data_id) || 0) + quantity,
-    )
-  })
-
-  return quantityMap
-}
-
 export async function getToolingDataMonthlySummary({
   month,
 }: {
   month: string
-}) {
+}): Promise<ToolingDataMonthlySummary[]> {
   if (!/^\d{4}-\d{2}$/.test(month)) {
     throw new Error('导出月份格式无效')
   }
@@ -225,117 +172,22 @@ export async function getToolingDataMonthlySummary({
     throw new Error('导出月份格式无效')
   }
 
-  const nextMonthStart = monthStart.add(1, 'month')
-  const monthStartDate = monthStart.format('YYYY-MM-DD')
-  const nextMonthStartDate = nextMonthStart.format('YYYY-MM-DD')
-  const monthStartTimestamp = monthStart.toISOString()
-  const nextMonthStartTimestamp = nextMonthStart.toISOString()
+  const { data, error } = await supabase.rpc('get_tooling_monthly_summary', {
+    p_month: month,
+  })
 
-  const [
-    toolingRows,
-    inventoryRows,
-    monthlyStockInRows,
-    monthlyStockOutRows,
-    laterStockInRows,
-    laterStockOutRows,
-  ] = await Promise.all([
-    getToolingDataForExport(),
-    fetchPagedRows<ToolingInventorySnapshot>(
-      () =>
-        toolingInventoryTable()
-          .select('tooling_data_id, current_stock')
-          .order('tooling_data_id', { ascending: true }),
-      '获取刀具库存数据失败',
-    ),
-    fetchPagedRows<ToolingStockInQuantityRow>(
-      () =>
-        toolingStockInTable()
-          .select('id, tooling_data_id, stock_in_quantity')
-          .eq('status', '已审核')
-          .gte('created_at', monthStartTimestamp)
-          .lt('created_at', nextMonthStartTimestamp)
-          .order('tooling_data_id', { ascending: true })
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true }),
-      '获取刀具月度入库数据失败',
-    ),
-    fetchPagedRows<ToolingStockOutQuantityRow>(
-      () =>
-        toolingStockOutTable()
-          .select('id, tooling_data_id, stock_out_quantity')
-          .eq('status', '已审核')
-          .gte('stock_out_date', monthStartDate)
-          .lt('stock_out_date', nextMonthStartDate)
-          .order('tooling_data_id', { ascending: true })
-          .order('stock_out_date', { ascending: true })
-          .order('id', { ascending: true }),
-      '获取刀具月度出库数据失败',
-    ),
-    fetchPagedRows<ToolingStockInQuantityRow>(
-      () =>
-        toolingStockInTable()
-          .select('id, tooling_data_id, stock_in_quantity')
-          .eq('status', '已审核')
-          .gte('created_at', nextMonthStartTimestamp)
-          .order('tooling_data_id', { ascending: true })
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true }),
-      '获取刀具后续入库数据失败',
-    ),
-    fetchPagedRows<ToolingStockOutQuantityRow>(
-      () =>
-        toolingStockOutTable()
-          .select('id, tooling_data_id, stock_out_quantity')
-          .eq('status', '已审核')
-          .gte('stock_out_date', nextMonthStartDate)
-          .order('tooling_data_id', { ascending: true })
-          .order('stock_out_date', { ascending: true })
-          .order('id', { ascending: true }),
-      '获取刀具后续出库数据失败',
-    ),
-  ])
+  if (error) {
+    throw handleApiError(error, '获取刀具月度汇总失败')
+  }
 
-  const currentStockMap = new Map(
-    inventoryRows.map(row => [
-      row.tooling_data_id,
-      normalizeQuantity(row.current_stock),
-    ]),
-  )
-  const monthlyStockInMap = sumRowsByToolingDataId(
-    monthlyStockInRows,
-    'stock_in_quantity',
-  )
-  const monthlyStockOutMap = sumRowsByToolingDataId(
-    monthlyStockOutRows,
-    'stock_out_quantity',
-  )
-  const laterStockInMap = sumRowsByToolingDataId(
-    laterStockInRows,
-    'stock_in_quantity',
-  )
-  const laterStockOutMap = sumRowsByToolingDataId(
-    laterStockOutRows,
-    'stock_out_quantity',
-  )
-
-  return toolingRows.map((item) => {
-    const currentStock = currentStockMap.get(item.id) || 0
-    const stockInQuantity = monthlyStockInMap.get(item.id) || 0
-    const stockOutQuantity = monthlyStockOutMap.get(item.id) || 0
-    const laterStockInQuantity = laterStockInMap.get(item.id) || 0
-    const laterStockOutQuantity = laterStockOutMap.get(item.id) || 0
-    const closingQuantity
-      = currentStock - laterStockInQuantity + laterStockOutQuantity
-    const openingQuantity = closingQuantity - stockInQuantity + stockOutQuantity
-
-    return {
-      ...item,
-      opening_quantity: roundQuantity(openingQuantity),
-      stock_in_quantity: roundQuantity(stockInQuantity),
-      stock_out_quantity: roundQuantity(stockOutQuantity),
-      closing_quantity: roundQuantity(closingQuantity),
-    }
-  }) satisfies ToolingDataMonthlySummary[]
+  return (data || []).map(row => ({
+    ...row,
+    unit_price: Number(row.unit_price || 0),
+    opening_quantity: Number(row.opening_quantity || 0),
+    stock_in_quantity: Number(row.stock_in_quantity || 0),
+    stock_out_quantity: Number(row.stock_out_quantity || 0),
+    closing_quantity: Number(row.closing_quantity || 0),
+  }))
 }
 
 export async function createToolingData(values: ToolingDataFormValues) {

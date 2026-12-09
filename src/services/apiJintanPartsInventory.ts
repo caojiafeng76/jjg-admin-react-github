@@ -217,32 +217,31 @@ export async function getJintanPartsInventoryStatusSummary(
   itemType?: JintanItemType,
   partCategory?: JintanPartCategory,
 ): Promise<JintanPartsStockStatusSummary> {
-  const results = await Promise.all(
-    JINTAN_PARTS_STOCK_STATUSES.map(async (status) => {
-      let query = supabase
-        .from('jintan_parts_inventory')
-        .select('id', { count: 'exact', head: true })
-        .eq('stock_status', status)
-
-      query = applyJintanSearchFilters(query, filters, JINTAN_PARTS_SEARCH_FIELDS)
-
-      if (partCategory) {
-        query = query.eq('part_category', partCategory)
-      }
-      if (itemType) {
-        query = query.eq('item_type', itemType)
-      }
-
-      const { count, error } = await query
-      if (error) {
-        throw handleApiError(error, '获取配件库存状态统计失败')
-      }
-
-      return [status, count || 0] as const
-    }),
+  const { data, error } = await supabase.rpc(
+    'get_jintan_parts_inventory_status_summary',
+    {
+      p_name: filters?.name?.trim() || undefined,
+      p_specification: filters?.specification?.trim() || undefined,
+      p_color: filters?.color?.trim() || undefined,
+      p_material: filters?.material?.trim() || undefined,
+      p_supplier: filters?.supplier?.trim() || undefined,
+      p_part_category: partCategory || undefined,
+      p_item_type: itemType || undefined,
+    },
   )
 
-  return Object.fromEntries(results) as JintanPartsStockStatusSummary
+  if (error) {
+    throw handleApiError(error, '获取配件库存状态统计失败')
+  }
+
+  const summary = (data || {}) as Partial<JintanPartsStockStatusSummary>
+
+  return {
+    danger: Number(summary.danger || 0),
+    warning: Number(summary.warning || 0),
+    safe: Number(summary.safe || 0),
+    unset: Number(summary.unset || 0),
+  }
 }
 
 export async function updateJintanPartsInventory({

@@ -12,12 +12,6 @@ function attendanceTable() {
   )
 }
 
-function attendanceViewTable() {
-  return (supabase as unknown as AttendanceDetailsTable).from(
-    'attendance_details_with_shift',
-  )
-}
-
 export interface AttendanceDetail {
   id: string
   name: string
@@ -78,42 +72,33 @@ export async function getAttendanceDetails({
   endDate?: string
   signal?: AbortSignal
 }) {
-  const from = (page - 1) * pageSize
-  const to = from + pageSize - 1
-
-  let query = attendanceViewTable().select('*', { count: 'exact' })
-
-  if (name) {
-    query = query.ilike('name', `%${name}%`)
-  }
-
-  if (startDate) {
-    query = query.gte('date', startDate)
-  }
-
-  if (endDate) {
-    query = query.lte('date', endDate)
-  }
-
-  query = query
-    .order('name', { ascending: true })
-    .order('date', { ascending: true })
-    .order('time', { ascending: true })
-    .range(from, to)
+  let query = supabase.rpc('get_attendance_details_page', {
+    p_name: name || undefined,
+    p_start_date: startDate || undefined,
+    p_end_date: endDate || undefined,
+    p_page: page,
+    p_page_size: pageSize,
+  })
 
   if (signal) {
     query = query.abortSignal(signal)
   }
 
-  const { data, error, count } = await query
+  const { data, error } = await query
 
   if (error) {
     throw handleApiError(error, '获取考勤明细列表失败')
   }
 
+  const rows = (data || []) as Array<
+    AttendanceDetail & { total_count?: number | string | null }
+  >
+
   return {
-    items: (data || []) as AttendanceDetail[],
-    total: count || 0,
+    items: rows.map(
+      ({ total_count: _totalCount, ...item }) => item as AttendanceDetail,
+    ),
+    total: Number(rows[0]?.total_count || 0),
   }
 }
 

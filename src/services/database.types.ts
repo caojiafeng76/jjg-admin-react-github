@@ -21,6 +21,7 @@ export type Database = {
           password_hash: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           employee_id: string
@@ -52,6 +53,7 @@ export type Database = {
           time: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date: string
@@ -84,6 +86,7 @@ export type Database = {
           role: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           auth_user_id?: string | null
           coefficient?: number
@@ -157,6 +160,7 @@ export type Database = {
           theoretical_unit_weight_kg_per_meter: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           actual_output_length_mm: number
           actual_output_weight_kg?: number
@@ -241,6 +245,7 @@ export type Database = {
           updated_at: string
           uploaded_by_name: string | null
         }
+        ComputedFields: never
         Insert: {
           audited_at?: string | null
           created_at?: string
@@ -301,8 +306,9 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
-          amount_cny?: number | null
+          amount_cny?: never
           amount_original: number
           created_at?: string
           currency: string
@@ -321,7 +327,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
-          amount_cny?: number | null
+          amount_cny?: never
           amount_original?: number
           created_at?: string
           currency?: string
@@ -360,10 +366,11 @@ export type Database = {
           remarks: string
           specification: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           created_at?: string
-          difference?: number | null
+          difference?: never
           id?: string
           inventory_id: string
           item_color?: string
@@ -381,7 +388,7 @@ export type Database = {
         Update: {
           category?: string
           created_at?: string
-          difference?: number | null
+          difference?: never
           id?: string
           inventory_id?: string
           item_color?: string
@@ -410,6 +417,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -448,6 +456,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -498,6 +507,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -548,6 +558,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -598,6 +609,7 @@ export type Database = {
           supplier: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -648,6 +660,7 @@ export type Database = {
           unit_quantity: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -660,12 +673,12 @@ export type Database = {
           quantity?: number
           remarks?: string
           safety_multiple?: number
-          safety_stock?: number | null
+          safety_stock?: never
           specification?: string
-          stock_status?: string | null
-          stock_status_rank?: number | null
+          stock_status?: never
+          stock_status_rank?: never
           supplier?: string
-          threshold_stock?: number | null
+          threshold_stock?: never
           unit_quantity?: number | null
           updated_at?: string
         }
@@ -681,12 +694,12 @@ export type Database = {
           quantity?: number
           remarks?: string
           safety_multiple?: number
-          safety_stock?: number | null
+          safety_stock?: never
           specification?: string
-          stock_status?: string | null
-          stock_status_rank?: number | null
+          stock_status?: never
+          stock_status_rank?: never
           supplier?: string
-          threshold_stock?: number | null
+          threshold_stock?: never
           unit_quantity?: number | null
           updated_at?: string
         }
@@ -716,6 +729,7 @@ export type Database = {
           supplier: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -772,6 +786,7 @@ export type Database = {
           supplier: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -825,6 +840,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -866,6 +882,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -919,6 +936,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -972,6 +990,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -1022,13 +1041,14 @@ export type Database = {
           updated_at: string
           working_days: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           daily_work_hours?: number
-          hourly_fee?: number | null
+          hourly_fee?: never
           id?: string
           job_name: string
-          monthly_standard_hours?: number | null
+          monthly_standard_hours?: never
           standard_income?: number
           updated_at?: string
           working_days?: number
@@ -1036,10 +1056,10 @@ export type Database = {
         Update: {
           created_at?: string
           daily_work_hours?: number
-          hourly_fee?: number | null
+          hourly_fee?: never
           id?: string
           job_name?: string
-          monthly_standard_hours?: number | null
+          monthly_standard_hours?: never
           standard_income?: number
           updated_at?: string
           working_days?: number
@@ -1053,6 +1073,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           created_at?: string
@@ -1079,6 +1100,7 @@ export type Database = {
           recipient: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           collection_method?: string
           created_at?: string
@@ -1139,15 +1161,16 @@ export type Database = {
           unified_device_no: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           annual_runtime_hours?: number
           created_at?: string
           customer?: string | null
-          depreciation_rate?: number | null
+          depreciation_rate?: never
           depreciation_years?: number
           electricity_unit_price?: number
-          equipment_hourly_rate?: number | null
-          hourly_electricity_fee?: number | null
+          equipment_hourly_rate?: never
+          hourly_electricity_fee?: never
           id?: string
           machine_name: string
           machine_value?: number
@@ -1163,11 +1186,11 @@ export type Database = {
           annual_runtime_hours?: number
           created_at?: string
           customer?: string | null
-          depreciation_rate?: number | null
+          depreciation_rate?: never
           depreciation_years?: number
           electricity_unit_price?: number
-          equipment_hourly_rate?: number | null
-          hourly_electricity_fee?: number | null
+          equipment_hourly_rate?: never
+          hourly_electricity_fee?: never
           id?: string
           machine_name?: string
           machine_value?: number
@@ -1204,6 +1227,7 @@ export type Database = {
           updated_at: string
           uploaded_by_name: string | null
         }
+        ComputedFields: never
         Insert: {
           audited_at?: string | null
           created_at?: string
@@ -1276,6 +1300,7 @@ export type Database = {
           sheet_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           customer?: string | null
@@ -1328,6 +1353,7 @@ export type Database = {
           scheduling_date: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1355,6 +1381,7 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           hourly_wage?: number
@@ -1388,6 +1415,7 @@ export type Database = {
           standard_seconds: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1437,12 +1465,13 @@ export type Database = {
           work_date: string
           work_hours: number | null
         }
+        ComputedFields: never
         Insert: {
           color_name?: string | null
           created_at?: string
           defect_reason?: string | null
           defective_quantity?: number
-          defective_weight_kg?: number | null
+          defective_weight_kg?: never
           employee_id?: string | null
           extra_qualified_hours?: number
           id?: string
@@ -1461,14 +1490,14 @@ export type Database = {
           updated_at?: string
           weight_per_meter_kg?: number
           work_date: string
-          work_hours?: number | null
+          work_hours?: never
         }
         Update: {
           color_name?: string | null
           created_at?: string
           defect_reason?: string | null
           defective_quantity?: number
-          defective_weight_kg?: number | null
+          defective_weight_kg?: never
           employee_id?: string | null
           extra_qualified_hours?: number
           id?: string
@@ -1487,7 +1516,7 @@ export type Database = {
           updated_at?: string
           weight_per_meter_kg?: number
           work_date?: string
-          work_hours?: number | null
+          work_hours?: never
         }
         Relationships: [
           {
@@ -1510,6 +1539,7 @@ export type Database = {
           scope: string
           surface: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1565,6 +1595,7 @@ export type Database = {
           updated_at: string
           uploaded_by_name: string | null
         }
+        ComputedFields: never
         Insert: {
           audited_at?: string | null
           created_at?: string
@@ -1663,6 +1694,7 @@ export type Database = {
           updated_at: string
           uploaded_by_name: string | null
         }
+        ComputedFields: never
         Insert: {
           audited_at?: string | null
           created_at?: string
@@ -1752,6 +1784,7 @@ export type Database = {
           inspection_cost: number | null
           inspection_seconds: number
           is_last_process: boolean
+          is_zero_standard: boolean | null
           job_name: string | null
           labor_cost: number | null
           labor_cost_coefficient: number
@@ -1779,6 +1812,7 @@ export type Database = {
           updated_at: string
           uploaded_by_name: string | null
         }
+        ComputedFields: never
         Insert: {
           clamping_count?: number | null
           clamping_quantity?: number | null
@@ -1787,14 +1821,15 @@ export type Database = {
           cutting_fluid_rate?: number
           daily_management_cost?: number
           daily_total_hours?: number
-          equipment_cost?: number | null
+          equipment_cost?: never
           equipment_no?: string | null
           equipment_rate?: number
           fixture_rate?: number
           id?: string
-          inspection_cost?: number | null
+          inspection_cost?: never
           inspection_seconds?: number
           is_last_process?: boolean
+          is_zero_standard?: never
           job_name?: string | null
           labor_cost?: number | null
           labor_cost_coefficient?: number
@@ -1803,7 +1838,7 @@ export type Database = {
           model: string
           operation: string
           operator_count?: number | null
-          overhead_cost?: number | null
+          overhead_cost?: never
           part_no?: string | null
           process_image_mime_type?: string | null
           process_image_name?: string | null
@@ -1816,7 +1851,7 @@ export type Database = {
           standard_seconds: number
           theoretical_seconds?: number
           tool_rate?: number
-          tooling_consumable_cost?: number | null
+          tooling_consumable_cost?: never
           tooling_fixture?: string | null
           total_cost?: number | null
           updated_at?: string
@@ -1830,14 +1865,15 @@ export type Database = {
           cutting_fluid_rate?: number
           daily_management_cost?: number
           daily_total_hours?: number
-          equipment_cost?: number | null
+          equipment_cost?: never
           equipment_no?: string | null
           equipment_rate?: number
           fixture_rate?: number
           id?: string
-          inspection_cost?: number | null
+          inspection_cost?: never
           inspection_seconds?: number
           is_last_process?: boolean
+          is_zero_standard?: never
           job_name?: string | null
           labor_cost?: number | null
           labor_cost_coefficient?: number
@@ -1846,7 +1882,7 @@ export type Database = {
           model?: string
           operation?: string
           operator_count?: number | null
-          overhead_cost?: number | null
+          overhead_cost?: never
           part_no?: string | null
           process_image_mime_type?: string | null
           process_image_name?: string | null
@@ -1859,7 +1895,7 @@ export type Database = {
           standard_seconds?: number
           theoretical_seconds?: number
           tool_rate?: number
-          tooling_consumable_cost?: number | null
+          tooling_consumable_cost?: never
           tooling_fixture?: string | null
           total_cost?: number | null
           updated_at?: string
@@ -1891,12 +1927,13 @@ export type Database = {
           file_name: string | null
           file_path: string | null
           id: string
-          request_payload: Json
+          request_payload: NonNullable<Json>
           requested_by_admin_employee_id: string
           started_at: string | null
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -1905,7 +1942,7 @@ export type Database = {
           file_name?: string | null
           file_path?: string | null
           id?: string
-          request_payload?: Json
+          request_payload?: NonNullable<Json>
           requested_by_admin_employee_id: string
           started_at?: string | null
           status?: string
@@ -1919,7 +1956,7 @@ export type Database = {
           file_name?: string | null
           file_path?: string | null
           id?: string
-          request_payload?: Json
+          request_payload?: NonNullable<Json>
           requested_by_admin_employee_id?: string
           started_at?: string | null
           status?: string
@@ -1944,12 +1981,13 @@ export type Database = {
           file_name: string | null
           file_path: string | null
           id: string
-          request_payload: Json
+          request_payload: NonNullable<Json>
           requested_by_admin_employee_id: string
           started_at: string | null
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -1958,7 +1996,7 @@ export type Database = {
           file_name?: string | null
           file_path?: string | null
           id?: string
-          request_payload?: Json
+          request_payload?: NonNullable<Json>
           requested_by_admin_employee_id: string
           started_at?: string | null
           status?: string
@@ -1972,7 +2010,7 @@ export type Database = {
           file_name?: string | null
           file_path?: string | null
           id?: string
-          request_payload?: Json
+          request_payload?: NonNullable<Json>
           requested_by_admin_employee_id?: string
           started_at?: string | null
           status?: string
@@ -2018,11 +2056,12 @@ export type Database = {
           theoretical_seconds: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_model?: string | null
           data_category?: string
-          defect_hours?: number | null
+          defect_hours?: never
           defect_quantity_1?: number
           defect_quantity_2?: number
           defect_reason_1?: string | null
@@ -2038,7 +2077,7 @@ export type Database = {
           outsource_unit?: string | null
           product_model?: string | null
           project_no: string
-          qualified_hours?: number | null
+          qualified_hours?: never
           qualified_quantity?: number
           remark?: string | null
           setup_defect_quantity?: number
@@ -2051,7 +2090,7 @@ export type Database = {
           created_at?: string
           customer_model?: string | null
           data_category?: string
-          defect_hours?: number | null
+          defect_hours?: never
           defect_quantity_1?: number
           defect_quantity_2?: number
           defect_reason_1?: string | null
@@ -2067,7 +2106,7 @@ export type Database = {
           outsource_unit?: string | null
           product_model?: string | null
           project_no?: string
-          qualified_hours?: number | null
+          qualified_hours?: never
           qualified_quantity?: number
           remark?: string | null
           setup_defect_quantity?: number
@@ -2110,6 +2149,7 @@ export type Database = {
           updated_at: string
           work_hours: number
         }
+        ComputedFields: never
         Insert: {
           audited_at?: string | null
           created_at?: string
@@ -2181,13 +2221,14 @@ export type Database = {
           shift_leader_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           audit_status?: string
           cause?: string
           created_at?: string
           customer?: string | null
           customer_model?: string | null
-          defect_rate?: number | null
+          defect_rate?: never
           defective_handling_result?: string
           defective_quantity?: number
           id?: string
@@ -2215,7 +2256,7 @@ export type Database = {
           created_at?: string
           customer?: string | null
           customer_model?: string | null
-          defect_rate?: number | null
+          defect_rate?: never
           defective_handling_result?: string
           defective_quantity?: number
           id?: string
@@ -2260,6 +2301,7 @@ export type Database = {
           last_sequence: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           document_date: string
           last_sequence?: number
@@ -2304,6 +2346,7 @@ export type Database = {
           workflow_status: string | null
           workshop_applicant: string
         }
+        ComputedFields: never
         Insert: {
           actual_rework_date?: string | null
           application_date?: string | null
@@ -2375,6 +2418,7 @@ export type Database = {
           permission_id: string
           role: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2405,6 +2449,7 @@ export type Database = {
           key: string
           label: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -2448,7 +2493,7 @@ export type Database = {
           planned_start_date: string | null
           process_flow: string | null
           process_requirement: string | null
-          process_schedules: Json
+          process_schedules: NonNullable<Json>
           product_category: string | null
           product_delivery_date: string | null
           product_model: string | null
@@ -2466,6 +2511,7 @@ export type Database = {
           updated_at: string | null
           weight_per_meter_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           auto_close_disabled?: boolean
           bottleneck_processes?: string | null
@@ -2492,7 +2538,7 @@ export type Database = {
           planned_start_date?: string | null
           process_flow?: string | null
           process_requirement?: string | null
-          process_schedules?: Json
+          process_schedules?: NonNullable<Json>
           product_category?: string | null
           product_delivery_date?: string | null
           product_model?: string | null
@@ -2536,7 +2582,7 @@ export type Database = {
           planned_start_date?: string | null
           process_flow?: string | null
           process_requirement?: string | null
-          process_schedules?: Json
+          process_schedules?: NonNullable<Json>
           product_category?: string | null
           product_delivery_date?: string | null
           product_model?: string | null
@@ -2566,6 +2612,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2598,6 +2645,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2644,9 +2692,10 @@ export type Database = {
           specification: string
           unit: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          difference?: number | null
+          difference?: never
           id?: string
           inventory_id: string
           material_name?: string
@@ -2659,7 +2708,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          difference?: number | null
+          difference?: never
           id?: string
           inventory_id?: string
           material_name?: string
@@ -2684,6 +2733,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2728,6 +2778,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2780,6 +2831,7 @@ export type Database = {
           remark: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           decomposition_role?: string | null
@@ -2838,6 +2890,7 @@ export type Database = {
           Spec: string | null
           Unit: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -2906,6 +2959,7 @@ export type Database = {
           Status: string | null
           Technique: string | null
         }
+        ComputedFields: never
         Insert: {
           BorderMaterial?: string
           Brand?: string | null
@@ -2946,6 +3000,7 @@ export type Database = {
           id: number
           SyneySerialNo: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -2968,6 +3023,7 @@ export type Database = {
           Spec: string | null
           Unit: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -3004,6 +3060,7 @@ export type Database = {
           TaxUnitPrice: number | null
           Unit: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -3052,6 +3109,7 @@ export type Database = {
           Status: string
           TotalAmount: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -3081,6 +3139,7 @@ export type Database = {
           updated_at: string
           usage: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3115,6 +3174,7 @@ export type Database = {
           id: string
           operator_name: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -3160,6 +3220,7 @@ export type Database = {
           storage_location: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applicable_equipment?: string
           applicable_product_drawing_no?: string
@@ -3219,10 +3280,11 @@ export type Database = {
           unit_price: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           current_stock?: number
-          final_stock?: number | null
+          final_stock?: never
           id?: string
           material: string
           pending_stock_in?: number
@@ -3238,7 +3300,7 @@ export type Database = {
         Update: {
           created_at?: string
           current_stock?: number
-          final_stock?: number | null
+          final_stock?: never
           id?: string
           material?: string
           pending_stock_in?: number
@@ -3276,6 +3338,7 @@ export type Database = {
           unit_price: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3334,6 +3397,7 @@ export type Database = {
           unit_price: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           collection_method?: string
           created_at?: string
@@ -3397,6 +3461,7 @@ export type Database = {
           id: string
           permission_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           employee_id: string
@@ -3443,6 +3508,7 @@ export type Database = {
           spec: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           cut_quantity?: number
@@ -3497,6 +3563,7 @@ export type Database = {
           spec: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3550,6 +3617,7 @@ export type Database = {
           spec: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3616,6 +3684,7 @@ export type Database = {
           tinting_plan_date: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assembly_date?: string | null
           cabin_processing_date?: string | null
@@ -3691,6 +3760,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -3729,6 +3799,7 @@ export type Database = {
           total_quantity: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -3741,7 +3812,7 @@ export type Database = {
           remarks?: string
           semi_finished_quantity?: number
           specification?: string
-          total_quantity?: number | null
+          total_quantity?: never
           updated_at?: string
         }
         Update: {
@@ -3756,7 +3827,7 @@ export type Database = {
           remarks?: string
           semi_finished_quantity?: number
           specification?: string
-          total_quantity?: number | null
+          total_quantity?: never
           updated_at?: string
         }
         Relationships: [
@@ -3793,28 +3864,29 @@ export type Database = {
           total_before: number | null
           total_difference: number | null
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
           customer_model?: string
           finished_after: number
           finished_before: number
-          finished_diff?: number | null
+          finished_diff?: never
           id?: string
           inventory_id: string
           model?: string
           operator_name?: string
           raw_material_after: number
           raw_material_before: number
-          raw_material_diff?: number | null
+          raw_material_diff?: never
           remarks?: string
           semi_finished_after: number
           semi_finished_before: number
-          semi_finished_diff?: number | null
+          semi_finished_diff?: never
           specification?: string
-          total_after?: number | null
-          total_before?: number | null
-          total_difference?: number | null
+          total_after?: never
+          total_before?: never
+          total_difference?: never
         }
         Update: {
           category?: string
@@ -3822,22 +3894,22 @@ export type Database = {
           customer_model?: string
           finished_after?: number
           finished_before?: number
-          finished_diff?: number | null
+          finished_diff?: never
           id?: string
           inventory_id?: string
           model?: string
           operator_name?: string
           raw_material_after?: number
           raw_material_before?: number
-          raw_material_diff?: number | null
+          raw_material_diff?: never
           remarks?: string
           semi_finished_after?: number
           semi_finished_before?: number
-          semi_finished_diff?: number | null
+          semi_finished_diff?: never
           specification?: string
-          total_after?: number | null
-          total_before?: number | null
-          total_difference?: number | null
+          total_after?: never
+          total_before?: never
+          total_difference?: never
         }
         Relationships: []
       }
@@ -3857,6 +3929,7 @@ export type Database = {
           total_quantity: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -3869,7 +3942,7 @@ export type Database = {
           remarks?: string
           semi_finished_quantity?: number
           specification?: string
-          total_quantity?: number | null
+          total_quantity?: never
           updated_at?: string
         }
         Update: {
@@ -3884,7 +3957,7 @@ export type Database = {
           remarks?: string
           semi_finished_quantity?: number
           specification?: string
-          total_quantity?: number | null
+          total_quantity?: never
           updated_at?: string
         }
         Relationships: [
@@ -3913,6 +3986,7 @@ export type Database = {
           total_quantity: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -3925,7 +3999,7 @@ export type Database = {
           remarks?: string
           semi_finished_quantity?: number
           specification?: string
-          total_quantity?: number | null
+          total_quantity?: never
           updated_at?: string
         }
         Update: {
@@ -3940,7 +4014,7 @@ export type Database = {
           remarks?: string
           semi_finished_quantity?: number
           specification?: string
-          total_quantity?: number | null
+          total_quantity?: never
           updated_at?: string
         }
         Relationships: [
@@ -3970,10 +4044,11 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           current_stock?: number
-          final_stock?: number | null
+          final_stock?: never
           id?: string
           material_code: string
           material_name: string
@@ -3989,7 +4064,7 @@ export type Database = {
         Update: {
           created_at?: string
           current_stock?: number
-          final_stock?: number | null
+          final_stock?: never
           id?: string
           material_code?: string
           material_name?: string
@@ -4028,9 +4103,10 @@ export type Database = {
           remarks: string
           specification: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          difference?: number | null
+          difference?: never
           id?: string
           inventory_id: string
           material_code?: string
@@ -4045,7 +4121,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          difference?: number | null
+          difference?: never
           id?: string
           inventory_id?: string
           material_code?: string
@@ -4075,6 +4151,7 @@ export type Database = {
           stock_in_quantity: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -4132,6 +4209,7 @@ export type Database = {
           stock_out_quantity: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           contract_no?: string
           created_at?: string
@@ -4190,6 +4268,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -4223,6 +4302,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -4252,6 +4332,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -4293,6 +4374,7 @@ export type Database = {
           specification: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -4335,6 +4417,7 @@ export type Database = {
           time: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       order_status_dashboard_order_summaries: {
@@ -4374,6 +4457,7 @@ export type Database = {
           weight_per_meter_kg: number | null
           yield_rate: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       syney_pos_sorted: {
@@ -4397,6 +4481,7 @@ export type Database = {
           status_sort_weight: number | null
           Technique: string | null
         }
+        ComputedFields: never
         Insert: {
           BorderMaterial?: string | null
           Brand?: string | null
@@ -4459,6 +4544,7 @@ export type Database = {
           theoretical_seconds: number | null
           unified_device_no: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_material_transfer_summary_by_project: {
@@ -4469,6 +4555,7 @@ export type Database = {
           record_count: number | null
           total_transfer_quantity: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_production_quantity_by_project: {
@@ -4476,6 +4563,7 @@ export type Database = {
           project_no: string | null
           total_qualified_quantity: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_sales_order_project_options: {
@@ -4491,6 +4579,7 @@ export type Database = {
           status: string | null
           weight_per_meter_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           customer?: string | null
@@ -4544,9 +4633,12 @@ export type Database = {
         Args: { p_ip: string; p_scope: string }
         Returns: boolean
       }
-      current_employee_id: { Args: never; Returns: string }
+      current_employee_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_has_permission: { Args: { p_key: string }; Returns: boolean }
-      current_user_is_viewer: { Args: never; Returns: boolean }
+      current_user_is_viewer: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       ensure_tooling_inventory_row: {
         Args: {
           snapshot_material: string
@@ -4568,6 +4660,25 @@ export type Database = {
           target_product_data_id: string
         }
         Returns: undefined
+      }
+      get_attendance_details_page: {
+        Args: {
+          p_end_date?: string
+          p_name?: string
+          p_page?: number
+          p_page_size?: number
+          p_start_date?: string
+        }
+        Returns: {
+          created_at: string
+          date: string
+          id: string
+          name: string
+          shift: string
+          time: string
+          total_count: number
+          updated_at: string
+        }[]
       }
       get_attendance_late_early_stats: {
         Args: { p_end_date?: string; p_name?: string; p_start_date?: string }
@@ -4619,16 +4730,107 @@ export type Database = {
           supplier: string
         }[]
       }
+      get_jintan_parts_inventory_status_summary: {
+        Args: {
+          p_color?: string
+          p_item_type?: string
+          p_material?: string
+          p_name?: string
+          p_part_category?: string
+          p_specification?: string
+          p_supplier?: string
+        }
+        Returns: Json
+      }
       get_job_base_setting_options: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           hourly_fee: number
           job_name: string
         }[]
       }
       get_job_hourly_fee: { Args: { target_job_name: string }; Returns: number }
+      get_machine_runtime_items_page: {
+        Args: {
+          p_date_from?: string
+          p_date_to?: string
+          p_device_operation?: string
+          p_machine_equipment_id?: string
+          p_machine_name?: string
+          p_page?: number
+          p_page_size?: number
+          p_unified_device_no?: string
+        }
+        Returns: {
+          customer_model: string
+          device_operation: string
+          employee_id: string
+          id: string
+          incoming_qualified_quantity: number
+          length_mm: number
+          machine_equipment_id: string
+          machine_name: string
+          operation: string
+          operator_name: string
+          order_date: string
+          order_id: string
+          product_model: string
+          project_no: string
+          runtime_seconds: number
+          theoretical_seconds: number
+          total_count: number
+          unified_device_no: string
+        }[]
+      }
+      get_machine_runtime_summary: {
+        Args: {
+          p_date_from?: string
+          p_date_to?: string
+          p_device_operation?: string
+          p_machine_name?: string
+          p_unified_device_no?: string
+        }
+        Returns: {
+          device_operation: string
+          machine_equipment_id: string
+          machine_name: string
+          total_runtime_seconds: number
+          unified_device_no: string
+        }[]
+      }
+      get_material_transfer_filter_options: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_material_transfer_quantity_stats: {
+        Args: {
+          p_customer_models?: string[]
+          p_employee_id?: string
+          p_end_date_exclusive?: string
+          p_has_filters?: boolean
+          p_ids?: string[]
+          p_is_audited?: boolean
+          p_lengths?: number[]
+          p_product_models?: string[]
+          p_project_nos?: string[]
+          p_recipient_name?: string
+          p_start_date?: string
+          p_target_workshop?: string
+        }
+        Returns: Json
+      }
+      get_material_transfer_summaries_by_projects: {
+        Args: { p_project_nos: string[] }
+        Returns: {
+          latest_created_at: string
+          latest_workshop: string
+          project_no: string
+          record_count: number
+          total_transfer_quantity: number
+        }[]
+      }
       get_my_permissions: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           enabled: boolean
           key: string
@@ -4699,6 +4901,51 @@ export type Database = {
           work_hours: number
         }[]
       }
+      get_precision_cutting_transfer_quantity_stats: {
+        Args: {
+          p_end_date_exclusive?: string
+          p_has_filters?: boolean
+          p_ids?: string[]
+          p_is_audited?: boolean
+          p_operator_name?: string
+          p_product_model?: string
+          p_project_no?: string
+          p_recipient_name?: string
+          p_start_date?: string
+          p_target_workshop?: string
+        }
+        Returns: Json
+      }
+      get_precision_finishing_cutting_quantity_stats: {
+        Args: {
+          p_employee_id?: string
+          p_end_date_exclusive?: string
+          p_has_filters?: boolean
+          p_ids?: string[]
+          p_is_audited?: boolean
+          p_product_model?: string
+          p_project_no?: string
+          p_recipient_name?: string
+          p_start_date?: string
+          p_target_workshop?: string
+        }
+        Returns: Json
+      }
+      get_process_standard_models: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      get_production_daily_report_product_models: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      get_production_quantities_by_projects: {
+        Args: { p_project_nos: string[] }
+        Returns: {
+          project_no: string
+          total_qualified_quantity: number
+        }[]
+      }
       get_syney_materials_monthly_report: {
         Args: { p_month: string }
         Returns: {
@@ -4734,8 +4981,27 @@ export type Database = {
           storage_location: string
         }[]
       }
+      get_tooling_monthly_summary: {
+        Args: { p_month: string }
+        Returns: {
+          closing_quantity: number
+          created_at: string
+          id: string
+          material: string
+          opening_quantity: number
+          remarks: string
+          stock_in_quantity: number
+          stock_out_quantity: number
+          tool_code: string
+          tool_name: string
+          tool_spec: string
+          unit_price: number
+          updated_at: string
+          usage: string
+        }[]
+      }
       get_workshop_misc_materials_categories: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           category: string
         }[]
@@ -4757,7 +5023,7 @@ export type Database = {
         }[]
       }
       get_workshop_order_options: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           lengths: number[]
           product_models: string[]
@@ -4769,9 +5035,12 @@ export type Database = {
         Returns: Json
       }
       increment_serial_no: { Args: { increment_by: number }; Returns: number }
-      is_admin: { Args: never; Returns: boolean }
-      is_precision_cutting_admin: { Args: never; Returns: boolean }
-      is_team_leader: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_precision_cutting_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_team_leader: { Args: Record<PropertyKey, never>; Returns: boolean }
       next_quality_rework_repair_document_no: {
         Args: { p_document_date?: string }
         Returns: string

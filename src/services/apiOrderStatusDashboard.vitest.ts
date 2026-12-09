@@ -464,4 +464,50 @@ describe('inventory calculations', () => {
       }),
     ).toBe(-4)
   })
+
+  it('uses packagingRows folded into get_order_status_dashboard_v2 without querying packaging_work_orders again', async () => {
+    mockRpc.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 'order-pkg-1',
+            project_no: '26110101-01',
+            productionRows: [],
+          },
+        ],
+        packagingRows: [
+          {
+            id: 'pkg-row-1',
+            work_date: '2026-11-01',
+            employee_name: '张三',
+            project_no: '26110101-01',
+            product_model: 'M-100',
+            color_name: '白色',
+            process_name: '装袋',
+            length_mm: 1000,
+            part_no: 'P-1',
+            quantity: 50,
+            standard_seconds: 12,
+            work_hours: 1.5,
+            remark: null,
+          },
+        ],
+        materialTransferCount: 0,
+        productionItemCount: 0,
+        total: 1,
+      },
+      error: null,
+    })
+
+    const result = await getOrderStatusDashboard({
+      page: 1,
+      pageSize: 20,
+      processRows: [],
+    })
+
+    expect(mockFrom).not.toHaveBeenCalled()
+    expect(result.productionItemCount).toBe(1)
+    expect(result.items[0]?.jobOutputs.包装).toBe(50)
+    expect(result.items[0]?.productionDetails).toHaveLength(1)
+  })
 })

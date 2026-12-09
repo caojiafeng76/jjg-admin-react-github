@@ -73,19 +73,11 @@ type SalesOrderDateField = Extract<
   | 'planned_finish_date'
 >
 
-type ProductionQuantityViewRow = Pick<
-  Database['public']['Views']['v_production_quantity_by_project']['Row'],
-  'project_no' | 'total_qualified_quantity'
->
+type ProductionQuantityRpcRow
+  = Database['public']['Functions']['get_production_quantities_by_projects']['Returns'][number]
 
-type TransferSummaryViewRow = Pick<
-  Database['public']['Views']['v_material_transfer_summary_by_project']['Row'],
-  | 'latest_created_at'
-  | 'latest_workshop'
-  | 'project_no'
-  | 'record_count'
-  | 'total_transfer_quantity'
->
+type TransferSummaryRpcRow
+  = Database['public']['Functions']['get_material_transfer_summaries_by_projects']['Returns'][number]
 
 interface TransferSummary {
   latestDate: string | null
@@ -109,10 +101,9 @@ async function fetchProductionQuantities(
   const quantities = new Map<string, number>()
 
   for (const projectNoChunk of chunkValues(projectNos)) {
-    let query = supabase
-      .from('v_production_quantity_by_project')
-      .select('project_no, total_qualified_quantity')
-      .in('project_no', projectNoChunk)
+    let query = supabase.rpc('get_production_quantities_by_projects', {
+      p_project_nos: projectNoChunk,
+    })
 
     if (signal) {
       query = query.abortSignal(signal)
@@ -124,7 +115,7 @@ async function fetchProductionQuantities(
       throw handleApiError(error, '获取已加工数量失败')
     }
 
-    for (const row of (data || []) as ProductionQuantityViewRow[]) {
+    for (const row of (data || []) as ProductionQuantityRpcRow[]) {
       const projectNo = row.project_no?.trim()
       if (!projectNo)
         continue
@@ -142,12 +133,9 @@ async function fetchTransferSummaries(
   const summaries = new Map<string, TransferSummary>()
 
   for (const projectNoChunk of chunkValues(projectNos)) {
-    let query = supabase
-      .from('v_material_transfer_summary_by_project')
-      .select(
-        'project_no, record_count, total_transfer_quantity, latest_created_at, latest_workshop',
-      )
-      .in('project_no', projectNoChunk)
+    let query = supabase.rpc('get_material_transfer_summaries_by_projects', {
+      p_project_nos: projectNoChunk,
+    })
 
     if (signal) {
       query = query.abortSignal(signal)
@@ -159,7 +147,7 @@ async function fetchTransferSummaries(
       throw handleApiError(error, '获取转移数量失败')
     }
 
-    for (const row of (data || []) as TransferSummaryViewRow[]) {
+    for (const row of (data || []) as TransferSummaryRpcRow[]) {
       const projectNo = row.project_no?.trim()
       if (!projectNo)
         continue
