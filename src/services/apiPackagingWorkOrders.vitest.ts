@@ -308,4 +308,13 @@ describe('getStandardSecondsByPartNo', () => {
 
     await expect(getStandardSecondsByPartNo('PN-1', 'M-1')).resolves.toBe(45)
   })
+
+  it('prefers exact (model, length) match before model-only fallback when lengthMm is given', async () => {
+    mockStandardTimeQuery([
+      { data: null, error: null },
+      { data: { standard_seconds: 60 }, error: null },
+    ])
+
+    await expect(getStandardSecondsByPartNo('PN-1', 'M-1', 1200)).resolves.toBe(60)
+  })
 })

@@ -16,6 +16,7 @@ import {
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
 
 const TEMPLATE_HEADERS = ['型号', '名称', '规格', '材质', '备注', '类型'] as const
 const ITEM_TYPE_COLUMN_INDEX = TEMPLATE_HEADERS.length - 1
@@ -99,8 +100,7 @@ export function exportJintanMaterialsDataToExcel(items: JintanMaterialsData[]) {
 export async function parseJintanMaterialsDataExcel(
   file: File,
 ): Promise<ParseJintanMaterialsDataExcelResult> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
 
   const rawRows = XLSX.utils.sheet_to_json<Array<string | number | null>>(

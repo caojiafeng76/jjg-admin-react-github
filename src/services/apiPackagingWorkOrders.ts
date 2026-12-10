@@ -1,4 +1,11 @@
 import { handleApiError } from '@/utils/errorHandler'
+import { roundDecimal } from '@/utils/numberPrecision'
+import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 
 export interface PackagingWorkOrder {
@@ -126,7 +133,7 @@ function normalizeEmployeeIds(values: PackagingWorkOrderFormValues) {
 }
 
 function roundToOneDecimal(value: number) {
-  return Math.round(value * 10) / 10
+  return roundDecimal(value, 1)
 }
 
 export function buildPackagingWorkOrderPayload(
@@ -260,7 +267,7 @@ export async function getAllPackagingWorkOrders({
     if (searchParams.keyword?.trim()) {
       const keyword = searchParams.keyword.trim()
       query = query.or(
-        `product_model.ilike.%${keyword}%,project_no.ilike.%${keyword}%,part_no.ilike.%${keyword}%`,
+        buildPostgrestOrIlikeFilter(['product_model', 'project_no', 'part_no'], keyword),
       )
     }
     if (searchParams.startDate)
@@ -273,6 +280,7 @@ export async function getAllPackagingWorkOrders({
     const { data, error, count } = await query
       .order('work_date', { ascending: false })
       .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (error) {
@@ -362,24 +370,30 @@ export async function deletePackagingWorkOrder({
   batchIds: string[]
   legacyDetailIds: string[]
 }) {
-  if (batchIds.length > 0) {
-    const { error } = await packagingWorkOrderTable()
-      .delete()
-      .in('input_batch_id', batchIds)
+  const batchIdChunks = chunkUniqueValues(batchIds)
+  if (batchIdChunks.length > 0) {
+    await runWithConcurrency(batchIdChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+      const { error } = await packagingWorkOrderTable()
+        .delete()
+        .in('input_batch_id', chunk)
 
-    if (error) {
-      throw handleApiError(error, '删除生产工单失败')
-    }
+      if (error) {
+        throw handleApiError(error, '删除生产工单失败')
+      }
+    })
   }
 
-  if (legacyDetailIds.length > 0) {
-    const { error } = await packagingWorkOrderTable()
-      .delete()
-      .in('id', legacyDetailIds)
+  const legacyIdChunks = chunkUniqueValues(legacyDetailIds)
+  if (legacyIdChunks.length > 0) {
+    await runWithConcurrency(legacyIdChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+      const { error } = await packagingWorkOrderTable()
+        .delete()
+        .in('id', chunk)
 
-    if (error) {
-      throw handleApiError(error, '删除生产工单失败')
-    }
+      if (error) {
+        throw handleApiError(error, '删除生产工单失败')
+      }
+    })
   }
 }
 
@@ -413,6 +427,7 @@ export async function getSalesOrderByProjectNo(projectNo: string) {
 export async function getStandardSecondsByPartNo(
   partNo: string | null,
   productModel?: string | null,
+  lengthMm?: number | null,
 ) {
   const normalizedPartNo = normalizeText(partNo)
   const normalizedProductModel = normalizeText(productModel)
@@ -422,6 +437,7 @@ export async function getStandardSecondsByPartNo(
       .from('packaging_standard_times')
       .select('standard_seconds')
       .eq('part_no', normalizedPartNo)
+      .limit(1)
       .maybeSingle()
 
     if (error) {
@@ -438,6 +454,31 @@ export async function getStandardSecondsByPartNo(
 
   if (!normalizedProductModel) {
     return 0
+  }
+
+  if (
+    lengthMm !== null
+    && lengthMm !== undefined
+    && Number.isFinite(lengthMm)
+  ) {
+    const { data, error } = await (supabase as unknown as DynamicSupabaseTable)
+      .from('packaging_standard_times')
+      .select('standard_seconds')
+      .eq('model', normalizedProductModel)
+      .eq('length', lengthMm)
+      .limit(1)
+      .maybeSingle()
+
+    if (error) {
+      throw handleApiError(error, '获取标准工时失败')
+    }
+
+    const matchedSeconds = (data as { standard_seconds?: number } | null)
+      ?.standard_seconds
+
+    if (matchedSeconds !== undefined && matchedSeconds !== null) {
+      return matchedSeconds
+    }
   }
 
   const { data, error } = await (supabase as unknown as DynamicSupabaseTable)

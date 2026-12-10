@@ -1,4 +1,4 @@
-function escapeLikeLiteral(value: string): string {
+export function escapeLikeLiteral(value: string): string {
   return value.replace(/[\\%_]/g, character => `\\${character}`)
 }
 
@@ -20,4 +20,16 @@ export function buildPostgrestOrIlikeFilter(
   const pattern = quotePostgrestValue(`%${escapeLikeLiteral(keyword)}%`)
 
   return columns.map(column => `${column}.ilike.${pattern}`).join(',')
+}
+
+/** 支持多个关键词并集（OR）的安全 PostgREST `.or()` 过滤表达式 */
+export function buildPostgrestOrIlikeFilters(
+  columns: readonly string[],
+  keywords: readonly string[],
+): string {
+  return keywords
+    .map(keyword => keyword.trim())
+    .filter(Boolean)
+    .map(keyword => buildPostgrestOrIlikeFilter(columns, keyword))
+    .join(',')
 }

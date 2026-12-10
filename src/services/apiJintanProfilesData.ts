@@ -1,6 +1,13 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanSearchFilters } from './jintanSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import { describeJintanColor } from './jintanColor'
 import { applyJintanSearchFilters, JINTAN_PROFILES_SEARCH_FIELDS } from './jintanSearchFields'
 import supabase from './supabase'
@@ -141,6 +148,7 @@ export async function getJintanProfilesDataForExport(
     const { data, error } = await query
       .order('updated_at', { ascending: false })
       .order('profile_name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + JINTAN_PROFILES_EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -204,17 +212,35 @@ export async function createJintanProfilesDataBatch(
   const profileNames = Array.from(
     new Set(payload.map(row => row.profile_name)),
   )
-  const { data: existingRows, error: existingError } = await supabase
-    .from('jintan_profiles_data')
-    .select('item_type, profile_model, profile_name, specification, color')
-    .in('profile_name', profileNames)
+  const existingRows = await fetchAllByInChunks<
+    string,
+    {
+      item_type: string
+      profile_model: string
+      profile_name: string
+      specification: string
+      color: string
+    }
+  >({
+    values: profileNames,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: existingError } = await supabase
+        .from('jintan_profiles_data')
+        .select('item_type, profile_model, profile_name, specification, color')
+        .in('profile_name', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (existingError) {
-    throw handleApiError(existingError, '检查型材是否存在失败')
-  }
+      if (existingError) {
+        throw handleApiError(existingError, '检查型材是否存在失败')
+      }
+
+      return data || []
+    },
+  })
 
   const existingKeys = new Set(
-    (existingRows || []).map(row => profilesKeyOf(row)),
+    existingRows.map(row => profilesKeyOf(row)),
   )
   const duplicated = payload.filter(row =>
     existingKeys.has(profilesKeyOf(row)),
@@ -229,10 +255,13 @@ export async function createJintanProfilesDataBatch(
     throw new Error(`以下型材已存在，无法导入：${labels}`)
   }
 
-  const { error } = await supabase.from('jintan_profiles_data').insert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase.from('jintan_profiles_data').insert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入型材资料失败')
+    if (error) {
+      throw handleApiError(error, '批量导入型材资料失败')
+    }
   }
 }
 
@@ -270,12 +299,19 @@ export async function updateJintanProfilesData({
 }
 
 export async function deleteJintanProfilesData(ids: string[]) {
-  const { error } = await supabase
-    .from('jintan_profiles_data')
-    .delete()
-    .in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除型材资料失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await supabase
+      .from('jintan_profiles_data')
+      .delete()
+      .in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除型材资料失败')
+    }
+  })
 }

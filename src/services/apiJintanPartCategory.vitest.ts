@@ -19,9 +19,16 @@ vi.mock('./supabase', () => ({
     from() {
       return {
         select() {
-          return {
-            in: () => Promise.resolve({ data: db.rows, error: null }),
+          const query = {
+            in: () => query,
+            order: () => query,
+            range: (from: number, to: number) =>
+              Promise.resolve({
+                data: db.rows.slice(from, to + 1),
+                error: null,
+              }),
           }
+          return query
         },
         insert(payload: unknown) {
           db.inserted.push(payload)

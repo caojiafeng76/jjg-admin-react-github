@@ -1,3 +1,5 @@
+import { buildPostgrestOrIlikeFilters } from './postgrestFilters'
+
 export function normalizeSearchKeywords(
   value?: string | string[] | null,
 ): string[] | undefined {
@@ -16,12 +18,8 @@ export function normalizeSearchKeywords(
 }
 
 export function buildOrIlikeFilter(
-  columns: string[],
-  keywords: string[],
+  columns: readonly string[],
+  keywords: readonly string[],
 ): string {
-  return keywords
-    .flatMap(keyword =>
-      columns.map(column => `${column}.ilike.%${keyword}%`),
-    )
-    .join(',')
+  return buildPostgrestOrIlikeFilters(columns, keywords)
 }

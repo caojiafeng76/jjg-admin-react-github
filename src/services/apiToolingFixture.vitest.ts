@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -63,10 +64,7 @@ function createFixtureQueryBuilder(): FixtureQueryBuilder {
     error: builder.error,
     count: builder.count,
   }))
-  builder.in.mockImplementation(() => ({
-    data: builder.data,
-    error: builder.error,
-  }))
+  builder.in.mockReturnValue(builder)
   builder.insert.mockImplementation(() => ({
     data: null,
     error: builder.error,
@@ -158,6 +156,7 @@ describe('getAllToolingFixtures', () => {
     expect(builder.order.mock.calls).toEqual([
       ['updated_at', { ascending: false }],
       ['fixture_no', { ascending: true }],
+      ['id', { ascending: true }],
     ])
     expect(builder.range).toHaveBeenCalledWith(0, 999)
     expect(items).toHaveLength(1)
@@ -205,8 +204,14 @@ describe('getAllToolingFixtures', () => {
       updatedDateRange: { start: '2026-07-01', end: '2026-07-31' },
     })
 
-    expect(builder.gte).toHaveBeenCalledWith('updated_at', '2026-07-01')
-    expect(builder.lt).toHaveBeenCalledWith('updated_at', '2026-08-01')
+    expect(builder.gte).toHaveBeenCalledWith(
+      'updated_at',
+      dayjs('2026-07-01').startOf('day').toISOString(),
+    )
+    expect(builder.lt).toHaveBeenCalledWith(
+      'updated_at',
+      dayjs('2026-08-01').startOf('day').toISOString(),
+    )
   })
 
   it('applies updated date range filters to paged fixture lists', async () => {
@@ -221,8 +226,14 @@ describe('getAllToolingFixtures', () => {
       updatedDateRange: { start: '2026-07-01', end: '2026-07-31' },
     })
 
-    expect(builder.gte).toHaveBeenCalledWith('updated_at', '2026-07-01')
-    expect(builder.lt).toHaveBeenCalledWith('updated_at', '2026-08-01')
+    expect(builder.gte).toHaveBeenCalledWith(
+      'updated_at',
+      dayjs('2026-07-01').startOf('day').toISOString(),
+    )
+    expect(builder.lt).toHaveBeenCalledWith(
+      'updated_at',
+      dayjs('2026-08-01').startOf('day').toISOString(),
+    )
   })
 
   it('keeps paginating until fewer than 1000 rows are returned', async () => {

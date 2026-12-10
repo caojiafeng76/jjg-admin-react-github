@@ -1,5 +1,12 @@
 import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 import {
   applyYoumaiSearchFilters,
@@ -144,26 +151,37 @@ export async function createYoumaiProductDataBatch(
   }
 
   const materialCodes = payload.map(row => row.material_code)
-  const { data: existingRows, error: existingError }
-    = await youmaiProductDataTable()
-      .select('material_code')
-      .in('material_code', materialCodes)
+  const existingRows = await fetchAllByInChunks<string, { material_code: string }>({
+    values: materialCodes,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: existingError } = await youmaiProductDataTable()
+        .select('material_code')
+        .in('material_code', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (existingError) {
-    throw handleApiError(existingError, '检查物料编码是否存在失败')
-  }
+      if (existingError) {
+        throw handleApiError(existingError, '检查物料编码是否存在失败')
+      }
 
-  if ((existingRows || []).length > 0) {
-    const duplicateCodes = (existingRows || [])
-      .map((row: { material_code: string }) => row.material_code)
+      return (data || []) as Array<{ material_code: string }>
+    },
+  })
+
+  if (existingRows.length > 0) {
+    const duplicateCodes = existingRows
+      .map(row => row.material_code)
       .join('、')
     throw new Error(`以下物料编码已存在，无法导入：${duplicateCodes}`)
   }
 
-  const { error } = await youmaiProductDataTable().insert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await youmaiProductDataTable().insert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入优迈货品资料失败')
+    if (error) {
+      throw handleApiError(error, '批量导入优迈货品资料失败')
+    }
   }
 }
 
@@ -189,9 +207,16 @@ export async function updateYoumaiProductData({
 }
 
 export async function deleteYoumaiProductData(ids: string[]) {
-  const { error } = await youmaiProductDataTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除优迈货品资料失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await youmaiProductDataTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除优迈货品资料失败')
+    }
+  })
 }

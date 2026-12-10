@@ -8,8 +8,10 @@ import type {
 import dayjs from 'dayjs'
 
 import { handleApiError } from '@/utils/errorHandler'
+import { escapeLikeLiteral } from '@/utils/postgrestFilters'
+import { fetchAllByInChunks } from '../chunkedQuery'
 import supabase from '../supabase'
-import { chunkArray, roundTo } from './normalize'
+import { roundTo } from './normalize'
 
 const PRECISION_FINISHING_CUTTINGS_TABLE = 'precision_finishing_cuttings'
 
@@ -45,11 +47,11 @@ function applyPrecisionFinishingCuttingFilters<
   }
 
   if (filters.projectNo) {
-    nextQuery = nextQuery.ilike('project_no', `%${filters.projectNo}%`)
+    nextQuery = nextQuery.ilike('project_no', `%${escapeLikeLiteral(filters.projectNo)}%`)
   }
 
   if (filters.productModel) {
-    nextQuery = nextQuery.ilike('product_model', `%${filters.productModel}%`)
+    nextQuery = nextQuery.ilike('product_model', `%${escapeLikeLiteral(filters.productModel)}%`)
   }
 
   if (filters.employeeId) {
@@ -61,7 +63,7 @@ function applyPrecisionFinishingCuttingFilters<
   }
 
   if (filters.recipientName) {
-    nextQuery = nextQuery.ilike('recipient_name', `%${filters.recipientName}%`)
+    nextQuery = nextQuery.ilike('recipient_name', `%${escapeLikeLiteral(filters.recipientName)}%`)
   }
 
   if (typeof filters.isAudited === 'boolean') {
@@ -73,27 +75,37 @@ function applyPrecisionFinishingCuttingFilters<
 
 async function getProjectWeightMap(projectNos: string[]) {
   const weightMap = new Map<string, number>()
-  const uniqueProjectNos = Array.from(new Set(projectNos.filter(Boolean)))
 
-  for (const chunk of chunkArray(uniqueProjectNos, 1000)) {
-    const { data, error } = await supabase
-      .from('sales_orders')
-      .select('project_no, weight_per_meter_kg')
-      .in('project_no', chunk)
+  const rows = await fetchAllByInChunks<
+    string,
+    { project_no: string | null, weight_per_meter_kg: number | null }
+  >({
+    values: projectNos,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error } = await supabase
+        .from('sales_orders')
+        .select('project_no, weight_per_meter_kg')
+        .in('project_no', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-    if (error) {
-      throw handleApiError(error, '获取项目比重失败')
-    }
-
-    ;((data || []) as Array<{
-      project_no: string | null
-      weight_per_meter_kg: number | null
-    }>).forEach((item) => {
-      if (item.project_no) {
-        weightMap.set(item.project_no, Number(item.weight_per_meter_kg || 0))
+      if (error) {
+        throw handleApiError(error, '获取项目比重失败')
       }
-    })
-  }
+
+      return (data || []) as Array<{
+        project_no: string | null
+        weight_per_meter_kg: number | null
+      }>
+    },
+  })
+
+  rows.forEach((item) => {
+    const projectNo = item.project_no?.trim()
+    if (projectNo) {
+      weightMap.set(projectNo, Number(item.weight_per_meter_kg || 0))
+    }
+  })
 
   return weightMap
 }
@@ -158,16 +170,25 @@ export async function getPrecisionFinishingCuttingsForExport({
   const rows: PrecisionFinishingCuttingRow[] = []
 
   if (ids && ids.length > 0) {
-    const { data, error } = await getPrecisionFinishingCuttingsQuery()
-      .select('*')
-      .order('created_at', { ascending: true })
-      .in('id', ids)
+    const selectedRows = await fetchAllByInChunks<string, PrecisionFinishingCuttingRow>({
+      values: ids,
+      fetchChunkPage: async (chunk, from, to) => {
+        const { data, error } = await getPrecisionFinishingCuttingsQuery()
+          .select('*')
+          .in('id', chunk)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
 
-    if (error) {
-      throw handleApiError(error, '获取精加工切割单导出数据失败')
-    }
+        if (error) {
+          throw handleApiError(error, '获取精加工切割单导出数据失败')
+        }
 
-    rows.push(...((data || []) as PrecisionFinishingCuttingRow[]))
+        return (data || []) as PrecisionFinishingCuttingRow[]
+      },
+    })
+
+    rows.push(...selectedRows)
   }
   else if (filters) {
     let from = 0
@@ -177,6 +198,7 @@ export async function getPrecisionFinishingCuttingsForExport({
       let query = getPrecisionFinishingCuttingsQuery()
         .select('*')
         .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
         .range(from, to)
 
       query = applyPrecisionFinishingCuttingFilters(query, filters)
@@ -201,7 +223,7 @@ export async function getPrecisionFinishingCuttingsForExport({
   const weightMap = await getProjectWeightMap(rows.map(row => row.project_no))
 
   const rowsWithWeight = rows.map((row) => {
-    const weightPerMeterKg = weightMap.get(row.project_no) || 0
+    const weightPerMeterKg = weightMap.get(row.project_no.trim()) || 0
     const lengthMm = Number(row.length_mm || 0)
 
     return {

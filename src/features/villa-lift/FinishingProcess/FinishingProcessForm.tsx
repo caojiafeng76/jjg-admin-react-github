@@ -2,12 +2,13 @@ import type {
   FormInstance,
   FormListFieldData,
 } from 'antd'
+import type { ReactNode } from 'react'
 import type { VillaLiftOrderSelectOption } from '@/services/apiVillaLiftCutting'
+
 import type {
   VillaLiftFinishingBatchFormValues,
   VillaLiftFinishingRecordFormValues,
 } from '@/services/apiVillaLiftFinishing'
-
 import type { VillaLiftOrderItem } from '@/services/apiVillaLiftOrders'
 import { useVillaLiftOrderItems } from '@features/villa-lift/OrderList/useVillaLiftOrders'
 import { PlusCircleIcon, XMarkIcon } from '@heroicons/react/16/solid'
@@ -26,6 +27,17 @@ import { useProcessOperationsByModels } from './useFinishingProcess'
 // Sub-components
 // ----------------------------------------------------------------
 
+interface CombinedItemOption {
+  value: string
+  label: ReactNode
+  search: string
+  item: Pick<VillaLiftOrderItem, 'model' | 'name' | 'spec'>
+}
+
+function encodeCombinedItemKey(model: string, name: string, spec: string) {
+  return JSON.stringify([model, name, spec])
+}
+
 /**
  * 合并选择器：型号 / 名称 / 规格 一次选完
  * 同时，选中后将 name/spec 写入 form，并根据 operationsByModel 自动填写工序
@@ -34,14 +46,16 @@ function CombinedItemSelect({
   value,
   onChange,
   fieldName,
-  orderItems,
+  options,
+  optionMap,
   disabled,
   operationsByModel,
 }: {
   value?: string
   onChange?: (model: string) => void
   fieldName: number
-  orderItems: VillaLiftOrderItem[]
+  options: CombinedItemOption[]
+  optionMap: Map<string, CombinedItemOption['item']>
   disabled: boolean
   operationsByModel: Map<string, string[]>
 }) {
@@ -50,31 +64,8 @@ function CombinedItemSelect({
   const spec = Form.useWatch(['rows', fieldName, 'spec'])
 
   const compositeValue = value
-    ? `${value}|${name ?? ''}|${spec ?? ''}`
+    ? encodeCombinedItemKey(value, name ?? '', spec ?? '')
     : undefined
-
-  const options = useMemo(() => {
-    const seen = new Set<string>()
-    return orderItems
-      .filter((item) => {
-        const key = `${item.model}|${item.name}|${item.spec}`
-        if (seen.has(key))
-          return false
-        seen.add(key)
-        return true
-      })
-      .map(item => ({
-        value: `${item.model}|${item.name}|${item.spec}`,
-        label: (
-          <span className="flex gap-2 text-sm">
-            <span className="font-medium">{item.model}</span>
-            <span className="text-slate-600 dark:text-slate-300">{item.name}</span>
-            <span className="text-slate-400 dark:text-slate-500">{item.spec}</span>
-          </span>
-        ),
-        search: `${item.model} ${item.name} ${item.spec}`,
-      }))
-  }, [orderItems])
 
   function handleChange(val: string | undefined) {
     if (!val) {
@@ -84,12 +75,13 @@ function CombinedItemSelect({
       form.setFieldValue(['rows', fieldName, 'operation'], '')
       return
     }
-    const [m = '', n = '', s = ''] = val.split('|')
-    onChange?.(m)
-    form.setFieldValue(['rows', fieldName, 'name'], n)
-    form.setFieldValue(['rows', fieldName, 'spec'], s)
+    const matched = optionMap.get(val)
+    const model = matched?.model ?? ''
+    onChange?.(model)
+    form.setFieldValue(['rows', fieldName, 'name'], matched?.name ?? '')
+    form.setFieldValue(['rows', fieldName, 'spec'], matched?.spec ?? '')
     // 自动填写工序：只要型号唯一匹配一个工序就自动填入
-    const ops = operationsByModel.get(m) ?? []
+    const ops = operationsByModel.get(model) ?? []
     if (ops.length === 1) {
       form.setFieldValue(['rows', fieldName, 'operation'], ops[0])
     }
@@ -204,6 +196,34 @@ function FinishingRowsField({
   orderItems: VillaLiftOrderItem[]
   operationsByModel: Map<string, string[]>
 }) {
+  const { itemOptions, itemOptionMap } = useMemo(() => {
+    const map = new Map<string, CombinedItemOption['item']>()
+    const opts: CombinedItemOption[] = []
+    for (const item of orderItems) {
+      const model = item.model ?? ''
+      const name = item.name ?? ''
+      const spec = item.spec ?? ''
+      const key = encodeCombinedItemKey(model, name, spec)
+      if (map.has(key))
+        continue
+      const entry = { model, name, spec }
+      map.set(key, entry)
+      opts.push({
+        value: key,
+        item: entry,
+        label: (
+          <span className="flex gap-2 text-sm">
+            <span className="font-medium">{model}</span>
+            <span className="text-slate-600 dark:text-slate-300">{name}</span>
+            <span className="text-slate-400 dark:text-slate-500">{spec}</span>
+          </span>
+        ),
+        search: `${model} ${name} ${spec}`,
+      })
+    }
+    return { itemOptions: opts, itemOptionMap: map }
+  }, [orderItems])
+
   const columns = useMemo(
     () => [
       {
@@ -222,7 +242,8 @@ function FinishingRowsField({
             >
               <CombinedItemSelect
                 fieldName={field.name}
-                orderItems={orderItems}
+                options={itemOptions}
+                optionMap={itemOptionMap}
                 disabled={!selectedOrderId}
                 operationsByModel={operationsByModel}
               />
@@ -330,7 +351,7 @@ function FinishingRowsField({
         ),
       },
     ],
-    [fields.length, operationsByModel, orderItems, remove, selectedOrderId],
+    [fields.length, itemOptionMap, itemOptions, operationsByModel, remove, selectedOrderId],
   )
 
   return (

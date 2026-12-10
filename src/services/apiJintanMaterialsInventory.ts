@@ -1,6 +1,8 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanSearchFilters } from './jintanSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
+import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
 import { applyJintanSearchFilters, JINTAN_MATERIALS_SEARCH_FIELDS } from './jintanSearchFields'
 import supabase from './supabase'
 
@@ -53,7 +55,10 @@ function inventoryKeyOf(row: {
 }
 
 function keywordFilter(keyword: string) {
-  return `material_model.ilike.%${keyword}%,material_name.ilike.%${keyword}%,specification.ilike.%${keyword}%,material.ilike.%${keyword}%`
+  return buildPostgrestOrIlikeFilter(
+    ['material_model', 'material_name', 'specification', 'material'],
+    keyword,
+  )
 }
 
 export async function getJintanMaterialsInventoryList({
@@ -135,6 +140,7 @@ export async function getJintanMaterialsInventoryForExport(
     const { data, error } = await query
       .order('updated_at', { ascending: false })
       .order('material_name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + JINTAN_MATERIALS_INVENTORY_EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -194,19 +200,39 @@ export async function createJintanMaterialsInventoryBatch(
   const materialNames = Array.from(
     new Set(rows.map(row => row.material_name)),
   )
-  const { data: inventoryRows, error: inventoryError } = await supabase
-    .from('jintan_materials_inventory')
-    .select(
-      'id, material_data_id, item_type, material_model, material_name, specification, material',
-    )
-    .in('material_name', materialNames)
+  const inventoryRows = await fetchAllByInChunks<
+    string,
+    {
+      id: string
+      material_data_id: string
+      item_type: string
+      material_model: string
+      material_name: string
+      specification: string
+      material: string
+    }
+  >({
+    values: materialNames,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: inventoryError } = await supabase
+        .from('jintan_materials_inventory')
+        .select(
+          'id, material_data_id, item_type, material_model, material_name, specification, material',
+        )
+        .in('material_name', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (inventoryError) {
-    throw handleApiError(inventoryError, '检查素材库存失败')
-  }
+      if (inventoryError) {
+        throw handleApiError(inventoryError, '检查素材库存失败')
+      }
+
+      return data || []
+    },
+  })
 
   const inventoryByKey = new Map(
-    (inventoryRows || []).map(row => [inventoryKeyOf(row), row]),
+    inventoryRows.map(row => [inventoryKeyOf(row), row]),
   )
 
   const missing = rows.filter(row => !inventoryByKey.has(inventoryKeyOf(row)))
@@ -241,12 +267,15 @@ export async function createJintanMaterialsInventoryBatch(
     }
   })
 
-  const { error } = await supabase
-    .from('jintan_materials_inventory')
-    .upsert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase
+      .from('jintan_materials_inventory')
+      .upsert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入素材库存失败')
+    if (error) {
+      throw handleApiError(error, '批量导入素材库存失败')
+    }
   }
 }
 

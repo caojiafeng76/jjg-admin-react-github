@@ -16,9 +16,13 @@ describe('material transfer warehouse aggregation', () => {
     vi.clearAllMocks()
     from.mockReturnValue({
       select: () => ({
-        eq: () => ({
-          order: () => ({ range }),
-        }),
+        eq: () => {
+          const query = {
+            order: () => query,
+            range,
+          }
+          return query
+        },
       }),
     })
   })

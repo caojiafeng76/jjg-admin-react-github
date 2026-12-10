@@ -1,6 +1,7 @@
 import type { SyneyMaterialsSearchFilters } from './syneyMaterialsSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
 import { describeSyneyMaterial, syneyMaterialsKeyOf } from './apiSyneyMaterialsData'
+import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
 import { applyJintanSearchFilters } from './jintanSearchFields'
 import supabase from './supabase'
 import {
@@ -115,6 +116,7 @@ export async function getSyneyMaterialsInventoryForExport(
     const { data, error } = await query
       .order('updated_at', { ascending: false })
       .order('material_name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -173,17 +175,35 @@ export async function updateSyneyMaterialsInventoryBatch(
   }
 
   const materialNames = Array.from(new Set(rows.map(row => row.material_name)))
-  const { data: inventoryRows, error: inventoryError } = await supabase
-    .from('syney_materials_inventory')
-    .select('id, material_data_id, material_name, specification, unit')
-    .in('material_name', materialNames)
+  const inventoryRows = await fetchAllByInChunks<
+    string,
+    {
+      id: string
+      material_data_id: string
+      material_name: string
+      specification: string
+      unit: string
+    }
+  >({
+    values: materialNames,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: inventoryError } = await supabase
+        .from('syney_materials_inventory')
+        .select('id, material_data_id, material_name, specification, unit')
+        .in('material_name', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (inventoryError) {
-    throw handleApiError(inventoryError, '检查材料库存失败')
-  }
+      if (inventoryError) {
+        throw handleApiError(inventoryError, '检查材料库存失败')
+      }
+
+      return data || []
+    },
+  })
 
   const inventoryByKey = new Map(
-    (inventoryRows || []).map(row => [syneyMaterialsKeyOf(row), row]),
+    inventoryRows.map(row => [syneyMaterialsKeyOf(row), row]),
   )
 
   const missing = rows.filter(row => !inventoryByKey.has(syneyMaterialsKeyOf(row)))
@@ -207,12 +227,15 @@ export async function updateSyneyMaterialsInventoryBatch(
     }
   })
 
-  const { error } = await supabase
-    .from('syney_materials_inventory')
-    .upsert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase
+      .from('syney_materials_inventory')
+      .upsert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入材料库存失败')
+    if (error) {
+      throw handleApiError(error, '批量导入材料库存失败')
+    }
   }
 }
 

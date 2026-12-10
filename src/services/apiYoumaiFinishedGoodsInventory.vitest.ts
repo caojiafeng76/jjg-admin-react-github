@@ -4,7 +4,7 @@ type TableName = 'youmai_finished_goods_inventory' | 'youmai_product_data'
 
 interface QueryCall {
   table: TableName
-  operation?: 'select' | 'update'
+  operation?: 'select' | 'update' | 'insert'
   filters: Record<string, unknown>
   payload?: unknown
   columns?: string
@@ -18,6 +18,7 @@ const mockResponses: {
   data: null,
   error: null,
 }
+const tableHandlers: Partial<Record<TableName, () => unknown[]>> = {}
 
 function createQueryBuilder(table: TableName) {
   const call: QueryCall = {
@@ -26,13 +27,28 @@ function createQueryBuilder(table: TableName) {
   }
   calls.push(call)
 
+  let rangeStart: number | null = null
+  let rangeEnd: number | null = null
+
   const builder = {
     eq(column: string, value: unknown) {
       call.filters[column] = value
       return builder
     },
+    in(column: string, value: unknown[]) {
+      call.filters[column] = value
+      return builder
+    },
+    order() {
+      return builder
+    },
     limit(value: number) {
       call.filters.limit = value
+      return builder
+    },
+    range(from: number, to: number) {
+      rangeStart = from
+      rangeEnd = to
       return builder
     },
     abortSignal() {
@@ -48,6 +64,11 @@ function createQueryBuilder(table: TableName) {
       call.payload = payload
       return builder
     },
+    insert(payload: unknown) {
+      call.operation = 'insert'
+      call.payload = payload
+      return builder
+    },
     maybeSingle() {
       return Promise.resolve({
         data: mockResponses.data,
@@ -55,8 +76,12 @@ function createQueryBuilder(table: TableName) {
       })
     },
     then(resolve: (value: { data: unknown, error: unknown }) => void) {
+      const resolvedData = tableHandlers[table] ? tableHandlers[table]() : mockResponses.data
+      const sliced = Array.isArray(resolvedData) && rangeStart !== null && rangeEnd !== null
+        ? resolvedData.slice(rangeStart, rangeEnd + 1)
+        : resolvedData
       return Promise.resolve({
-        data: mockResponses.data,
+        data: sliced,
         error: mockResponses.error,
       }).then(resolve)
     },
@@ -86,6 +111,8 @@ describe('apiYoumaiFinishedGoodsInventory', () => {
     calls.length = 0
     mockResponses.data = null
     mockResponses.error = null
+    delete tableHandlers.youmai_finished_goods_inventory
+    delete tableHandlers.youmai_product_data
   })
 
   it('adjustYoumaiFinishedGoodsInventory only updates current_stock and trimmed remarks', async () => {
@@ -147,5 +174,60 @@ describe('apiYoumaiFinishedGoodsInventory', () => {
       operation: 'select',
       filters: { product_data_id: 'prod-1', limit: 1 },
     })
+  })
+
+  it('importYoumaiFinishedGoodsInventory updates existing rows without overwriting pending_stock_* and inserts new rows', async () => {
+    tableHandlers.youmai_product_data = () => [
+      {
+        id: 'prod-1',
+        material_code: 'YM-001',
+        material_name: '板一',
+        model: 'M-1',
+        specification: 'S-1',
+        specific_gravity: 1.5,
+      },
+      {
+        id: 'prod-2',
+        material_code: 'YM-002',
+        material_name: '板二',
+        model: 'M-2',
+        specification: 'S-2',
+        specific_gravity: 2.0,
+      },
+    ]
+    tableHandlers.youmai_finished_goods_inventory = () => [
+      { id: 'inv-1', product_data_id: 'prod-1' },
+    ]
+
+    const { importYoumaiFinishedGoodsInventory }
+      = await import('./apiYoumaiFinishedGoodsInventory')
+
+    await importYoumaiFinishedGoodsInventory([
+      { material_code: 'YM-001', current_stock: 15, remarks: '盘点更新' },
+      { material_code: 'YM-002', current_stock: 30, remarks: '新增' },
+    ])
+
+    const updateCall = calls.find(c => c.operation === 'update')
+    expect(updateCall).toBeDefined()
+    expect(updateCall?.filters.id).toBe('inv-1')
+    expect(updateCall?.payload).not.toHaveProperty('pending_stock_in')
+    expect(updateCall?.payload).not.toHaveProperty('pending_stock_out')
+    expect(updateCall?.payload).toMatchObject({
+      material_code: 'YM-001',
+      current_stock: 15,
+      remarks: '盘点更新',
+    })
+
+    const insertCall = calls.find(c => c.operation === 'insert')
+    expect(insertCall?.payload).toEqual([
+      expect.objectContaining({
+        product_data_id: 'prod-2',
+        material_code: 'YM-002',
+        pending_stock_in: 0,
+        pending_stock_out: 0,
+        current_stock: 30,
+        remarks: '新增',
+      }),
+    ])
   })
 })

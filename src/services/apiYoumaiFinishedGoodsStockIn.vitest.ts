@@ -23,6 +23,9 @@ function createQueryBuilder(table: TableName) {
   }
   calls.push(call)
 
+  let rangeStart: number | null = null
+  let rangeEnd: number | null = null
+
   const builder = {
     eq(column: string, value: unknown) {
       call.filters[column] = value
@@ -30,6 +33,14 @@ function createQueryBuilder(table: TableName) {
     },
     in(column: string, value: unknown[]) {
       call.filters[column] = value
+      return builder
+    },
+    order() {
+      return builder
+    },
+    range(from: number, to: number) {
+      rangeStart = from
+      rangeEnd = to
       return builder
     },
     select(columns: string) {
@@ -43,8 +54,12 @@ function createQueryBuilder(table: TableName) {
       return builder
     },
     then(resolve: (value: { data: unknown[], error: null }) => void) {
+      const rows = mockResults[table] || []
+      const sliced = rangeStart !== null && rangeEnd !== null
+        ? rows.slice(rangeStart, rangeEnd + 1)
+        : rows
       return Promise.resolve({
-        data: mockResults[table] || [],
+        data: sliced,
         error: null,
       }).then(resolve)
     },
@@ -148,5 +163,46 @@ describe('apiYoumaiFinishedGoodsStockIn', () => {
 
     expect(updateCall?.payload).toEqual({ status: '待审核' })
     expect(updateCall?.filters.id).toEqual(['stock-in-1'])
+  })
+
+  it('allows reverse audit when decimal quantities sum to current stock cleanly (0.1 + 0.2 === 0.3)', async () => {
+    mockResults.youmai_finished_goods_stock_in = [
+      {
+        id: 'stock-in-1',
+        product_data_id: 'product-1',
+        material_code: 'YM-001',
+        material_name: '优迈踏板',
+        stock_in_quantity: 0.1,
+      },
+      {
+        id: 'stock-in-2',
+        product_data_id: 'product-1',
+        material_code: 'YM-001',
+        material_name: '优迈踏板',
+        stock_in_quantity: 0.2,
+      },
+    ]
+    mockResults.youmai_finished_goods_inventory = [
+      {
+        product_data_id: 'product-1',
+        current_stock: 0.3,
+      },
+    ]
+
+    const { batchUpdateYoumaiFinishedGoodsStockInStatus }
+      = await import('./apiYoumaiFinishedGoodsStockIn')
+
+    await batchUpdateYoumaiFinishedGoodsStockInStatus({
+      ids: ['stock-in-1', 'stock-in-2'],
+      status: '待审核',
+    })
+
+    const updateCall = calls.find(
+      call =>
+        call.table === 'youmai_finished_goods_stock_in'
+        && call.operation === 'update',
+    )
+    expect(updateCall?.payload).toEqual({ status: '待审核' })
+    expect(updateCall?.filters.id).toEqual(['stock-in-1', 'stock-in-2'])
   })
 })

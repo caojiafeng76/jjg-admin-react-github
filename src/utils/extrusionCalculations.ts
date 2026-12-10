@@ -32,8 +32,9 @@ export function calculateTheoreticalOutputCount({
   }
 
   return Math.floor(
-    (normalizedActualLengthMm / normalizedOrderLengthMm)
-    * normalizedActualQuantity,
+    (normalizedActualLengthMm * normalizedActualQuantity)
+    / normalizedOrderLengthMm
+    + 1e-12,
   )
 }
 

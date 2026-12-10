@@ -1,5 +1,11 @@
 import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
+import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 
 export interface LaborProtectionRequisition {
@@ -195,7 +201,7 @@ export async function getLaborProtectionRequisitionList({
   if (keyword?.trim()) {
     const normalizedKeyword = keyword.trim()
     query = query.or(
-      `job_title.ilike.%${normalizedKeyword}%,recipient.ilike.%${normalizedKeyword}%`,
+      buildPostgrestOrIlikeFilter(['job_title', 'recipient'], normalizedKeyword),
     )
   }
 
@@ -211,9 +217,9 @@ export async function getLaborProtectionRequisitionList({
   }
 
   if (updatedEndDate) {
-    query = query.lte(
+    query = query.lt(
       'updated_at',
-      dayjs(updatedEndDate).endOf('day').toISOString(),
+      dayjs(updatedEndDate).add(1, 'day').startOf('day').toISOString(),
     )
   }
 
@@ -258,7 +264,7 @@ export async function getLaborProtectionRequisitionsForExport({
     if (keyword?.trim()) {
       const normalizedKeyword = keyword.trim()
       query = query.or(
-        `job_title.ilike.%${normalizedKeyword}%,recipient.ilike.%${normalizedKeyword}%`,
+        buildPostgrestOrIlikeFilter(['job_title', 'recipient'], normalizedKeyword),
       )
     }
 
@@ -274,15 +280,16 @@ export async function getLaborProtectionRequisitionsForExport({
     }
 
     if (updatedEndDate) {
-      query = query.lte(
+      query = query.lt(
         'updated_at',
-        dayjs(updatedEndDate).endOf('day').toISOString(),
+        dayjs(updatedEndDate).add(1, 'day').startOf('day').toISOString(),
       )
     }
 
     const { data, error } = await query
       .order('updated_at', { ascending: false })
       .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (error) {
@@ -339,11 +346,14 @@ export async function deleteLaborProtectionRequisition(ids: string[]) {
     throw new Error('请选择至少一条劳保领料单数据')
   }
 
-  const { error } = await laborProtectionRequisitionTable()
-    .delete()
-    .in('id', normalizedIds)
+  const idChunks = chunkUniqueValues(normalizedIds)
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await laborProtectionRequisitionTable()
+      .delete()
+      .in('id', chunk)
 
-  if (error) {
-    throw handleApiError(error, '删除劳保领料单失败')
-  }
+    if (error) {
+      throw handleApiError(error, '删除劳保领料单失败')
+    }
+  })
 }

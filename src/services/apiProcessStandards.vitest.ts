@@ -394,7 +394,7 @@ describe('apiProcessStandards', () => {
     expect(callsFor('select')).toHaveLength(2)
   })
 
-  it('degrades the whole batch to zero when the prefetch fails', async () => {
+  it('degrades the whole batch to zero when the prefetch fails without poisoning cache', async () => {
     enqueue({ data: null, error: { message: 'batch failed' } })
 
     await expect(
@@ -403,5 +403,54 @@ describe('apiProcessStandards', () => {
         { model: 'M-E', operation: '包装' },
       ]),
     ).resolves.toEqual([0, 0])
+
+    enqueue({
+      data: [
+        {
+          model: 'M-D',
+          operation: '检验',
+          record_type: 'B',
+          part_no: null,
+          length: null,
+          standard_seconds: 25,
+        },
+      ],
+      error: null,
+    })
+
+    await expect(
+      resolveStandardSecondsBatch([{ model: 'M-D', operation: '检验' }]),
+    ).resolves.toEqual([25])
+  })
+
+  it('paginates batches exceeding 1000 rows without truncating trailing models', async () => {
+    const firstPage = Array.from({ length: 1000 }, (_, index) => ({
+      model: 'M-BIG',
+      operation: '切割',
+      record_type: 'A',
+      part_no: `P-${index}`,
+      length: 1000,
+      standard_seconds: 10,
+    }))
+    const secondPage = [
+      {
+        model: 'M-TAIL',
+        operation: '切割',
+        record_type: 'B',
+        part_no: null,
+        length: null,
+        standard_seconds: 88,
+      },
+    ]
+
+    enqueue({ data: firstPage, error: null }, { data: secondPage, error: null })
+
+    await expect(
+      resolveStandardSecondsBatch([
+        { model: 'M-BIG', operation: '切割', length: 1000, partNo: 'P-1' },
+        { model: 'M-TAIL', operation: '切割' },
+      ]),
+    ).resolves.toEqual([10, 88])
+    expect(callsFor('range')).toHaveLength(2)
   })
 })

@@ -156,32 +156,64 @@ export default function ExtrusionProductionForm({
     [currentMachineTonnage],
   )
 
-  const billetInputWeightPreview = calculateBilletInputWeight({
-    billetDiameterMm: watchedBilletDiameterMm,
-    billetLengthMm: watchedBilletLengthMm,
-    billetQuantity: watchedBilletQuantity,
-  })
+  const computeDerivedMetrics = (fields: {
+    billet_diameter_mm?: number | null
+    billet_length_mm?: number | null
+    billet_quantity?: number | null
+    actual_output_length_mm?: number | null
+    order_length_mm?: number | null
+    actual_quantity?: number | null
+    theoretical_unit_weight_kg_per_meter?: number | null
+    actual_unit_weight_kg?: number | null
+  }) => {
+    const billetInputWeightKg = calculateBilletInputWeight({
+      billetDiameterMm: fields.billet_diameter_mm,
+      billetLengthMm: fields.billet_length_mm,
+      billetQuantity: fields.billet_quantity,
+    })
+    const theoreticalOutputCount = calculateTheoreticalOutputCount({
+      actualLengthMm: fields.actual_output_length_mm,
+      orderLengthMm: fields.order_length_mm,
+      actualQuantity: fields.actual_quantity,
+    })
+    const theoreticalOutputWeightKg = calculateTheoreticalOutputWeight({
+      theoreticalOutputCount,
+      orderLengthMm: fields.order_length_mm,
+      theoreticalUnitWeightKgPerMeter: fields.theoretical_unit_weight_kg_per_meter,
+    })
+    const actualOutputWeightKg = calculateActualOutputWeight({
+      actualQuantity: fields.actual_quantity,
+      actualUnitWeightKg: fields.actual_unit_weight_kg,
+    })
+    const materialYield = calculateMaterialYield({
+      actualOutputWeightKg,
+      inputWeightKg: billetInputWeightKg,
+    })
 
-  const theoreticalOutputCountPreview = calculateTheoreticalOutputCount({
-    actualLengthMm: watchedActualOutputLengthMm,
-    orderLengthMm: watchedOrderLengthMm,
-    actualQuantity: watchedActualQuantity,
-  })
+    return {
+      billet_input_weight_kg: billetInputWeightKg,
+      theoretical_output_count: theoreticalOutputCount,
+      theoretical_output_weight_kg: theoreticalOutputWeightKg,
+      actual_output_weight_kg: actualOutputWeightKg,
+      material_yield: materialYield,
+    }
+  }
 
-  const theoreticalOutputWeightPreview = calculateTheoreticalOutputWeight({
-    theoreticalOutputCount: theoreticalOutputCountPreview,
-    orderLengthMm: watchedOrderLengthMm,
-    theoreticalUnitWeightKgPerMeter: watchedUnitWeight,
-  })
-
-  const actualOutputWeightPreview = calculateActualOutputWeight({
-    actualQuantity: watchedActualQuantity,
-    actualUnitWeightKg: watchedActualUnitWeight,
-  })
-
-  const materialYieldPreview = calculateMaterialYield({
-    actualOutputWeightKg: actualOutputWeightPreview,
-    inputWeightKg: billetInputWeightPreview,
+  const {
+    billet_input_weight_kg: billetInputWeightPreview,
+    theoretical_output_count: theoreticalOutputCountPreview,
+    theoretical_output_weight_kg: theoreticalOutputWeightPreview,
+    actual_output_weight_kg: actualOutputWeightPreview,
+    material_yield: materialYieldPreview,
+  } = computeDerivedMetrics({
+    billet_diameter_mm: watchedBilletDiameterMm,
+    billet_length_mm: watchedBilletLengthMm,
+    billet_quantity: watchedBilletQuantity,
+    actual_output_length_mm: watchedActualOutputLengthMm,
+    order_length_mm: watchedOrderLengthMm,
+    actual_quantity: watchedActualQuantity,
+    theoretical_unit_weight_kg_per_meter: watchedUnitWeight,
+    actual_unit_weight_kg: watchedActualUnitWeight,
   })
 
   useEffect(() => {
@@ -262,13 +294,10 @@ export default function ExtrusionProductionForm({
 
   async function handleSaveItem() {
     const values = await itemForm.validateFields()
+    // 直接基于校验通过的当前表单值重算衍生字段，避免快速提交命中过期 useWatch 闭包
     const nextItem: ExtrusionProductionItemInput = {
       ...values,
-      billet_input_weight_kg: billetInputWeightPreview,
-      theoretical_output_count: theoreticalOutputCountPreview,
-      theoretical_output_weight_kg: theoreticalOutputWeightPreview,
-      actual_output_weight_kg: actualOutputWeightPreview,
-      material_yield: materialYieldPreview,
+      ...computeDerivedMetrics(values),
     }
 
     setItems((prev) => {

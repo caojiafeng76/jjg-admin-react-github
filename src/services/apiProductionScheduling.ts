@@ -24,6 +24,7 @@ import {
   normalizeNullableText,
   normalizeProcessSchedules,
   percent,
+  resolveSchedulingProgressStatus,
   roundQuantity,
   toQuantity,
 } from './apiProductionSchedulingCalculations'
@@ -411,19 +412,7 @@ export async function getProductionSchedulingOrders({
       if (!filters?.progressStatus)
         return true
 
-      const status = order.progress_status?.trim()
-      const orderQuantity = Number(order.order_quantity || 0)
-      const transferQuantity = Number(order.transfer_quantity || 0)
-
-      if (status === '延期')
-        return filters.progressStatus === '延期'
-      if (orderQuantity > 0 && transferQuantity >= orderQuantity)
-        return filters.progressStatus === '已完工'
-      if (transferQuantity > 0)
-        return filters.progressStatus === '进行中'
-
-      const effectiveStatus = status || '未开工'
-      return effectiveStatus === filters.progressStatus
+      return resolveSchedulingProgressStatus(order) === filters.progressStatus
     })
 
   // 仅 progressStatus 是客户端后过滤；订单日期已走 SQL，count 准确

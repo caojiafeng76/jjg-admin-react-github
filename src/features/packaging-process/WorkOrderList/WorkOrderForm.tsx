@@ -11,14 +11,12 @@ import {
   App,
   DatePicker,
   Form,
-
   Input,
   InputNumber,
   Select,
 } from 'antd'
 import dayjs from 'dayjs'
 import {
-
   useCallback,
   useDeferredValue,
   useEffect,
@@ -30,7 +28,6 @@ import {
   getStandardSecondsByPartNo,
 } from '@/services/apiPackagingWorkOrders'
 import {
-
   mergeEmployeeSelectOptions,
   rememberEmployeeOptions,
   toEmployeeSelectOption,
@@ -78,24 +75,26 @@ const UNIT_OPTIONS = [
 
 const EMPTY_EMPLOYEE_IDS: string[] = []
 
-const DEFAULT_FORM_VALUES: WorkOrderFormValues = {
-  work_date: dayjs(),
-  employee_id: null,
-  employee_ids: [],
-  project_no: null,
-  product_model: '',
-  color_name: null,
-  process_name: null,
-  length_mm: null,
-  part_no: null,
-  weight_per_meter_kg: 0,
-  unit: '支',
-  quantity: 0,
-  defective_quantity: 0,
-  defect_reason: null,
-  standard_seconds: 0,
-  extra_qualified_hours: 0,
-  remark: null,
+function createDefaultWorkOrderFormValues(): WorkOrderFormValues {
+  return {
+    work_date: dayjs(),
+    employee_id: null,
+    employee_ids: [],
+    project_no: null,
+    product_model: '',
+    color_name: null,
+    process_name: null,
+    length_mm: null,
+    part_no: null,
+    weight_per_meter_kg: 0,
+    unit: '支',
+    quantity: 0,
+    defective_quantity: 0,
+    defect_reason: null,
+    standard_seconds: 0,
+    extra_qualified_hours: 0,
+    remark: null,
+  }
 }
 
 function getInitialEmployeeSnapshots(
@@ -221,7 +220,7 @@ export default function WorkOrderForm({
         : dayjs()
 
       form.setFieldsValue({
-        ...DEFAULT_FORM_VALUES,
+        ...createDefaultWorkOrderFormValues(),
         work_date: workDate,
         employee_id: initialValues.employee_id,
         employee_ids:
@@ -250,7 +249,7 @@ export default function WorkOrderForm({
     }
 
     form.resetFields()
-    form.setFieldsValue({ ...DEFAULT_FORM_VALUES })
+    form.setFieldsValue(createDefaultWorkOrderFormValues())
     setProjectNoValue(undefined)
   }, [form, initialValues])
 
@@ -275,6 +274,7 @@ export default function WorkOrderForm({
         const standardSeconds = await getStandardSecondsByPartNo(
           orderInfo.material_code,
           orderInfo.product_model,
+          orderInfo.length_mm,
         )
 
         form.setFieldsValue({
@@ -298,6 +298,7 @@ export default function WorkOrderForm({
   const defectiveQuantity = Form.useWatch('defective_quantity', form) || 0
   const lengthMm = Form.useWatch('length_mm', form) || 0
   const weightPerMeterKg = Form.useWatch('weight_per_meter_kg', form) || 0
+  const unit = Form.useWatch('unit', form) || '支'
   const standardSeconds = Form.useWatch('standard_seconds', form) || 0
   const employeeCount = employeeIds.length || 1
   const averageQuantity = useMemo(() => {
@@ -311,10 +312,13 @@ export default function WorkOrderForm({
   }, [averageQuantity, standardSeconds])
   const defectiveWeightKg = useMemo(() => {
     const defectiveCount = Number(defectiveQuantity) || 0
+    if (unit === '千克') {
+      return defectiveCount.toFixed(2)
+    }
     const length = Number(lengthMm) || 0
     const meterWeight = Number(weightPerMeterKg) || 0
     return ((defectiveCount * length * meterWeight) / 1000).toFixed(2)
-  }, [defectiveQuantity, lengthMm, weightPerMeterKg])
+  }, [defectiveQuantity, lengthMm, unit, weightPerMeterKg])
 
   const handleFinish = useCallback(
     (values: WorkOrderFormValues) => {

@@ -22,6 +22,7 @@ import {
   removeWorkshopOrderSketchFiles,
   uploadWorkshopOrderSketch,
 } from './apiWorkshopOrderSketches'
+import { chunkUniqueValues, fetchAllByInChunks, runWithConcurrency } from './chunkedQuery'
 import supabase from './supabase'
 
 export {
@@ -210,24 +211,25 @@ export async function getWorkshopOrders({
   }
 
   if (status === '生产中') {
-    items.sort((left, right) => {
-      const leftPriority = canWorkshopOrderBeClosed({
-        status: left.status,
-        orderQuantity: left.order_quantity,
-        totalOutbound: left.total_outbound_quantity,
-      })
-        ? 1
-        : 0
-      const rightPriority = canWorkshopOrderBeClosed({
-        status: right.status,
-        orderQuantity: right.order_quantity,
-        totalOutbound: right.total_outbound_quantity,
-      })
-        ? 1
-        : 0
+    const closableItems: WorkshopOrder[] = []
+    const otherItems: WorkshopOrder[] = []
 
-      return rightPriority - leftPriority
-    })
+    for (const item of items) {
+      if (
+        canWorkshopOrderBeClosed({
+          status: item.status,
+          orderQuantity: item.order_quantity,
+          totalOutbound: item.total_outbound_quantity,
+        })
+      ) {
+        closableItems.push(item)
+      }
+      else {
+        otherItems.push(item)
+      }
+    }
+
+    items.splice(0, items.length, ...closableItems, ...otherItems)
   }
 
   return {
@@ -314,22 +316,27 @@ async function checkProjectNoExists(
 async function checkProjectNosExist(
   projectNos: (string | null)[],
 ): Promise<string[]> {
-  const validProjectNos = projectNos.filter((no): no is string => !!no)
-  if (validProjectNos.length === 0)
-    return []
+  const rows = await fetchAllByInChunks<string, { project_no: string | null }>({
+    values: projectNos,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error } = await supabase
+        .from('sales_orders')
+        .select('project_no')
+        .in('project_no', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  const { data, error } = await supabase
-    .from('sales_orders')
-    .select('project_no')
-    .in('project_no', validProjectNos)
+      if (error) {
+        throw handleApiError(error, '检查项目号失败')
+      }
 
-  if (error) {
-    throw handleApiError(error, '检查项目号失败')
-  }
+      return (data || []) as Array<{ project_no: string | null }>
+    },
+  })
 
-  return (data || [])
-    .map(item => item.project_no)
-    .filter((no): no is string => !!no)
+  return rows
+    .map(item => item.project_no?.trim())
+    .filter((no): no is string => Boolean(no))
 }
 
 export async function createWorkshopOrder(values: WorkshopOrder) {
@@ -369,25 +376,29 @@ export async function updateWorkshopOrder({
   id: string
   values: WorkshopOrder
 }) {
-  // 如果更新了项目号，需要检查新项目号是否已被其他记录使用
-  if (values.project_no) {
+  const normalizedValues = normalizeWorkshopOrderInput(values)
+
+  // 如果更新了项目号，需要检查新项目号是否已被其他记录使用（先 trim 再校验）
+  if (normalizedValues.project_no) {
     const { data: existingRecord } = await supabase
       .from('sales_orders')
       .select('project_no')
       .eq('id', id)
       .single()
 
-    // 如果项目号发生了变化，需要检查新项目号是否已存在
-    if (existingRecord?.project_no !== values.project_no) {
-      const exists = await checkProjectNoExists(values.project_no)
+    if (existingRecord?.project_no?.trim() !== normalizedValues.project_no) {
+      const exists = await checkProjectNoExists(normalizedValues.project_no)
       if (exists) {
-        throw new Error(`项目号 "${values.project_no}" 已存在，无法更新`)
+        throw new Error(
+          `项目号 "${normalizedValues.project_no}" 已存在，无法更新`,
+        )
       }
     }
   }
 
-  // 处理 product_delivery_date 可能为 null 的情况
-  const updateValues = buildSalesOrderPayload(values, 'update')
+  const updateValues = buildSalesOrderPayload(normalizedValues, 'update', {
+    skipNormalize: true,
+  })
 
   const { error } = await supabase
     .from('sales_orders')
@@ -506,6 +517,7 @@ export async function createWorkshopOrdersBatch(rows: WorkshopOrder[]) {
         status: row.status ?? DEFAULT_WORKSHOP_ORDER_STATUS,
       },
       'create',
+      { skipNormalize: true },
     ),
   )
 
@@ -518,31 +530,49 @@ export async function createWorkshopOrdersBatch(rows: WorkshopOrder[]) {
 }
 
 export async function deleteWorkshopOrders(ids: string[]) {
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0)
+    return
+
   await assertWorkshopOrdersNotReferenced(ids)
 
-  const { data: sketchRows, error: sketchError } = await supabase
-    .from('sales_orders')
-    .select('sketch_file_path')
-    .in('id', ids)
+  const sketchRows = await fetchAllByInChunks<
+    string,
+    { sketch_file_path: string | null }
+  >({
+    values: ids,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: sketchError } = await supabase
+        .from('sales_orders')
+        .select('sketch_file_path')
+        .in('id', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (sketchError) {
-    throw handleApiError(sketchError, '获取订单简图失败')
-  }
+      if (sketchError) {
+        throw handleApiError(sketchError, '获取订单简图失败')
+      }
 
-  const { error } = await supabase.from('sales_orders').delete().in('id', ids)
+      return (data || []) as Array<{ sketch_file_path: string | null }>
+    },
+  })
 
-  if (error) {
-    if (error.code === '23503') {
-      throw new AppError(
-        '所选订单已关联生产工单明细，无法删除',
-        'FOREIGN_KEY_CONSTRAINT',
-      )
+  await runWithConcurrency(idChunks, 4, async (chunk) => {
+    const { error } = await supabase.from('sales_orders').delete().in('id', chunk)
+
+    if (error) {
+      if (error.code === '23503') {
+        throw new AppError(
+          '所选订单已关联生产工单明细，无法删除',
+          'FOREIGN_KEY_CONSTRAINT',
+        )
+      }
+      throw handleApiError(error, '删除车间订单失败')
     }
-    throw handleApiError(error, '删除车间订单失败')
-  }
+  })
 
   await removeWorkshopOrderSketchFiles(
-    (sketchRows || [])
+    sketchRows
       .map(row => row.sketch_file_path)
       .filter((path): path is string => Boolean(path)),
   )

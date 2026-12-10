@@ -1,5 +1,11 @@
 import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import { toScaledInt } from '@/utils/numberPrecision'
+import {
+  chunkUniqueValues,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 import {
   buildYoumaiProductDataOptionsQuery,
@@ -143,19 +149,25 @@ function formatQuantity(value: number) {
 }
 
 async function assertCanReverseAuditedStockIn(ids: string[]) {
-  const { data: stockInRows, error } = await stockInTable()
-    .select(
-      'id, product_data_id, material_code, material_name, stock_in_quantity',
-    )
-    .in('id', ids)
-    .eq('status', '已审核')
+  const auditedRows = await fetchAllByInChunks<string, YoumaiFinishedGoodsStockInAuditRow>({
+    values: ids,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error } = await stockInTable()
+        .select(
+          'id, product_data_id, material_code, material_name, stock_in_quantity',
+        )
+        .in('id', chunk)
+        .eq('status', '已审核')
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (error) {
-    throw handleApiError(error, '校验优迈成品入库反审库存失败')
-  }
+      if (error) {
+        throw handleApiError(error, '校验优迈成品入库反审库存失败')
+      }
 
-  const auditedRows = (stockInRows
-    || []) as YoumaiFinishedGoodsStockInAuditRow[]
+      return (data || []) as YoumaiFinishedGoodsStockInAuditRow[]
+    },
+  })
 
   if (auditedRows.length === 0) {
     return
@@ -166,37 +178,46 @@ async function assertCanReverseAuditedStockIn(ids: string[]) {
     {
       materialCode: string
       materialName: string
-      quantity: number
+      quantityScaled: number
     }
   >()
 
   auditedRows.forEach((row) => {
     const current = requiredQuantityMap.get(row.product_data_id)
-    const quantity = normalizeQuantity(row.stock_in_quantity)
+    const quantityScaled = toScaledInt(row.stock_in_quantity, 1000)
 
     if (current) {
-      current.quantity += quantity
+      current.quantityScaled += quantityScaled
       return
     }
 
     requiredQuantityMap.set(row.product_data_id, {
       materialCode: row.material_code,
       materialName: row.material_name,
-      quantity,
+      quantityScaled,
     })
   })
 
   const productDataIds = Array.from(requiredQuantityMap.keys())
-  const { data: inventoryRows, error: inventoryError } = await inventoryTable()
-    .select('product_data_id, current_stock')
-    .in('product_data_id', productDataIds)
+  const inventoryRows = await fetchAllByInChunks<string, YoumaiFinishedGoodsInventoryStockRow>({
+    values: productDataIds,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: inventoryError } = await inventoryTable()
+        .select('product_data_id, current_stock')
+        .in('product_data_id', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (inventoryError) {
-    throw handleApiError(inventoryError, '校验优迈成品库存失败')
-  }
+      if (inventoryError) {
+        throw handleApiError(inventoryError, '校验优迈成品库存失败')
+      }
+
+      return (data || []) as YoumaiFinishedGoodsInventoryStockRow[]
+    },
+  })
 
   const currentStockMap = new Map(
-    ((inventoryRows || []) as YoumaiFinishedGoodsInventoryStockRow[]).map(
+    inventoryRows.map(
       row => [row.product_data_id, normalizeQuantity(row.current_stock)],
     ),
   )
@@ -210,13 +231,14 @@ async function assertCanReverseAuditedStockIn(ids: string[]) {
       }
 
       const currentStock = currentStockMap.get(productDataId) ?? 0
+      const currentStockScaled = toScaledInt(currentStock, 1000)
 
-      if (currentStock >= required.quantity) {
+      if (currentStockScaled >= required.quantityScaled) {
         return null
       }
 
       return `${required.materialCode} ${required.materialName}（需扣 ${formatQuantity(
-        required.quantity,
+        required.quantityScaled / 1000,
       )}，现有 ${formatQuantity(currentStock)}）`
     })
     .filter((item): item is string => Boolean(item))
@@ -353,22 +375,32 @@ export async function batchUpdateYoumaiFinishedGoodsStockInStatus({
     await assertCanReverseAuditedStockIn(normalizedIds)
   }
 
-  const { error } = await stockInTable()
-    .update({ status })
-    .in('id', normalizedIds)
+  const idChunks = chunkUniqueValues(normalizedIds)
+  await runWithConcurrency(idChunks, 4, async (chunk) => {
+    const { error } = await stockInTable()
+      .update({ status })
+      .in('id', chunk)
 
-  if (error) {
-    throw handleApiError(
-      error,
-      `批量${status === '已审核' ? '审核' : '反审'}优迈成品入库失败`,
-    )
-  }
+    if (error) {
+      throw handleApiError(
+        error,
+        `批量${status === '已审核' ? '审核' : '反审'}优迈成品入库失败`,
+      )
+    }
+  })
 }
 
 export async function deleteYoumaiFinishedGoodsStockIn(ids: string[]) {
-  const { error } = await stockInTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除优迈成品入库失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, 4, async (chunk) => {
+    const { error } = await stockInTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除优迈成品入库失败')
+    }
+  })
 }

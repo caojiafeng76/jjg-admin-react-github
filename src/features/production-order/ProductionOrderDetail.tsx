@@ -10,6 +10,7 @@ import dayjs from 'dayjs'
 import { useState } from 'react'
 import { isViewerRole } from '@/config/access'
 import { useAuth } from '@/contexts/useAuth'
+import { calculateProductionOrderHourSummary } from '@/services/apiProductionOrderCalculations'
 import StatusPill from '@/ui/StatusPill'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
@@ -111,27 +112,15 @@ export default function ProductionOrderDetail({
   const orderWithEmployee = currentOrder as ProductionOrder & {
     employee?: { name: string }
   }
-  const positiveQualifiedHours = Number(
-    items
-      .reduce((total, item) => total + Number(item.qualified_hours || 0), 0)
-      .toFixed(2),
+  const {
+    positiveQualifiedHours,
+    totalQualifiedHours: displayedTotalQualifiedHours,
+    efficiency: displayedEfficiency,
+  } = calculateProductionOrderHourSummary(
+    items,
+    currentOrder.extra_qualified_hours,
+    currentOrder.work_hours,
   )
-  const totalDefectHours = Number(
-    items
-      .reduce((total, item) => total + Number(item.defect_hours || 0), 0)
-      .toFixed(2),
-  )
-  const displayedTotalQualifiedHours = Number(
-    (
-      positiveQualifiedHours
-      - totalDefectHours
-      + (currentOrder.extra_qualified_hours ?? 0)
-    ).toFixed(2),
-  )
-  const displayedEfficiency
-    = Number(currentOrder.work_hours || 0) > 0
-      ? displayedTotalQualifiedHours / Number(currentOrder.work_hours || 0)
-      : 0
   const formattedAuditedAt = currentOrder.audited_at
     ? dayjs(currentOrder.audited_at).format('YYYY-MM-DD HH:mm:ss')
     : null

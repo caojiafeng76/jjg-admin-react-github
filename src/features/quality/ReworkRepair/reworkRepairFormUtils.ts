@@ -116,32 +116,34 @@ export const WORKFLOW_STAGE_BY_STATUS = WORKFLOW_STAGES.reduce(
   {} as Record<QualityReworkRepairWorkflowStatus, WorkflowStageConfig>,
 )
 
-export const DEFAULT_FORM_VALUES: QualityReworkRepairFormFields = {
-  document_no: '',
-  project_no: '',
-  rework_category: '进货检验不合格',
-  product_name: '',
-  specification_model: '',
-  responsible_unit: '',
-  quantity: null,
-  planned_rework_date: dayjs(),
-  actual_rework_date: dayjs(),
-  defect_description: '',
-  application_reason: '',
-  workshop_applicant: '',
-  application_date: null,
-  production_review_opinion: '',
-  production_reviewer: '',
-  production_review_date: null,
-  technical_review_opinion: '',
-  technical_reviewer: '',
-  technical_review_date: null,
-  improvement_actions: '',
-  improvement_owner: '',
-  improvement_date: null,
-  verification_result: '',
-  quality_verifier: '',
-  verification_date: null,
+export function createDefaultFormValues(): QualityReworkRepairFormFields {
+  return {
+    document_no: '',
+    project_no: '',
+    rework_category: '进货检验不合格',
+    product_name: '',
+    specification_model: '',
+    responsible_unit: '',
+    quantity: null,
+    planned_rework_date: dayjs(),
+    actual_rework_date: dayjs(),
+    defect_description: '',
+    application_reason: '',
+    workshop_applicant: '',
+    application_date: null,
+    production_review_opinion: '',
+    production_reviewer: '',
+    production_review_date: null,
+    technical_review_opinion: '',
+    technical_reviewer: '',
+    technical_review_date: null,
+    improvement_actions: '',
+    improvement_owner: '',
+    improvement_date: null,
+    verification_result: '',
+    quality_verifier: '',
+    verification_date: null,
+  }
 }
 
 export function parseCategory(
@@ -199,7 +201,7 @@ function formatDate(value: Dayjs | null | undefined) {
 
 export function toFormValues(record: QualityReworkRepair) {
   return {
-    ...DEFAULT_FORM_VALUES,
+    ...createDefaultFormValues(),
     document_no: record.document_no || '',
     project_no: record.project_no || '',
     rework_category: record.rework_category,

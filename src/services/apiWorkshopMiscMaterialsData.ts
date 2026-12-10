@@ -1,5 +1,12 @@
 import type { WorkshopMiscMaterialsSearchFilters } from './workshopMiscMaterialsSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 import { applyWorkshopMiscMaterialsSearchFilters } from './workshopMiscMaterialsSearchFields'
 
@@ -132,6 +139,7 @@ export async function getWorkshopMiscMaterialsDataForExport(
       .order('updated_at', { ascending: false })
       .order('model', { ascending: true })
       .order('customer_model', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -198,17 +206,34 @@ export async function createWorkshopMiscMaterialsDataBatch(
   }
 
   const models = Array.from(new Set(payload.map(row => row.model)))
-  const { data: existingRows, error: existingError } = await supabase
-    .from('workshop_misc_materials_data')
-    .select('model, customer_model, specification, category')
-    .in('model', models)
+  const existingRows = await fetchAllByInChunks<
+    string,
+    {
+      model: string
+      customer_model: string
+      specification: string
+      category: string
+    }
+  >({
+    values: models,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: existingError } = await supabase
+        .from('workshop_misc_materials_data')
+        .select('model, customer_model, specification, category')
+        .in('model', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (existingError) {
-    throw handleApiError(existingError, '检查材料是否存在失败')
-  }
+      if (existingError) {
+        throw handleApiError(existingError, '检查材料是否存在失败')
+      }
+
+      return data || []
+    },
+  })
 
   const existingKeys = new Set(
-    (existingRows || []).map(row => workshopMiscMaterialsKeyOf(row)),
+    existingRows.map(row => workshopMiscMaterialsKeyOf(row)),
   )
   const duplicated = payload.filter(row =>
     existingKeys.has(workshopMiscMaterialsKeyOf(row)),
@@ -220,12 +245,15 @@ export async function createWorkshopMiscMaterialsDataBatch(
     throw new Error(`以下材料已存在，无法导入：${labels}`)
   }
 
-  const { error } = await supabase
-    .from('workshop_misc_materials_data')
-    .insert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase
+      .from('workshop_misc_materials_data')
+      .insert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入车间杂项材料资料失败')
+    if (error) {
+      throw handleApiError(error, '批量导入车间杂项材料资料失败')
+    }
   }
 }
 
@@ -254,12 +282,19 @@ export async function updateWorkshopMiscMaterialsData({
 }
 
 export async function deleteWorkshopMiscMaterialsData(ids: string[]) {
-  const { error } = await supabase
-    .from('workshop_misc_materials_data')
-    .delete()
-    .in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除车间杂项材料资料失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await supabase
+      .from('workshop_misc_materials_data')
+      .delete()
+      .in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除车间杂项材料资料失败')
+    }
+  })
 }

@@ -2,7 +2,6 @@ import type { VillaLiftOrder } from '@/services/apiVillaLiftOrders'
 import {
   autoFitColumnWidths,
   EXCEL_WRITE_OPTIONS,
-  setRowHeight,
 } from '@utils/excelStyleUtils'
 
 import dayjs from 'dayjs'
@@ -70,26 +69,39 @@ const FIELD_MAP: Record<string, keyof VillaLiftOrder> = {
   状态: 'status',
 }
 
+const DATA_HEADERS = Array.from(EXCEL_HEADERS)
+
+const CELL_BORDER = {
+  top: { style: 'thin', color: { rgb: '000000' } },
+  bottom: { style: 'thin', color: { rgb: '000000' } },
+  left: { style: 'thin', color: { rgb: '000000' } },
+  right: { style: 'thin', color: { rgb: '000000' } },
+} as const
+
+const HEADER_CELL_STYLE = {
+  font: { name: '宋体', sz: 11, bold: true },
+  alignment: { horizontal: 'center', vertical: 'center' },
+  fill: { fgColor: { rgb: 'D8E4F1' } },
+  border: CELL_BORDER,
+} as const
+
+const BODY_CELL_STYLE = {
+  font: { name: '宋体', sz: 10 },
+  alignment: { horizontal: 'center', vertical: 'center' },
+  border: CELL_BORDER,
+} as const
+
+const FREEZE_HEADER = { xSplit: 0, ySplit: 1 } as const
+
 function applyHeaderStyle(
   ws: ReturnType<typeof utils.aoa_to_sheet>,
   colCount: number,
 ) {
   for (let col = 0; col < colCount; col++) {
-    const cellRef = `${String.fromCharCode(65 + col)}1`
+    const cellRef = utils.encode_cell({ r: 0, c: col })
     if (!ws[cellRef])
       ws[cellRef] = { v: '' }
-    ws[cellRef].s = {
-      ...(ws[cellRef].s || {}),
-      font: { name: '宋体', sz: 11, bold: true },
-      alignment: { horizontal: 'center', vertical: 'center' },
-      fill: { fgColor: { rgb: 'D8E4F1' } },
-      border: {
-        top: { style: 'thin', color: { rgb: '000000' } },
-        bottom: { style: 'thin', color: { rgb: '000000' } },
-        left: { style: 'thin', color: { rgb: '000000' } },
-        right: { style: 'thin', color: { rgb: '000000' } },
-      },
-    }
+    ws[cellRef].s = HEADER_CELL_STYLE
   }
 }
 
@@ -100,20 +112,10 @@ function applyBodyStyle(
 ) {
   for (let row = 1; row < rowCount; row++) {
     for (let col = 0; col < colCount; col++) {
-      const cellRef = `${String.fromCharCode(65 + col)}${row + 1}`
+      const cellRef = utils.encode_cell({ r: row, c: col })
       if (!ws[cellRef])
         ws[cellRef] = { v: '' }
-      ws[cellRef].s = {
-        ...(ws[cellRef].s || {}),
-        font: { name: '宋体', sz: 10 },
-        alignment: { horizontal: 'center', vertical: 'center' },
-        border: {
-          top: { style: 'thin', color: { rgb: '000000' } },
-          bottom: { style: 'thin', color: { rgb: '000000' } },
-          left: { style: 'thin', color: { rgb: '000000' } },
-          right: { style: 'thin', color: { rgb: '000000' } },
-        },
-      }
+      ws[cellRef].s = BODY_CELL_STYLE
     }
   }
 }
@@ -146,17 +148,22 @@ export function exportVillaLiftOrdersAsExcel(orders: VillaLiftOrder[]) {
     rows.push(row)
   }
 
-  const data: (string | number)[][] = [Array.from(EXCEL_HEADERS), ...rows]
+  const data: (string | number)[][] = [DATA_HEADERS, ...rows]
   const ws = utils.aoa_to_sheet(data)
 
   autoFitColumnWidths(ws, data, 8, 60)
-  setRowHeight(ws, HEADER_ROW_HEIGHT, 1)
-  setRowHeight(ws, BODY_ROW_HEIGHT, rows.length)
+  ws['!rows'] = [
+    { hpt: HEADER_ROW_HEIGHT, hpx: HEADER_ROW_HEIGHT },
+    ...Array.from({ length: rows.length }, () => ({
+      hpt: BODY_ROW_HEIGHT,
+      hpx: BODY_ROW_HEIGHT,
+    })),
+  ]
 
   applyHeaderStyle(ws, EXCEL_HEADERS.length)
   applyBodyStyle(ws, rows.length + 1, EXCEL_HEADERS.length)
 
-  ws['!freeze'] = { xSplit: 0, ySplit: 1 }
+  ws['!freeze'] = FREEZE_HEADER
 
   utils.book_append_sheet(wb, ws, '别墅梯订单')
   writeFile(

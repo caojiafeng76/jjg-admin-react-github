@@ -70,6 +70,15 @@ export function getWorksheetDataRange(
   return range ? XLSX.utils.encode_range(range) : undefined
 }
 
+/** 统一读取 Excel 工作簿（自动兼容流式/ERP ZIP64 压缩包） */
+export async function readExcelWorkbook(
+  file: File,
+  options?: XLSX.ParsingOptions,
+): Promise<XLSX.WorkBook> {
+  const data = normalizeZip64ExcelBuffer(await file.arrayBuffer())
+  return XLSX.read(data, { type: 'array', ...options })
+}
+
 /**
  * 解析Excel文件
  * @param file Excel文件对象
@@ -77,8 +86,7 @@ export function getWorksheetDataRange(
  */
 export async function parseExcelFile(file: File): Promise<ExcelData> {
   try {
-    const data = normalizeZip64ExcelBuffer(await file.arrayBuffer())
-    const workbook = XLSX.read(data, { type: 'array' })
+    const workbook = await readExcelWorkbook(file)
     const sheetName = workbook.SheetNames[0]
     if (!sheetName) {
       throw new Error('Excel文件中没有工作表')
@@ -143,7 +151,9 @@ export function validateExcelData(data: ExcelData): ValidationResult {
 
   // 3. 检查所有行是否属于同一个采购单号
   const uniquePONos = new Set(
-    data.rows.map(row => row.采购单号).filter(v => v),
+    data.rows
+      .map(row => (row.采购单号 == null ? '' : String(row.采购单号).trim()))
+      .filter(Boolean),
   )
   if (uniquePONos.size > 1) {
     errors.push(

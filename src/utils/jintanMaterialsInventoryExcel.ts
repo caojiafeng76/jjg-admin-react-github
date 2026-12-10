@@ -16,6 +16,7 @@ import {
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
 
 const TEMPLATE_HEADERS = ['型号', '名称', '规格', '库存数量', '备注', '类型'] as const
 const ITEM_TYPE_COLUMN_INDEX = TEMPLATE_HEADERS.length - 1
@@ -103,8 +104,7 @@ export function exportJintanMaterialsInventoryToExcel(
 export async function parseJintanMaterialsInventoryExcel(
   file: File,
 ): Promise<ParseJintanMaterialsInventoryExcelResult> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
 
   const rawRows = XLSX.utils.sheet_to_json<Array<string | number | null>>(
@@ -221,7 +221,7 @@ function parseQuantity(value: unknown): number | null {
   }
 
   const quantity = Number(text)
-  return Number.isInteger(quantity) && quantity >= 0 ? quantity : null
+  return Number.isInteger(quantity) && quantity >= 0 && quantity <= 2147483647 ? quantity : null
 }
 
 function normalizeText(value: unknown) {

@@ -1,3 +1,5 @@
+import { escapeLikeLiteral } from '@/utils/postgrestFilters'
+
 /** 金檀木业列表页多字段组合筛选：字段定义、URL 读写与查询拼装 */
 
 export type JintanSearchFieldKey
@@ -65,11 +67,6 @@ export function normalizeJintanSearchFilters(
   return result
 }
 
-/** 转义 LIKE 通配符，让用户输入的 % _ \ 按字面匹配 */
-function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, char => `\\${char}`)
-}
-
 /** 每个非空字段追加一个 ilike 模糊条件，字段之间为 AND */
 export function applyJintanSearchFilters<
   Q extends { ilike: (column: string, pattern: string) => Q },
@@ -82,7 +79,7 @@ export function applyJintanSearchFilters<
   for (const field of fields) {
     const value = filters?.[field.key]?.trim()
     if (value)
-      next = next.ilike(field.column, `%${escapeLikePattern(value)}%`)
+      next = next.ilike(field.column, `%${escapeLikeLiteral(value)}%`)
   }
   return next
 }

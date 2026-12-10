@@ -58,10 +58,13 @@ function normalizeMatchLength(value: number | null | undefined) {
 }
 
 // === 标准秒模块级缓存 ===
-// process_standards 为低变更基础数据：TTL 1h（与 queryConfig.static 语义一致）；
-// 写入口（apiStandardTimes 增删改标准秒/匹配字段）通过 clearStandardSecondsCache() 主动失效
+// process_standards 为低变更基础数据：命中正数秒 TTL 1h（写入口通过 clearStandardSecondsCache() 主动失效）；
+// 命中 0 秒仅短缓存 5 分钟，防止后续补录标准工时后长期命中 0。
 const STANDARD_SECONDS_CACHE_TTL_MS = 60 * 60 * 1000
+const ZERO_STANDARD_SECONDS_CACHE_TTL_MS = 5 * 60 * 1000
 const MAX_STANDARD_SECONDS_CACHE_ENTRIES = 1000
+const BATCH_RESOLVE_MODEL_CHUNK_SIZE = 50
+const BATCH_RESOLVE_PAGE_SIZE = 1000
 
 interface StandardSecondsCacheEntry {
   expiresAt: number
@@ -86,16 +89,30 @@ function getCachedStandardSeconds(cacheKey: string): number | undefined {
     return undefined
   }
 
+  // O(1) LRU：命中后移至 Map 末尾
+  standardSecondsCache.delete(cacheKey)
+  standardSecondsCache.set(cacheKey, entry)
   return entry.seconds
 }
 
 function setCachedStandardSeconds(cacheKey: string, seconds: number) {
-  if (standardSecondsCache.size >= MAX_STANDARD_SECONDS_CACHE_ENTRIES) {
-    standardSecondsCache.clear()
+  if (standardSecondsCache.has(cacheKey)) {
+    standardSecondsCache.delete(cacheKey)
+  }
+  else if (standardSecondsCache.size >= MAX_STANDARD_SECONDS_CACHE_ENTRIES) {
+    const oldestKey = standardSecondsCache.keys().next().value
+    if (oldestKey !== undefined) {
+      standardSecondsCache.delete(oldestKey)
+    }
   }
 
+  const ttlMs
+    = seconds > 0
+      ? STANDARD_SECONDS_CACHE_TTL_MS
+      : ZERO_STANDARD_SECONDS_CACHE_TTL_MS
+
   standardSecondsCache.set(cacheKey, {
-    expiresAt: Date.now() + STANDARD_SECONDS_CACHE_TTL_MS,
+    expiresAt: Date.now() + ttlMs,
     seconds,
   })
 }
@@ -369,6 +386,8 @@ export interface StandardSecondsResolveRequest {
 }
 
 interface StandardSecondsCandidateRow {
+  model?: string | null
+  operation?: string | null
   record_type: string | null
   part_no: string | null
   length: number | null
@@ -376,7 +395,7 @@ interface StandardSecondsCandidateRow {
 }
 
 // 与 fetchMatchedProcessStandards 的 SQL 匹配口径保持一致：
-// A 类型需料号+长度同时非空且精确匹配；否则回退 B 类型取首行（预取查询已按 operation 过滤，行内 operation 均一致）
+// A 类型需料号+长度同时非空且精确匹配；否则回退 B 类型取首行（已按 operation / id 排序）
 function matchStandardSeconds(
   rows: StandardSecondsCandidateRow[],
   { length, partNo }: { length?: number | null, partNo?: string | null },
@@ -388,7 +407,7 @@ function matchStandardSeconds(
     const typeARow = rows.find(
       row =>
         row.record_type === 'A'
-        && row.part_no === normalizedPartNo
+        && normalizeMatchText(row.part_no) === normalizedPartNo
         && row.length === normalizedLength,
     )
 
@@ -402,9 +421,8 @@ function matchStandardSeconds(
 }
 
 /**
- * 批量解析标准秒：按 (model, operation) 组合去重后一次 in() 预取全部 A/B 候选行，
- * 在 JS 内按与 getStandardSeconds 相同的口径匹配，结果写入模块级缓存。
- * 批量预取失败时整体静默降级为 0（与原先逐组 try/catch 静默语义一致），不写缓存。
+ * 批量解析标准秒：按 model 去重分片并分页拉全候选行，避免笛卡尔积与 1000 行截断污染缓存。
+ * 单个分片预取失败时该分片对应的请求静默降级为 0 且不写缓存。
  */
 export async function resolveStandardSecondsBatch(
   requests: StandardSecondsResolveRequest[],
@@ -414,6 +432,8 @@ export async function resolveStandardSecondsBatch(
     index: number
     cacheKey: string
     request: StandardSecondsResolveRequest
+    model: string
+    operation: string
   }> = []
 
   requests.forEach((request, index) => {
@@ -425,63 +445,140 @@ export async function resolveStandardSecondsBatch(
       return
     }
 
-    if (!normalizeMatchText(request.model)) {
+    const normalizedModel = normalizeMatchText(request.model)
+    if (!normalizedModel) {
       results[index] = 0
       setCachedStandardSeconds(cacheKey, 0)
       return
     }
 
-    missing.push({ index, cacheKey, request })
+    missing.push({
+      index,
+      cacheKey,
+      request,
+      model: normalizedModel,
+      operation: normalizeMatchText(request.operation) ?? '',
+    })
   })
 
   if (missing.length === 0) {
     return results
   }
 
-  const combos = new Map<string, { model: string, operation: string }>()
-  for (const { request } of missing) {
-    const model = normalizeMatchText(request.model) ?? ''
-    const operation = normalizeMatchText(request.operation) ?? ''
-    combos.set(`${model}::${operation}`, { model, operation })
-  }
-  const comboList = Array.from(combos.values())
-
-  const { data, error } = await supabase
-    .from('process_standards')
-    .select('model, operation, record_type, part_no, length, standard_seconds')
-    .in(
-      'model',
-      comboList.map(combo => combo.model),
-    )
-    .in(
-      'operation',
-      comboList.map(combo => combo.operation),
-    )
-    .in('record_type', ['A', 'B'])
-
-  if (error) {
-    for (const { index } of missing) {
-      results[index] = 0
+  // 按 model 分组聚合，便于分片拉取并避免笛卡尔积超 1000 行静默截断
+  const missingByModel = new Map<string, typeof missing>()
+  for (const item of missing) {
+    const list = missingByModel.get(item.model)
+    if (list) {
+      list.push(item)
     }
-    return results
+    else {
+      missingByModel.set(item.model, [item])
+    }
   }
 
-  const rowsByCombo = new Map<string, StandardSecondsCandidateRow[]>()
-  for (const row of data || []) {
-    const comboKey = `${row.model}::${row.operation ?? ''}`
-    const rows = rowsByCombo.get(comboKey) ?? []
-    rows.push(row)
-    rowsByCombo.set(comboKey, rows)
-  }
+  const uniqueModels = Array.from(missingByModel.keys())
+  for (
+    let chunkStart = 0;
+    chunkStart < uniqueModels.length;
+    chunkStart += BATCH_RESOLVE_MODEL_CHUNK_SIZE
+  ) {
+    const modelChunk = uniqueModels.slice(
+      chunkStart,
+      chunkStart + BATCH_RESOLVE_MODEL_CHUNK_SIZE,
+    )
+    const chunkItems = modelChunk.flatMap(model => missingByModel.get(model) ?? [])
 
-  for (const { index, cacheKey, request } of missing) {
-    const comboKey = `${normalizeMatchText(request.model) ?? ''}::${normalizeMatchText(request.operation) ?? ''}`
-    const seconds = matchStandardSeconds(rowsByCombo.get(comboKey) ?? [], {
-      length: request.length,
-      partNo: request.partNo,
-    })
-    results[index] = seconds
-    setCachedStandardSeconds(cacheKey, seconds)
+    const operationSet = new Set<string>()
+    let hasBlankOperation = false
+    for (const item of chunkItems) {
+      if (item.operation) {
+        operationSet.add(item.operation)
+      }
+      else {
+        hasBlankOperation = true
+      }
+    }
+
+    const operations = Array.from(operationSet)
+    const candidateRows: StandardSecondsCandidateRow[] = []
+    let failed = false
+    let from = 0
+
+    while (true) {
+      const to = from + BATCH_RESOLVE_PAGE_SIZE - 1
+      let query = supabase
+        .from('process_standards')
+        .select('model, operation, record_type, part_no, length, standard_seconds')
+        .in('model', modelChunk)
+
+      if (!hasBlankOperation && operations.length > 0) {
+        query = query.in('operation', operations)
+      }
+
+      const { data, error } = await query
+        .in('record_type', ['A', 'B'])
+        .order('operation', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+
+      if (error) {
+        failed = true
+        break
+      }
+
+      const pageRows = (data || []) as StandardSecondsCandidateRow[]
+      candidateRows.push(...pageRows)
+
+      if (pageRows.length < BATCH_RESOLVE_PAGE_SIZE) {
+        break
+      }
+      from += BATCH_RESOLVE_PAGE_SIZE
+    }
+
+    if (failed) {
+      for (const { index } of chunkItems) {
+        results[index] = 0
+      }
+      continue
+    }
+
+    const rowsByCombo = new Map<string, StandardSecondsCandidateRow[]>()
+    const rowsByModel = new Map<string, StandardSecondsCandidateRow[]>()
+    for (const row of candidateRows) {
+      const rowModel = normalizeMatchText(row.model) ?? ''
+      const rowOperation = normalizeMatchText(row.operation) ?? ''
+      const comboKey = `${rowModel}::${rowOperation}`
+      const comboRows = rowsByCombo.get(comboKey)
+      if (comboRows) {
+        comboRows.push(row)
+      }
+      else {
+        rowsByCombo.set(comboKey, [row])
+      }
+
+      if (hasBlankOperation) {
+        const modelRows = rowsByModel.get(rowModel)
+        if (modelRows) {
+          modelRows.push(row)
+        }
+        else {
+          rowsByModel.set(rowModel, [row])
+        }
+      }
+    }
+
+    for (const { index, cacheKey, request, model, operation } of chunkItems) {
+      const candidates = operation
+        ? (rowsByCombo.get(`${model}::${operation}`) ?? [])
+        : (rowsByModel.get(model) ?? [])
+      const seconds = matchStandardSeconds(candidates, {
+        length: request.length,
+        partNo: request.partNo,
+      })
+      results[index] = seconds
+      setCachedStandardSeconds(cacheKey, seconds)
+    }
   }
 
   return results

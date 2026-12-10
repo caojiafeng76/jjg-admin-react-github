@@ -98,15 +98,35 @@ function normalizeOperatorPayload(
   operatorEmployeeIds: string[],
   operatorNames: string[],
 ) {
-  const normalizedOperatorEmployeeIds = Array.from(
-    new Set(operatorEmployeeIds.filter(Boolean)),
-  )
-  const normalizedOperatorNames = operatorNames
+  const rawEmployeeIds = operatorEmployeeIds
+    .map(id => id.trim())
+    .filter(Boolean)
+  const rawNames = operatorNames
     .map(name => name.trim())
     .filter(Boolean)
 
-  if (normalizedOperatorEmployeeIds.length === 0) {
+  if (rawEmployeeIds.length === 0) {
     throw new Error('请至少选择一名操作人')
+  }
+
+  let normalizedOperatorEmployeeIds: string[] = []
+  let normalizedOperatorNames: string[] = []
+
+  if (rawEmployeeIds.length === rawNames.length) {
+    // 一一对应时按 id 成对去重，既解决重复操作人报不一致，也保留同名不同员工
+    const seenIds = new Set<string>()
+    rawEmployeeIds.forEach((employeeId, index) => {
+      if (seenIds.has(employeeId)) {
+        return
+      }
+      seenIds.add(employeeId)
+      normalizedOperatorEmployeeIds.push(employeeId)
+      normalizedOperatorNames.push(rawNames[index])
+    })
+  }
+  else {
+    normalizedOperatorEmployeeIds = Array.from(new Set(rawEmployeeIds))
+    normalizedOperatorNames = Array.from(new Set(rawNames))
   }
 
   if (normalizedOperatorEmployeeIds.length !== normalizedOperatorNames.length) {
@@ -241,7 +261,7 @@ export function computeOrderProgress(
     transferTotal,
     orderQuantity,
     completionRate,
-    isCompleted: completionRate >= 100,
+    isCompleted: transferTotal >= orderQuantity,
   }
 }
 

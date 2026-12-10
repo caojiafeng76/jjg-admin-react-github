@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildPostgrestOrIlikeFilter } from './postgrestFilters'
+import {
+  buildPostgrestOrIlikeFilter,
+  buildPostgrestOrIlikeFilters,
+  escapeLikeLiteral,
+} from './postgrestFilters'
 
 describe('buildPostgrestOrIlikeFilter', () => {
   it('keeps ordinary Chinese keywords as a quoted contains pattern', () => {
@@ -20,6 +24,15 @@ describe('buildPostgrestOrIlikeFilter', () => {
   it('treats percent and underscore as literal LIKE characters', () => {
     expect(buildPostgrestOrIlikeFilter(['model'], '50%_')).toBe(
       String.raw`model.ilike."%50\\%\\_%"`,
+    )
+    expect(escapeLikeLiteral('50%_a\\b')).toBe('50\\%\\_a\\\\b')
+  })
+
+  it('combines multiple keywords with OR while quoting and escaping each token', () => {
+    expect(
+      buildPostgrestOrIlikeFilters(['customer_model'], ['SC-752', 'A(1),B%']),
+    ).toBe(
+      String.raw`customer_model.ilike."%SC-752%",customer_model.ilike."%A(1),B\\%%"`,
     )
   })
 })

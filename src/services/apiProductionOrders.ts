@@ -8,6 +8,7 @@ import type {
 } from './apiProductionOrderTypes'
 import type { Database } from './database.types'
 import { handleApiError } from '@/utils/errorHandler'
+import { calculateProductionOrderHourSummary } from './apiProductionOrderCalculations'
 import { resolveProductionOrderItemStandardSeconds } from './apiProductionOrderItems'
 import supabase from './supabase'
 
@@ -126,39 +127,23 @@ export async function getProductionOrders({
 
   const items = ((data || []) as unknown as ProductionOrderListQueryRow[]).map(
     ({ items: orderItems = [], ...order }) => {
-      const positiveQualifiedHours = Number(
-        orderItems
-          .reduce((total, item) => total + Number(item.qualified_hours || 0), 0)
-          .toFixed(2),
+      const {
+        positiveQualifiedHours,
+        totalQualifiedHours,
+        efficiency,
+        hasZeroStandardQualifiedItem,
+      } = calculateProductionOrderHourSummary(
+        orderItems,
+        order.extra_qualified_hours,
+        order.work_hours,
       )
-
-      const totalDefectHours = Number(
-        orderItems
-          .reduce((total, item) => total + Number(item.defect_hours || 0), 0)
-          .toFixed(2),
-      )
-
-      const extraQualifiedHours = Number(order.extra_qualified_hours ?? 0)
-      const totalQualifiedHours = Number(
-        (
-          positiveQualifiedHours
-          - totalDefectHours
-          + extraQualifiedHours
-        ).toFixed(2),
-      )
-      const workHours = Number(order.work_hours || 0)
-      const efficiency = workHours > 0 ? totalQualifiedHours / workHours : 0
 
       return {
         ...order,
         positive_qualified_hours: positiveQualifiedHours,
         total_qualified_hours: totalQualifiedHours,
         efficiency,
-        hasZeroStandardQualifiedItem: orderItems.some(
-          item =>
-            Number(item.qualified_hours || 0) === 0
-            && Number(item.qualified_quantity || 0) > 0,
-        ),
+        hasZeroStandardQualifiedItem,
       }
     },
   )

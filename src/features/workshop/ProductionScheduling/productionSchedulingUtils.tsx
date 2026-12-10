@@ -6,6 +6,10 @@ import type {
 import { Typography } from 'antd'
 
 import dayjs from 'dayjs'
+import {
+  resolveSchedulingProgressPercent,
+  resolveSchedulingProgressStatus,
+} from '@/services/apiProductionSchedulingCalculations'
 
 const { Text } = Typography
 
@@ -119,43 +123,21 @@ export function getProductSpec(order: ProductionSchedulingOrder | null) {
 }
 
 export function getProgressText(order: ProductionSchedulingOrder) {
-  const status = order.progress_status?.trim()
-  const orderQuantity = Number(order.order_quantity || 0)
-  const transferQuantity = Number(order.transfer_quantity || 0)
+  const status = resolveSchedulingProgressStatus(order)
 
-  if (status === '延期') {
-    return '延期'
-  }
-
-  if (orderQuantity > 0 && transferQuantity >= orderQuantity) {
-    return '已完工'
-  }
-
-  if (transferQuantity > 0) {
+  if (status === '进行中') {
     return `进行中（${order.transfer_rate.toFixed(1)}%）`
   }
 
-  return status || '未开工'
+  return status
 }
 
 function getProgressStatus(order: ProductionSchedulingOrder) {
-  const progressText = getProgressText(order)
-
-  if (progressText.startsWith('进行中')) {
-    return '进行中'
-  }
-
-  return progressText
+  return resolveSchedulingProgressStatus(order)
 }
 
 function getProgressPercentValue(order: ProductionSchedulingOrder) {
-  const transferRate = Number(order.transfer_rate || 0)
-
-  if (transferRate > 0) {
-    return Math.min(100, Number(transferRate.toFixed(1)))
-  }
-
-  return order.progress_percent ?? null
+  return resolveSchedulingProgressPercent(order)
 }
 
 export function getOrderRowKey(order: ProductionSchedulingOrder) {
@@ -174,20 +156,23 @@ export function parseProjectNoDate(
 ): string | null {
   if (!projectNo)
     return null
-  const head = projectNo.replace(/[\s-].*$/, '').slice(0, 6)
+  const head = projectNo.trim().replace(/[\s-].*$/, '').slice(0, 6)
   if (!/^\d{6}$/.test(head))
     return null
-  const yy = Number(head.slice(0, 2))
-  const mm = Number(head.slice(2, 4))
-  const dd = Number(head.slice(4, 6))
-  const date = dayjs(
-    `20${String(yy).padStart(2, '0')}-${mm}-${dd}`,
-    'YYYY-M-D',
-    true,
-  )
-  if (!date.isValid())
+  const year = 2000 + Number(head.slice(0, 2))
+  const month = Number(head.slice(2, 4))
+  const day = Number(head.slice(4, 6))
+  if (month < 1 || month > 12 || day < 1 || day > 31)
     return null
-  return date.format('YYYY-MM-DD')
+  const probe = new Date(Date.UTC(year, month - 1, day))
+  if (
+    probe.getUTCFullYear() !== year
+    || probe.getUTCMonth() + 1 !== month
+    || probe.getUTCDate() !== day
+  ) {
+    return null
+  }
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
 export function makeSchedulingInitialValues(
@@ -216,13 +201,19 @@ export function formatSchedulingPayload(
     .map(id => employeeMap.get(id))
     .filter((name): name is string => Boolean(name))
 
+  const effectiveOrder = {
+    ...order,
+    progress_status: values.progress_status,
+    progress_percent: values.progress_percent,
+  }
+
   return {
     ...values,
     planned_start_date: formatDatePickerValue(values.planned_start_date),
     planned_finish_date: formatDatePickerValue(values.planned_finish_date),
     product_delivery_date: formatDatePickerValue(values.product_delivery_date),
-    progress_percent: getProgressPercentValue(order),
-    progress_status: getProgressStatus(order),
+    progress_percent: getProgressPercentValue(effectiveOrder),
+    progress_status: getProgressStatus(effectiveOrder),
     responsible_person_ids,
     responsible_person_names,
   }

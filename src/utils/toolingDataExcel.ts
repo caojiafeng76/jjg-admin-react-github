@@ -15,6 +15,7 @@ import {
   setColumnWidths,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
 
 const TEMPLATE_HEADERS = [
   '刀具编号',
@@ -97,10 +98,6 @@ const MONTHLY_SUMMARY_GROUP_HEADERS = [
 ] as const
 const MONTHLY_SUMMARY_QUANTITY_COLUMNS = [7, 9, 11, 13] as const
 const MONTHLY_SUMMARY_AMOUNT_COLUMNS = [8, 10, 12, 14] as const
-
-type TemplateHeader = (typeof TEMPLATE_HEADERS)[number]
-
-type ToolingDataExcelRow = Record<TemplateHeader, string | number>
 
 export interface ParseToolingDataExcelResult {
   rows: ToolingDataFormValues[]
@@ -239,29 +236,31 @@ export function exportToolingDataMonthlySummaryToExcel(
 export async function parseToolingDataExcel(
   file: File,
 ): Promise<ParseToolingDataExcelResult> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
 
-  validateTemplateHeaders(sheet)
-
-  const excelRows = XLSX.utils.sheet_to_json<ToolingDataExcelRow>(sheet, {
+  const rawRows = XLSX.utils.sheet_to_json<Array<unknown>>(sheet, {
+    header: 1,
+    raw: true,
     defval: '',
+    blankrows: true,
   })
+
+  validateTemplateHeaders(rawRows[0])
 
   const rows: ToolingDataFormValues[] = []
   const errors: string[] = []
   const seenToolCodes = new Set<string>()
 
-  excelRows.forEach((row, index) => {
+  rawRows.slice(1).forEach((cells, index) => {
     const rowNumber = index + 2
-    const toolCode = normalizeText(row['刀具编号'])
-    const toolName = normalizeText(row['刀具名称'])
-    const toolSpec = normalizeText(row['刀具规格'])
-    const material = normalizeText(row['材质'])
-    const unitPrice = normalizeNumber(row['单价'])
-    const usage = normalizeText(row['用途'])
-    const remarks = normalizeText(row['备注'])
+    const toolCode = normalizeText(cells[0])
+    const toolName = normalizeText(cells[1])
+    const toolSpec = normalizeText(cells[2])
+    const material = normalizeText(cells[3])
+    const unitPrice = normalizeNumber(cells[4])
+    const usage = normalizeText(cells[5])
+    const remarks = normalizeText(cells[6])
 
     const isEmptyRow
       = !toolCode
@@ -270,7 +269,7 @@ export async function parseToolingDataExcel(
         && !material
         && !usage
         && !remarks
-        && row['单价'] === ''
+        && normalizeText(cells[4]) === ''
 
     if (isEmptyRow) {
       return
@@ -317,14 +316,8 @@ export async function parseToolingDataExcel(
   return { rows, errors }
 }
 
-function validateTemplateHeaders(sheet: WorkSheet) {
-  const rows = XLSX.utils.sheet_to_json<Array<string | number | null>>(sheet, {
-    header: 1,
-    raw: true,
-    blankrows: false,
-  })
-
-  const headerRow = (rows[0] || []).map(cell => normalizeText(cell))
+function validateTemplateHeaders(headerCells: Array<unknown> = []) {
+  const headerRow = headerCells.map(cell => normalizeText(cell))
   const templateHeaders = Array.from(TEMPLATE_HEADERS)
 
   const matches = templateHeaders.every(
@@ -571,7 +564,7 @@ function normalizeText(value: unknown) {
 
 function normalizeNumber(value: unknown) {
   if (typeof value === 'number') {
-    return value
+    return Number.isFinite(value) ? value : Number.NaN
   }
 
   const normalized = String(value ?? '').trim()

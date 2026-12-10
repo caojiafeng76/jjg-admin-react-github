@@ -238,6 +238,61 @@ describe('fetchYoumaiPurchaseOrderFromServer errors', () => {
       },
     ])
   })
+
+  it('paginates order lines beyond 200 items and deduplicates (poNumber, lineNumber)', async () => {
+    let step = 0
+    const page1 = Array.from({ length: 200 }, (_, i) => ({
+      poNumber: 'PO-001',
+      lineNumber: i + 1,
+      itemCode: `MAT-${i + 1}`,
+      itemName: '踏板',
+      demandQty: 1,
+      demandDate: '2026-11-19',
+    }))
+    const page2 = [
+      // Duplicate line from page overlap + genuine line 201
+      {
+        poNumber: 'PO-001',
+        lineNumber: 200,
+        itemCode: 'MAT-200',
+        itemName: '踏板',
+        demandQty: 1,
+        demandDate: '2026-11-19',
+      },
+      {
+        poNumber: 'PO-001',
+        lineNumber: 201,
+        itemCode: 'MAT-201',
+        itemName: '踏板',
+        demandQty: 3,
+        demandDate: '2026-11-20',
+      },
+    ]
+
+    const items = await fetchOrderWith(async () => {
+      step += 1
+      if (step === 1) {
+        return Response.json({
+          status: 'S',
+          data: JSON.stringify({ sessionId: 'sid-1', tokeCode: 'tok-1' }),
+        })
+      }
+      if (step === 2) {
+        return Response.json({
+          status: 'S',
+          data: [{ poHeaderId: 1001, poNumber: 'PO-001' }],
+        })
+      }
+      if (step === 3) {
+        return Response.json({ status: 'S', count: 201, data: page1 })
+      }
+      return Response.json({ status: 'S', count: 201, data: page2 })
+    })
+
+    expect(step).toBe(4)
+    expect(items).toHaveLength(201)
+    expect(items[200]?.purchase_order_line_no).toBe('201')
+  })
 })
 
 describe('createYoumaiPurchaseOrderHandler origin check', () => {

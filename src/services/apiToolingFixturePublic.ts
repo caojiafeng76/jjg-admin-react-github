@@ -7,6 +7,11 @@ import {
 
 } from '@/features/tooling-fixture/fixtureDomain'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  runWithConcurrency,
+} from './chunkedQuery'
 import publicSupabase from './publicSupabase'
 import supabase from './supabase'
 
@@ -270,12 +275,15 @@ export async function deleteToolingFixtureUsageRecords(
     throw new Error('请选择至少一条出入记录')
   }
 
-  const { error } = await supabase
-    .from('tooling_fixture_usage_records')
-    .delete()
-    .in('id', normalizedIds)
+  const idChunks = chunkUniqueValues(normalizedIds)
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await supabase
+      .from('tooling_fixture_usage_records')
+      .delete()
+      .in('id', chunk)
 
-  if (error) {
-    throw handleApiError(error, '删除工装出入记录失败')
-  }
+    if (error) {
+      throw handleApiError(error, '删除工装出入记录失败')
+    }
+  })
 }

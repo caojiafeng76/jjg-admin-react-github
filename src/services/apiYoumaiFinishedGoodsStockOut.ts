@@ -2,6 +2,13 @@ import type { YoumaiSearchFilters } from './youmaiSearchFields'
 import dayjs from 'dayjs'
 
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 import {
   buildYoumaiProductDataOptionsQuery,
@@ -117,7 +124,7 @@ function normalizeDateString(value: string | null | undefined) {
 }
 
 function getOrderLineKey(purchaseOrderNo: string, purchaseOrderLineNo: string) {
-  return `${purchaseOrderNo}__${purchaseOrderLineNo}`
+  return `${purchaseOrderNo}\u0000${purchaseOrderLineNo}`
 }
 
 function normalizeFormValues(
@@ -270,25 +277,38 @@ export async function getYoumaiFinishedGoodsStockOutList({
   const inventoryMap = new Map<string, number>()
 
   if (productIds.length > 0) {
-    const { data: inventoryRows, error: inventoryError } = await (
-      supabase as unknown as DynamicSupabaseTable
-    )
-      .from('youmai_finished_goods_inventory')
-      .select('product_data_id, final_stock')
-      .in('product_data_id', productIds)
-
-    if (inventoryError) {
-      throw handleApiError(inventoryError, '获取优迈成品库存快照失败')
-    }
-
-    ;((inventoryRows || []) as YoumaiFinishedGoodsInventorySnapshot[]).forEach(
-      (row) => {
-        inventoryMap.set(
-          row.product_data_id,
-          normalizeQuantity(row.final_stock),
+    const inventoryRows = await fetchAllByInChunks<string, YoumaiFinishedGoodsInventorySnapshot>({
+      values: productIds,
+      fetchChunkPage: async (chunk, from, to) => {
+        let inventoryQuery = (
+          supabase as unknown as DynamicSupabaseTable
         )
+          .from('youmai_finished_goods_inventory')
+          .select('product_data_id, final_stock')
+          .in('product_data_id', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
+
+        if (signal) {
+          inventoryQuery = inventoryQuery.abortSignal(signal)
+        }
+
+        const { data: rows, error: inventoryError } = await inventoryQuery
+
+        if (inventoryError) {
+          throw handleApiError(inventoryError, '获取优迈成品库存快照失败')
+        }
+
+        return (rows || []) as YoumaiFinishedGoodsInventorySnapshot[]
       },
-    )
+    })
+
+    inventoryRows.forEach((row) => {
+      inventoryMap.set(
+        row.product_data_id,
+        normalizeQuantity(row.final_stock),
+      )
+    })
   }
 
   return {
@@ -344,22 +364,29 @@ export async function batchUpdateYoumaiFinishedGoodsStockOutStatus({
     throw new Error('请选择至少一条优迈成品出库数据')
   }
 
-  const { error } = await stockOutTable()
-    .update({ status })
-    .in('id', normalizedIds)
+  const idChunks = chunkUniqueValues(normalizedIds)
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await stockOutTable()
+      .update({ status })
+      .in('id', chunk)
 
-  if (error) {
-    throw handleApiError(
-      error,
-      `批量${status === '已审核' ? '审核' : '反审'}优迈成品出库失败`,
-    )
-  }
+    if (error) {
+      throw handleApiError(
+        error,
+        `批量${status === '已审核' ? '审核' : '反审'}优迈成品出库失败`,
+      )
+    }
+  })
 }
 
 export async function importYoumaiFinishedGoodsStockOut(
   rows: YoumaiFinishedGoodsStockOutImportRow[],
 ) {
   const normalizedRows = rows.map(normalizeImportRow)
+  if (normalizedRows.length === 0) {
+    return
+  }
+
   const rowKeySet = new Set<string>()
 
   for (const row of normalizedRows) {
@@ -383,50 +410,48 @@ export async function importYoumaiFinishedGoodsStockOut(
   const purchaseOrderNos = Array.from(
     new Set(normalizedRows.map(row => row.purchase_order_no)),
   )
-  const purchaseOrderLineNos = Array.from(
-    new Set(normalizedRows.map(row => row.purchase_order_line_no)),
-  )
 
-  let existingQuery = stockOutTable().select(
-    'id, product_data_id, material_code, material_name, model, specification, specific_gravity, purchase_order_no, purchase_order_line_no, contract_no, delivery_date, status, stock_out_quantity, remarks',
-  )
+  const [productRows, existingRows] = await Promise.all([
+    fetchAllByInChunks<string, YoumaiProductDataOption>({
+      values: materialCodes,
+      fetchChunkPage: async (chunk, from, to) => {
+        const { data, error: productError } = await productDataTable()
+          .select(
+            'id, material_code, material_name, model, specification, specific_gravity',
+          )
+          .in('material_code', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
 
-  if (purchaseOrderNos.length > 0) {
-    existingQuery = existingQuery.in('purchase_order_no', purchaseOrderNos)
-  }
+        if (productError) {
+          throw handleApiError(productError, '校验优迈货品资料失败')
+        }
 
-  if (purchaseOrderLineNos.length > 0) {
-    existingQuery = existingQuery.in(
-      'purchase_order_line_no',
-      purchaseOrderLineNos,
-    )
-  }
+        return (data || []) as YoumaiProductDataOption[]
+      },
+    }),
+    fetchAllByInChunks<string, YoumaiFinishedGoodsStockOut>({
+      values: purchaseOrderNos,
+      fetchChunkPage: async (chunk, from, to) => {
+        const { data, error: existingError } = await stockOutTable()
+          .select(
+            'id, product_data_id, material_code, material_name, model, specification, specific_gravity, purchase_order_no, purchase_order_line_no, contract_no, delivery_date, status, stock_out_quantity, remarks',
+          )
+          .in('purchase_order_no', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
 
-  const [
-    { data: productRows, error: productError },
-    { data: existingRows, error: existingError },
-  ] = await Promise.all([
-    productDataTable()
-      .select(
-        'id, material_code, material_name, model, specification, specific_gravity',
-      )
-      .in('material_code', materialCodes),
-    existingQuery,
+        if (existingError) {
+          throw handleApiError(existingError, '查询现有优迈成品出库失败')
+        }
+
+        return (data || []) as YoumaiFinishedGoodsStockOut[]
+      },
+    }),
   ])
 
-  if (productError) {
-    throw handleApiError(productError, '校验优迈货品资料失败')
-  }
-
-  if (existingError) {
-    throw handleApiError(existingError, '查询现有优迈成品出库失败')
-  }
-
   const productMap = new Map(
-    ((productRows || []) as YoumaiProductDataOption[]).map(row => [
-      row.material_code,
-      row,
-    ]),
+    productRows.map(row => [row.material_code, row]),
   )
 
   const missingCodes = materialCodes.filter(code => !productMap.has(code))
@@ -437,13 +462,20 @@ export async function importYoumaiFinishedGoodsStockOut(
   }
 
   const existingMap = new Map(
-    ((existingRows || []) as YoumaiFinishedGoodsStockOut[]).map(row => [
+    existingRows.map(row => [
       getOrderLineKey(row.purchase_order_no, row.purchase_order_line_no),
       row,
     ]),
   )
 
-  const payload = normalizedRows.map((row) => {
+  const auditedRemarkUpdates: Array<{ id: string, remarks: string }> = []
+  const pendingUpdates: Array<{
+    id: string
+    payload: Record<string, unknown>
+  }> = []
+  const inserts: Array<Record<string, unknown>> = []
+
+  normalizedRows.forEach((row) => {
     const product = productMap.get(row.material_code)
     if (!product) {
       throw new Error(`物料编码“${row.material_code}”未维护货品资料`)
@@ -454,26 +486,14 @@ export async function importYoumaiFinishedGoodsStockOut(
     )
 
     if (existing?.status === '已审核') {
-      return {
-        id: existing.id,
-        product_data_id: existing.product_data_id,
-        material_code: existing.material_code,
-        material_name: existing.material_name,
-        model: existing.model,
-        specification: existing.specification,
-        specific_gravity: normalizeQuantity(existing.specific_gravity),
-        purchase_order_no: existing.purchase_order_no,
-        purchase_order_line_no: existing.purchase_order_line_no,
-        contract_no: normalizeText(existing.contract_no),
-        delivery_date: existing.delivery_date,
-        status: existing.status,
-        stock_out_quantity: normalizeQuantity(existing.stock_out_quantity),
-        remarks: row.remarks || existing.remarks,
+      const nextRemarks = row.remarks || existing.remarks
+      if (nextRemarks !== existing.remarks) {
+        auditedRemarkUpdates.push({ id: existing.id, remarks: nextRemarks })
       }
+      return
     }
 
-    return {
-      ...(existing?.id ? { id: existing.id } : {}),
+    const nextPayload = {
       product_data_id: product.id,
       material_code: product.material_code,
       material_name: product.material_name,
@@ -488,21 +508,65 @@ export async function importYoumaiFinishedGoodsStockOut(
       stock_out_quantity: normalizeQuantity(row.stock_out_quantity),
       remarks: row.remarks,
     }
+
+    if (existing?.id) {
+      pendingUpdates.push({ id: existing.id, payload: nextPayload })
+      return
+    }
+
+    inserts.push(nextPayload)
   })
 
-  const { error } = await stockOutTable().upsert(payload, {
-    onConflict: 'purchase_order_no,purchase_order_line_no',
-  })
+  if (auditedRemarkUpdates.length > 0) {
+    await runWithConcurrency(
+      auditedRemarkUpdates,
+      DEFAULT_QUERY_CONCURRENCY,
+      async ({ id, remarks }) => {
+        const { error } = await stockOutTable()
+          .update({ remarks })
+          .eq('id', id)
+        if (error) {
+          throw handleApiError(error, '批量导入优迈成品出库失败')
+        }
+      },
+    )
+  }
 
-  if (error) {
-    throw handleApiError(error, '批量导入优迈成品出库失败')
+  if (pendingUpdates.length > 0) {
+    await runWithConcurrency(
+      pendingUpdates,
+      DEFAULT_QUERY_CONCURRENCY,
+      async ({ id, payload }) => {
+        const { error } = await stockOutTable()
+          .update(payload)
+          .eq('id', id)
+        if (error) {
+          throw handleApiError(error, '批量导入优迈成品出库失败')
+        }
+      },
+    )
+  }
+
+  for (let i = 0; i < inserts.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = inserts.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await stockOutTable().insert(batch)
+    if (error) {
+      throw handleApiError(error, '批量导入优迈成品出库失败')
+    }
   }
 }
 
 export async function deleteYoumaiFinishedGoodsStockOut(ids: string[]) {
-  const { error } = await stockOutTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除优迈成品出库失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await stockOutTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除优迈成品出库失败')
+    }
+  })
 }

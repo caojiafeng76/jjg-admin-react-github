@@ -4,6 +4,7 @@ import {
   describeWorkshopMiscMaterial,
   workshopMiscMaterialsKeyOf,
 } from './apiWorkshopMiscMaterialsData'
+import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
 import supabase from './supabase'
 import {
   applyWorkshopMiscMaterialsKeyword,
@@ -138,6 +139,7 @@ export async function getWorkshopMiscMaterialsInventoryForExport(
       .order('updated_at', { ascending: false })
       .order('model', { ascending: true })
       .order('customer_model', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -205,17 +207,36 @@ export async function updateWorkshopMiscMaterialsInventoryBatch(
   }
 
   const models = Array.from(new Set(rows.map(row => row.model)))
-  const { data: inventoryRows, error: inventoryError } = await supabase
-    .from('workshop_misc_materials_inventory')
-    .select('id, material_data_id, model, customer_model, specification, category')
-    .in('model', models)
+  const inventoryRows = await fetchAllByInChunks<
+    string,
+    {
+      id: string
+      material_data_id: string
+      model: string
+      customer_model: string
+      specification: string
+      category: string
+    }
+  >({
+    values: models,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: inventoryError } = await supabase
+        .from('workshop_misc_materials_inventory')
+        .select('id, material_data_id, model, customer_model, specification, category')
+        .in('model', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (inventoryError) {
-    throw handleApiError(inventoryError, '检查车间杂项材料库存失败')
-  }
+      if (inventoryError) {
+        throw handleApiError(inventoryError, '检查车间杂项材料库存失败')
+      }
+
+      return data || []
+    },
+  })
 
   const inventoryByKey = new Map(
-    (inventoryRows || []).map(row => [workshopMiscMaterialsKeyOf(row), row]),
+    inventoryRows.map(row => [workshopMiscMaterialsKeyOf(row), row]),
   )
 
   const missing = rows.filter(row => !inventoryByKey.has(workshopMiscMaterialsKeyOf(row)))
@@ -242,12 +263,15 @@ export async function updateWorkshopMiscMaterialsInventoryBatch(
     }
   })
 
-  const { error } = await supabase
-    .from('workshop_misc_materials_inventory')
-    .upsert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase
+      .from('workshop_misc_materials_inventory')
+      .upsert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入车间杂项材料库存失败')
+    if (error) {
+      throw handleApiError(error, '批量导入车间杂项材料库存失败')
+    }
   }
 }
 

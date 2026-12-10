@@ -1,5 +1,12 @@
 import type { ToolingSearchFilters } from './toolingSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 import {
   buildToolingDataOptionsQuery,
@@ -281,6 +288,10 @@ export async function importToolingInventory(
   rows: ToolingInventoryImportRow[],
 ) {
   const normalizedRows = rows.map(normalizeImportRow)
+  if (normalizedRows.length === 0) {
+    return
+  }
+
   const toolCodeSet = new Set<string>()
 
   for (const row of normalizedRows) {
@@ -291,19 +302,25 @@ export async function importToolingInventory(
   }
 
   const toolCodes = normalizedRows.map(row => row.tool_code)
-  const { data: toolingRows, error: toolingError } = await toolingDataTable()
-    .select('id, tool_code, tool_name, tool_spec, material, unit_price')
-    .in('tool_code', toolCodes)
+  const toolingRows = await fetchAllByInChunks<string, ToolingDataOption>({
+    values: toolCodes,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: toolingError } = await toolingDataTable()
+        .select('id, tool_code, tool_name, tool_spec, material, unit_price')
+        .in('tool_code', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (toolingError) {
-    throw handleApiError(toolingError, '校验刀具资料失败')
-  }
+      if (toolingError) {
+        throw handleApiError(toolingError, '校验刀具资料失败')
+      }
+
+      return (data || []) as ToolingDataOption[]
+    },
+  })
 
   const toolingMap = new Map(
-    ((toolingRows || []) as ToolingDataOption[]).map(row => [
-      row.tool_code,
-      row,
-    ]),
+    toolingRows.map(row => [row.tool_code, row]),
   )
 
   const missingCodes = toolCodes.filter(code => !toolingMap.has(code))
@@ -314,63 +331,121 @@ export async function importToolingInventory(
   }
 
   const toolingIds = Array.from(
-    new Set((toolingRows || []).map((row: { id: string }) => row.id)),
+    new Set(toolingRows.map(row => row.id)),
   )
-  const { data: existingRows, error: existingError } = await inventoryTable()
-    .select('id, tooling_data_id, pending_stock_in, pending_stock_out')
-    .in('tooling_data_id', toolingIds)
+  const existingRows = await fetchAllByInChunks<
+    string,
+    { id: string, tooling_data_id: string }
+  >({
+    values: toolingIds,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: existingError } = await inventoryTable()
+        .select('id, tooling_data_id')
+        .in('tooling_data_id', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (existingError) {
-    throw handleApiError(existingError, '查询现有刀具库存失败')
-  }
+      if (existingError) {
+        throw handleApiError(existingError, '查询现有刀具库存失败')
+      }
+
+      return (data || []) as Array<{ id: string, tooling_data_id: string }>
+    },
+  })
 
   const existingMap = new Map(
-    (
-      (existingRows || []) as Array<{
-        id: string
-        tooling_data_id: string
-        pending_stock_in: number
-        pending_stock_out: number
-      }>
-    ).map(row => [row.tooling_data_id, row]),
+    existingRows.map(row => [row.tooling_data_id, row]),
   )
 
-  const payload = normalizedRows.map((row) => {
+  const updates: Array<{
+    id: string
+    payload: {
+      tool_code: string
+      tool_name: string
+      tool_spec: string
+      material: string
+      unit_price: number
+      current_stock: number
+      remarks: string
+    }
+  }> = []
+  const inserts: Array<{
+    tooling_data_id: string
+    tool_code: string
+    tool_name: string
+    tool_spec: string
+    material: string
+    unit_price: number
+    pending_stock_in: number
+    pending_stock_out: number
+    current_stock: number
+    remarks: string
+  }> = []
+
+  normalizedRows.forEach((row) => {
     const tooling = toolingMap.get(row.tool_code)
     if (!tooling) {
       throw new Error(`刀具编号“${row.tool_code}”未维护刀具资料`)
     }
 
     const existing = existingMap.get(tooling.id)
-
-    return {
-      ...(existing?.id ? { id: existing.id } : {}),
-      tooling_data_id: tooling.id,
+    const snapshotFields = {
       tool_code: tooling.tool_code,
       tool_name: tooling.tool_name,
       tool_spec: tooling.tool_spec,
       material: tooling.material,
       unit_price: normalizeQuantity(tooling.unit_price),
-      pending_stock_in: normalizeQuantity(existing?.pending_stock_in),
-      pending_stock_out: normalizeQuantity(existing?.pending_stock_out),
       current_stock: normalizeQuantity(row.current_stock),
       remarks: row.remarks,
     }
+
+    if (existing?.id) {
+      // 仅更新盘点库存、备注与刀具快照，绝不回传 pending_stock_in / pending_stock_out 覆盖并发待审数量
+      updates.push({ id: existing.id, payload: snapshotFields })
+      return
+    }
+
+    inserts.push({
+      tooling_data_id: tooling.id,
+      ...snapshotFields,
+      pending_stock_in: 0,
+      pending_stock_out: 0,
+    })
   })
 
-  const { error } = await inventoryTable().upsert(payload, {
-    onConflict: 'tooling_data_id',
-  })
+  if (updates.length > 0) {
+    await runWithConcurrency(
+      updates,
+      DEFAULT_QUERY_CONCURRENCY,
+      async ({ id, payload }) => {
+        const { error } = await inventoryTable().update(payload).eq('id', id)
+        if (error) {
+          throw handleApiError(error, '批量导入刀具库存失败')
+        }
+      },
+    )
+  }
 
-  if (error) {
-    throw handleApiError(error, '批量导入刀具库存失败')
+  for (let i = 0; i < inserts.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = inserts.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await inventoryTable().insert(batch)
+    if (error) {
+      throw handleApiError(error, '批量导入刀具库存失败')
+    }
   }
 }
 
 export async function deleteToolingInventory(ids: string[]) {
-  const { error } = await inventoryTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除刀具库存失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await inventoryTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除刀具库存失败')
+    }
+  })
 }

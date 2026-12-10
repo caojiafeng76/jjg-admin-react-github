@@ -8,6 +8,8 @@ import {
   setRowHeight,
 } from '@utils/excelStyleUtils'
 import * as XLSX from 'xlsx-js-style'
+import { getWorksheetDataRange } from './excelUtils'
+import { normalizeZip64ExcelBuffer } from './excelZip64'
 import { extractFirstWorksheetSketchFiles } from './workshopOrderSketchXlsx'
 
 export const TEMPLATE_HEADERS = [
@@ -65,10 +67,15 @@ export interface WorkshopOrderExcelRow {
 export async function parseWorkshopOrderExcel(
   file: File,
 ): Promise<WorkshopOrder[]> {
-  const data = await file.arrayBuffer()
+  const data = normalizeZip64ExcelBuffer(await file.arrayBuffer())
   const workbook = XLSX.read(data, { type: 'array' })
-  const sheet = workbook.Sheets[workbook.SheetNames[0]]
-  const sketchesByRowNumber = await extractFirstWorksheetSketchFiles(data)
+  const sheetName = workbook.SheetNames[0]
+  const sheet = sheetName ? workbook.Sheets[sheetName] : undefined
+  if (!sheet) {
+    throw new Error(
+      '未识别的 Excel 格式，请使用模板或 ERP 导出的《销售订单登记.xlsx》。',
+    )
+  }
 
   const templateRows = parseTemplateSheet(sheet)
   if (templateRows.length > 0) {
@@ -77,6 +84,8 @@ export async function parseWorkshopOrderExcel(
     return uniqueRows
   }
 
+  // 仅未命中模板格式时再提取 ERP 简图，避免模板上传浪费 JSZip 解压
+  const sketchesByRowNumber = await extractFirstWorksheetSketchFiles(data)
   const erpRows = parseErpSalesOrderSheet(sheet, sketchesByRowNumber)
   if (erpRows.length > 0) {
     const uniqueRows = deduplicateOrders(erpRows)
@@ -89,30 +98,77 @@ export async function parseWorkshopOrderExcel(
   )
 }
 
+function toTemplateText(value: unknown): string | null {
+  if (value === null || value === undefined)
+    return null
+  const text = typeof value === 'string' ? value.trim() : String(value).trim()
+  return text || null
+}
+
+function toTemplateNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '')
+    return null
+  const numericValue
+    = typeof value === 'number'
+      ? value
+      : Number(String(value).replace(/[^0-9.-]/g, ''))
+  return Number.isFinite(numericValue) ? numericValue : null
+}
+
+function toTemplateDate(value: unknown): string {
+  if (value === null || value === undefined || value === '')
+    return ''
+  if (typeof value === 'number') {
+    const parsed = XLSX.SSF.parse_date_code(value)
+    if (!parsed)
+      return ''
+    return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`
+  }
+  const normalized = String(value).trim().replace(/[./]/g, '-')
+  if (!normalized)
+    return ''
+  const [datePart] = normalized.split(' ')
+  const match = datePart.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (!match)
+    return datePart
+  const [, year, month, day] = match
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+}
+
 function parseTemplateSheet(sheet: WorkSheet): WorkshopOrder[] {
-  const rows = XLSX.utils.sheet_to_json<WorkshopOrderExcelRow>(sheet, {
-    defval: '',
+  const range = getWorksheetDataRange(sheet)
+  if (!range)
+    return []
+
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    defval: null,
+    blankrows: false,
+    range,
   })
 
   return rows
-    .filter(row => !!row.项目号 || !!row.产品型号)
+    .filter(
+      row =>
+        Boolean(toTemplateText(row.项目号))
+        || Boolean(toTemplateText(row.产品型号)),
+    )
     .map(row => ({
-      product_delivery_date: row['产品交货日期(yyyy-mm-dd)'] || '',
-      project_no: row.项目号 || null,
-      product_model: row.产品型号 || null,
-      length_mm: row['长度(mm)'] ?? null,
-      length_tolerance: row.长度公差 || null,
-      customer: row.客户 || null,
-      customer_model: row.客户型号 || null,
-      order_quantity: row.订支数 ?? null,
-      weight_per_meter_kg: row['每米理论重(kg/m)'] ?? null,
-      color_name: row.颜色名称 || null,
-      package_name: row.包装名称 || null,
-      product_category: row.产品类别 || null,
-      material_name: row.材质名称 || null,
-      material_code: row.料号 || null,
-      process_flow: row.工艺流程 || null,
-      row_remark: row.行备注 || null,
+      product_delivery_date: toTemplateDate(row['产品交货日期(yyyy-mm-dd)']),
+      project_no: toTemplateText(row.项目号),
+      product_model: toTemplateText(row.产品型号),
+      length_mm: toTemplateNumber(row['长度(mm)']),
+      length_tolerance: toTemplateText(row.长度公差),
+      customer: toTemplateText(row.客户),
+      customer_model: toTemplateText(row.客户型号),
+      order_quantity: toTemplateNumber(row.订支数),
+      weight_per_meter_kg: toTemplateNumber(row['每米理论重(kg/m)']),
+      color_name: toTemplateText(row.颜色名称),
+      package_name: toTemplateText(row.包装名称),
+      product_category: toTemplateText(row.产品类别),
+      material_name: toTemplateText(row.材质名称),
+      material_code: toTemplateText(row.料号),
+      process_flow: toTemplateText(row.工艺流程),
+      row_remark: toTemplateText(row.行备注),
     }))
 }
 
@@ -142,33 +198,30 @@ interface ErpColumnMap {
 }
 
 function getWorksheetRowEntries(sheet: WorkSheet): WorksheetRowEntry[] {
-  const ref = sheet['!ref']
-  if (!ref)
-    return []
+  const rowMap = new Map<number, WorksheetRow>()
 
-  const range = XLSX.utils.decode_range(ref)
-  const entries: WorksheetRowEntry[] = []
+  for (const cellRef of Object.keys(sheet)) {
+    if (cellRef.startsWith('!'))
+      continue
 
-  for (let rowIndex = range.s.r; rowIndex <= range.e.r; rowIndex += 1) {
-    const row: WorksheetRow = []
-    let hasValue = false
+    const cell = sheet[cellRef] as { v?: unknown } | undefined
+    const value = cell?.v as string | number | null | undefined
 
-    for (let colIndex = range.s.c; colIndex <= range.e.c; colIndex += 1) {
-      const cell = sheet[XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })]
-      const value = cell?.v as string | number | null | undefined
+    if (value === undefined || value === null || value === '')
+      continue
 
-      row[colIndex] = value
-      if (value !== undefined && value !== null && value !== '') {
-        hasValue = true
-      }
+    const { r, c } = XLSX.utils.decode_cell(cellRef)
+    let row = rowMap.get(r)
+    if (!row) {
+      row = []
+      rowMap.set(r, row)
     }
-
-    if (hasValue) {
-      entries.push({ rowNumber: rowIndex + 1, row })
-    }
+    row[c] = value
   }
 
-  return entries
+  return Array.from(rowMap.entries())
+    .sort((left, right) => left[0] - right[0])
+    .map(([rowIndex, row]) => ({ rowNumber: rowIndex + 1, row }))
 }
 
 function parseErpSalesOrderSheet(
@@ -200,7 +253,7 @@ function parseErpSalesOrderSheet(
       continue
     }
 
-    if (!columnMap || isNoiseRow(row))
+    if (!columnMap || isNoiseRow(row, columnMap))
       continue
 
     const projectNo = getStringFromRow(row, columnMap.project_no)
@@ -254,14 +307,16 @@ function deduplicateOrders(orders: WorkshopOrder[]): WorkshopOrder[] {
 
   for (const order of orders) {
     const key = [
-      order.project_no ?? '',
-      order.product_model ?? '',
-      order.customer ?? '',
-      order.customer_model ?? '',
-      order.material_code ?? '',
-      order.product_delivery_date ?? '',
+      order.project_no?.trim() ?? '',
+      order.product_model?.trim() ?? '',
+      order.length_mm ?? '',
+      order.process_flow?.trim() ?? '',
+      order.customer?.trim() ?? '',
+      order.customer_model?.trim() ?? '',
+      order.material_code?.trim() ?? '',
+      order.product_delivery_date?.trim() ?? '',
       order.order_quantity ?? '',
-    ].join('|')
+    ].join('\u0000')
 
     if (seen.has(key))
       continue
@@ -274,7 +329,9 @@ function deduplicateOrders(orders: WorkshopOrder[]): WorkshopOrder[] {
 
 function validateProjectNoUniqueness(orders: WorkshopOrder[]) {
   const duplicates = orders
-    .map(order => order.project_no?.trim())
+    .map(order =>
+      order.project_no == null ? undefined : String(order.project_no).trim(),
+    )
     .filter((projectNo): projectNo is string => !!projectNo)
     .reduce<Record<string, number>>((acc, projectNo) => {
       acc[projectNo] = (acc[projectNo] || 0) + 1
@@ -320,9 +377,26 @@ function findErpCustomer(rows: WorksheetRow[]): string | null {
 }
 
 function buildErpColumnMap(row: WorksheetRow): ErpColumnMap | null {
-  const projectNo = findColumnIndices(row, '项目号')
-  const productModel = findColumnIndices(row, '产品型号')
-  const customerModel = findColumnIndices(row, '客户型号')
+  const headerIndexMap = new Map<string, number[]>()
+
+  row.forEach((cell, index) => {
+    if (typeof cell !== 'string')
+      return
+    const normalized = removeSpaces(cell)
+    if (!normalized)
+      return
+    const indices = headerIndexMap.get(normalized)
+    if (indices) {
+      indices.push(index)
+    }
+    else {
+      headerIndexMap.set(normalized, [index])
+    }
+  })
+
+  const projectNo = headerIndexMap.get('项目号') ?? []
+  const productModel = headerIndexMap.get('产品型号') ?? []
+  const customerModel = headerIndexMap.get('客户型号') ?? []
 
   if (!projectNo.length || !productModel.length) {
     return null
@@ -332,29 +406,19 @@ function buildErpColumnMap(row: WorksheetRow): ErpColumnMap | null {
     project_no: projectNo,
     product_model: productModel,
     customer_model: customerModel,
-    weight_per_meter_kg: findColumnIndices(row, '比重'),
-    length_mm: findColumnIndices(row, '长度'),
-    length_tolerance: findColumnIndices(row, '长度公差'),
-    order_quantity: findColumnIndices(row, '支数'),
-    product_category: findColumnIndices(row, '表面处理'),
-    color_name: findColumnIndices(row, '颜色'),
-    package_name: findColumnIndices(row, '包装方式'),
-    material_name: findColumnIndices(row, '材质'),
-    material_code: findColumnIndices(row, '料号'),
-    process_flow: findColumnIndices(row, '工艺流程'),
-    product_delivery_date: findColumnIndices(row, '交货日期'),
-    row_remark: findColumnIndices(row, '行备注'),
+    weight_per_meter_kg: headerIndexMap.get('比重') ?? [],
+    length_mm: headerIndexMap.get('长度') ?? [],
+    length_tolerance: headerIndexMap.get('长度公差') ?? [],
+    order_quantity: headerIndexMap.get('支数') ?? [],
+    product_category: headerIndexMap.get('表面处理') ?? [],
+    color_name: headerIndexMap.get('颜色') ?? [],
+    package_name: headerIndexMap.get('包装方式') ?? [],
+    material_name: headerIndexMap.get('材质') ?? [],
+    material_code: headerIndexMap.get('料号') ?? [],
+    process_flow: headerIndexMap.get('工艺流程') ?? [],
+    product_delivery_date: headerIndexMap.get('交货日期') ?? [],
+    row_remark: headerIndexMap.get('行备注') ?? [],
   }
-}
-
-function findColumnIndices(row: WorksheetRow, keyword: string): number[] {
-  return row
-    .map((cell, index) =>
-      typeof cell === 'string' && removeSpaces(cell) === removeSpaces(keyword)
-        ? index
-        : -1,
-    )
-    .filter(index => index !== -1)
 }
 
 function getStringFromRow(row: WorksheetRow, indices: number[]): string | null {
@@ -439,27 +503,28 @@ function isErpHeaderRow(row: WorksheetRow) {
   return requiredHeaders.every(header => normalizedRow.includes(header))
 }
 
-function isNoiseRow(row: WorksheetRow) {
-  const keywords = [
-    '湖州银都铝业科技有限公司',
-    '购货单位',
-    '客户订单号',
-    '页码',
-    '小计',
-    '合计',
-    '备注',
-    '签批',
-    '制单',
-    '复审',
-    '业务员',
-  ]
-  return row.some((cell) => {
-    if (typeof cell !== 'string')
+const ERP_NOISE_KEYWORDS = [
+  '湖州银都铝业科技有限公司',
+  '购货单位',
+  '客户订单号',
+  '页码',
+  '小计',
+  '合计',
+  '备注',
+  '签批',
+  '制单',
+  '复审',
+  '业务员',
+]
+
+function isNoiseRow(row: WorksheetRow, columnMap: ErpColumnMap) {
+  const remarkColumns = new Set(columnMap.row_remark)
+
+  return row.some((cell, index) => {
+    if (remarkColumns.has(index) || typeof cell !== 'string')
       return false
     const normalized = removeSpaces(cell)
-    return keywords.some(keyword =>
-      normalized.includes(removeSpaces(keyword)),
-    )
+    return ERP_NOISE_KEYWORDS.some(keyword => normalized.includes(keyword))
   })
 }
 

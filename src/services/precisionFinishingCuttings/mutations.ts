@@ -7,6 +7,11 @@ import type {
 } from './types'
 import { handleApiError } from '@/utils/errorHandler'
 import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  runWithConcurrency,
+} from '../chunkedQuery'
+import {
   normalizePrecisionFinishingCuttingInsertPayload,
   normalizePrecisionFinishingCuttingUpdatePayload,
 } from './normalize'
@@ -63,25 +68,44 @@ export async function batchUpdatePrecisionFinishingCuttings({
   }
 
   const payload = normalizePrecisionFinishingCuttingUpdatePayload(values)
-
-  const { data, error } = await getPrecisionFinishingCuttingsQuery()
-    .update(payload as PrecisionFinishingCuttingUpdateBase)
-    .in('id', ids)
-    .select('*')
-
-  if (error) {
-    throw handleApiError(error, '批量更新精加工切割单失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return [] as PrecisionFinishingCuttingWithEmployee[]
   }
 
-  return (data || []) as PrecisionFinishingCuttingWithEmployee[]
+  const results = await runWithConcurrency(
+    idChunks,
+    DEFAULT_QUERY_CONCURRENCY,
+    async (chunk) => {
+      const { data, error } = await getPrecisionFinishingCuttingsQuery()
+        .update(payload as PrecisionFinishingCuttingUpdateBase)
+        .in('id', chunk)
+        .select('*')
+
+      if (error) {
+        throw handleApiError(error, '批量更新精加工切割单失败')
+      }
+
+      return (data || []) as PrecisionFinishingCuttingWithEmployee[]
+    },
+  )
+
+  return results.flat()
 }
 
 export async function deletePrecisionFinishingCuttings(ids: string[]) {
-  const { error } = await getPrecisionFinishingCuttingsQuery()
-    .delete()
-    .in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除精加工切割单失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await getPrecisionFinishingCuttingsQuery()
+      .delete()
+      .in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除精加工切割单失败')
+    }
+  })
 }

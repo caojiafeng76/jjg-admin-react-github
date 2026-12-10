@@ -18,7 +18,7 @@ interface ProductionDailyReportFilters {
   endDate?: string
   dataCategory?: ProductionOrderDataCategory
   projectNo?: string
-  productModel?: string[]
+  productModel?: string | string[]
   customerModel?: string
   operation?: string
   employeeId?: string
@@ -85,8 +85,10 @@ const EXPORT_BUCKET = 'production-daily-report-exports'
 const EXPORT_PAGE_SIZE = 1000
 const EXPORT_PAGE_CONCURRENCY = 5
 const EXPORT_SELECTED_IDS_BATCH_SIZE = 100
+const EXPORT_WEIGHT_CHUNK_SIZE = 100
 const EXPORT_SIGNED_URL_TTL_SECONDS = 60
 const EXPORT_FILE_EXPIRE_HOURS = 24
+const ZH_CN_COLLATOR = new Intl.Collator('zh-CN')
 
 function getExportStoragePath(
   requestedByAdminEmployeeId: string,
@@ -135,18 +137,29 @@ function normalizeString(value?: string | null) {
   return normalized || undefined
 }
 
+function escapeLikeLiteral(value: string) {
+  return value.replace(/[\\%_]/g, character => `\\${character}`)
+}
+
 function normalizeFilters(filters?: ProductionDailyReportFilters) {
   if (!filters) {
     return {} as ProductionDailyReportFilters
   }
 
-  const productModel = Array.from(
-    new Set(
-      (filters.productModel || [])
-        .map(item => normalizeString(item))
-        .filter((item): item is string => Boolean(item)),
-    ),
-  ).sort((left, right) => left.localeCompare(right, 'zh-CN'))
+  let productModel: string | string[] | undefined
+  if (typeof filters.productModel === 'string') {
+    productModel = normalizeString(filters.productModel)
+  }
+  else if (Array.isArray(filters.productModel)) {
+    const normalizedList = Array.from(
+      new Set(
+        filters.productModel
+          .map(item => normalizeString(item))
+          .filter((item): item is string => Boolean(item)),
+      ),
+    ).sort((left, right) => ZH_CN_COLLATOR.compare(left, right))
+    productModel = normalizedList.length > 0 ? normalizedList : undefined
+  }
 
   return {
     startDate: normalizeString(filters.startDate),
@@ -156,7 +169,7 @@ function normalizeFilters(filters?: ProductionDailyReportFilters) {
         ? filters.dataCategory
         : undefined,
     projectNo: normalizeString(filters.projectNo),
-    productModel: productModel.length > 0 ? productModel : undefined,
+    productModel,
     customerModel: normalizeString(filters.customerModel),
     operation: normalizeString(filters.operation),
     employeeId: normalizeString(filters.employeeId),
@@ -169,12 +182,6 @@ function normalizeSelectedIds(selectedIds?: string[]) {
       (selectedIds || []).map(id => id.trim()).filter(id => id.length > 0),
     ),
   )
-}
-
-function getExclusiveEndDate(endDate: string) {
-  const date = new Date(`${endDate}T00:00:00`)
-  date.setDate(date.getDate() + 1)
-  return date.toISOString().slice(0, 10)
 }
 
 function buildProductionDailyReportQuery(
@@ -192,10 +199,7 @@ function buildProductionDailyReportQuery(
   }
 
   if (filters.endDate) {
-    query = query.lt(
-      'production_orders.order_date',
-      getExclusiveEndDate(filters.endDate),
-    )
+    query = query.lte('production_orders.order_date', filters.endDate)
   }
 
   if (filters.employeeId) {
@@ -203,23 +207,26 @@ function buildProductionDailyReportQuery(
   }
 
   if (filters.projectNo) {
-    query = query.ilike('project_no', `%${filters.projectNo}%`)
+    query = query.ilike('project_no', `%${escapeLikeLiteral(filters.projectNo)}%`)
   }
 
   if (filters.dataCategory) {
     query = query.eq('data_category', filters.dataCategory)
   }
 
-  if (filters.productModel?.length) {
+  if (typeof filters.productModel === 'string' && filters.productModel) {
+    query = query.ilike('product_model', `%${escapeLikeLiteral(filters.productModel)}%`)
+  }
+  else if (Array.isArray(filters.productModel) && filters.productModel.length > 0) {
     query = query.in('product_model', filters.productModel)
   }
 
   if (filters.customerModel) {
-    query = query.ilike('customer_model', `%${filters.customerModel}%`)
+    query = query.ilike('customer_model', `%${escapeLikeLiteral(filters.customerModel)}%`)
   }
 
   if (filters.operation) {
-    query = query.ilike('operation', `%${filters.operation}%`)
+    query = query.ilike('operation', `%${escapeLikeLiteral(filters.operation)}%`)
   }
 
   return query
@@ -229,10 +236,7 @@ function applyProductionDailyReportOrdering<
   TQuery extends ReturnType<typeof buildProductionDailyReportQuery>,
 >(query: TQuery) {
   return query
-    .order('order_date', {
-      ascending: false,
-      referencedTable: 'production_orders',
-    })
+    .order('production_orders(order_date)', { ascending: false })
     .order('project_no', { ascending: true })
     .order('operation', { ascending: true })
     .order('id', { ascending: true })
@@ -273,13 +277,18 @@ async function getProductionDailyReportItems(
     batches.push(uniqueIds.slice(index, index + EXPORT_SELECTED_IDS_BATCH_SIZE))
   }
 
-  const rows = (
-    await Promise.all(
-      batches.map(batchIds =>
+  const batchResults: ProductionDailyReportItemRow[][] = []
+  for (let index = 0; index < batches.length; index += EXPORT_PAGE_CONCURRENCY) {
+    const chunkBatches = batches.slice(index, index + EXPORT_PAGE_CONCURRENCY)
+    const settled = await Promise.all(
+      chunkBatches.map(batchIds =>
         getProductionDailyReportItemsBatch(adminClient, batchIds),
       ),
     )
-  ).flat()
+    batchResults.push(...settled)
+  }
+
+  const rows = batchResults.flat()
   const rowMap = new Map(rows.map(row => [row.id, row]))
 
   return uniqueIds
@@ -293,10 +302,12 @@ async function getProductionDailyReportItemsPageByFilters(
     page,
     pageSize,
     filters,
+    withCount = false,
   }: {
     page: number
     pageSize: number
     filters: ProductionDailyReportFilters
+    withCount?: boolean
   },
 ) {
   const from = (page - 1) * pageSize
@@ -306,7 +317,7 @@ async function getProductionDailyReportItemsPageByFilters(
       adminClient,
       filters,
       PRODUCTION_DAILY_REPORT_EXPORT_SELECT,
-      true,
+      withCount,
     ),
   ).range(from, to)
 
@@ -330,6 +341,7 @@ async function getProductionDailyReportItemsByFilters(
       page: 1,
       pageSize: EXPORT_PAGE_SIZE,
       filters,
+      withCount: true,
     },
   )
 
@@ -360,6 +372,7 @@ async function getProductionDailyReportItemsByFilters(
           page,
           pageSize: EXPORT_PAGE_SIZE,
           filters,
+          withCount: false,
         }),
       ),
     )
@@ -387,35 +400,64 @@ async function getProjectWeightMap(
   projectNos: string[],
 ) {
   const weightMap = new Map<string, number>()
-  const uniqueProjectNos = Array.from(new Set(projectNos.filter(Boolean)))
+  const uniqueProjectNos = Array.from(
+    new Set(projectNos.map(no => no?.trim()).filter((no): no is string => Boolean(no))),
+  )
 
   if (uniqueProjectNos.length === 0) {
     return weightMap
   }
 
-  for (const chunk of chunkArray(uniqueProjectNos, EXPORT_PAGE_SIZE)) {
-    const { data, error } = await adminClient
-      .from('sales_orders')
-      .select('project_no, weight_per_meter_kg')
-      .in('project_no', chunk)
+  const chunks = chunkArray(uniqueProjectNos, EXPORT_WEIGHT_CHUNK_SIZE)
+  for (let index = 0; index < chunks.length; index += EXPORT_PAGE_CONCURRENCY) {
+    const batchChunks = chunks.slice(index, index + EXPORT_PAGE_CONCURRENCY)
+    const batchResults = await Promise.all(
+      batchChunks.map(async (chunk) => {
+        const { data, error } = await adminClient
+          .from('sales_orders')
+          .select('project_no, weight_per_meter_kg')
+          .in('project_no', chunk)
 
-    if (error) {
-      throw new Error(`获取项目比重失败: ${error.message}`)
-    }
+        if (error) {
+          throw new Error(`获取项目比重失败: ${error.message}`)
+        }
 
-    ;((data || []) as SalesOrderWeightRow[]).forEach((item) => {
-      if (item.project_no) {
-        weightMap.set(item.project_no, Number(item.weight_per_meter_kg || 0))
+        return (data || []) as SalesOrderWeightRow[]
+      }),
+    )
+
+    for (const rows of batchResults) {
+      for (const item of rows) {
+        const projectNo = item.project_no?.trim()
+        if (projectNo) {
+          weightMap.set(projectNo, Number(item.weight_per_meter_kg || 0))
+        }
       }
-    })
+    }
   }
 
   return weightMap
 }
 
+function shiftDecimal(numStr: string, delta: number) {
+  const [mantissa, expStr] = numStr.split(/e/i)
+  const baseExp = expStr ? Number(expStr) : 0
+  return Number(`${mantissa}e${baseExp + delta}`)
+}
+
 function roundTo(value: number, digits = 2) {
-  const factor = 10 ** digits
-  return Math.round(value * factor) / factor
+  if (!Number.isFinite(value))
+    return 0
+  const sign = value < 0 ? -1 : 1
+  const abs = Math.abs(value)
+  if (abs === 0)
+    return 0
+  const shifted = shiftDecimal(abs.toString(), digits)
+  const rounded = Number.isFinite(shifted)
+    ? shiftDecimal(Math.round(shifted).toString(), -digits)
+    : Math.round(abs * (10 ** digits)) / (10 ** digits)
+  const result = sign * rounded
+  return Object.is(result, -0) ? 0 : result
 }
 
 function calculateQualifiedRate(
@@ -455,7 +497,7 @@ async function buildProductionDailyReportRows(
           + processingDefectCount
           + outsourceDefectCount
           + setupDefectCount
-      const weightPerMeterKg = weightMap.get(item.project_no) || 0
+      const weightPerMeterKg = weightMap.get(item.project_no?.trim() || item.project_no) || 0
       const lengthMm = Number(item.length_mm || 0)
 
       return {
@@ -505,16 +547,16 @@ async function buildProductionDailyReportRows(
         return dateCompare
       }
 
-      const projectCompare = left.projectNo.localeCompare(
+      const projectCompare = ZH_CN_COLLATOR.compare(
+        left.projectNo,
         right.projectNo,
-        'zh-CN',
       )
 
       if (projectCompare !== 0) {
         return projectCompare
       }
 
-      return left.operation.localeCompare(right.operation, 'zh-CN')
+      return ZH_CN_COLLATOR.compare(left.operation, right.operation)
     })
 }
 

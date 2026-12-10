@@ -2,6 +2,13 @@ import type { ToolingSearchFilters } from './toolingSearchFields'
 
 import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 import {
   applyToolingSearchFilters,
@@ -152,7 +159,8 @@ export async function getToolingDataForExport() {
       toolingDataTable()
         .select('*')
         .order('updated_at', { ascending: false })
-        .order('tool_code', { ascending: true }),
+        .order('tool_code', { ascending: true })
+        .order('id', { ascending: true }),
     '获取刀具资料导出数据失败',
   )
 }
@@ -217,25 +225,37 @@ export async function createToolingDataBatch(rows: ToolingDataFormValues[]) {
   }
 
   const toolCodes = payload.map(row => row.tool_code)
-  const { data: existingRows, error: existingError } = await toolingDataTable()
-    .select('tool_code')
-    .in('tool_code', toolCodes)
+  const existingRows = await fetchAllByInChunks<string, { tool_code: string }>({
+    values: toolCodes,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: existingError } = await toolingDataTable()
+        .select('tool_code')
+        .in('tool_code', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (existingError) {
-    throw handleApiError(existingError, '检查刀具编号是否存在失败')
-  }
+      if (existingError) {
+        throw handleApiError(existingError, '检查刀具编号是否存在失败')
+      }
 
-  if ((existingRows || []).length > 0) {
-    const duplicateCodes = (existingRows || [])
-      .map((row: { tool_code: string }) => row.tool_code)
+      return (data || []) as Array<{ tool_code: string }>
+    },
+  })
+
+  if (existingRows.length > 0) {
+    const duplicateCodes = existingRows
+      .map(row => row.tool_code)
       .join('、')
     throw new Error(`以下刀具编号已存在，无法导入：${duplicateCodes}`)
   }
 
-  const { error } = await toolingDataTable().insert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await toolingDataTable().insert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入刀具资料失败')
+    if (error) {
+      throw handleApiError(error, '批量导入刀具资料失败')
+    }
   }
 }
 
@@ -261,9 +281,16 @@ export async function updateToolingData({
 }
 
 export async function deleteToolingData(ids: string[]) {
-  const { error } = await toolingDataTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除刀具资料失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await toolingDataTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除刀具资料失败')
+    }
+  })
 }

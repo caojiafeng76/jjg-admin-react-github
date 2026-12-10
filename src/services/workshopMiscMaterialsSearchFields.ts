@@ -1,3 +1,8 @@
+import {
+  buildPostgrestOrIlikeFilter,
+  escapeLikeLiteral,
+} from '@/utils/postgrestFilters'
+
 /** 车间杂项材料列表页多字段组合筛选：字段定义、URL 读写与查询拼装 */
 
 export type WorkshopMiscMaterialsSearchFieldKey
@@ -47,11 +52,6 @@ export function normalizeWorkshopMiscMaterialsSearchFilters(
   return result
 }
 
-/** 转义 LIKE 通配符，让用户输入的 % _ \ 按字面匹配 */
-function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, char => `\\${char}`)
-}
-
 /** 每个非空字段追加一个 ilike 模糊条件，字段之间为 AND */
 export function applyWorkshopMiscMaterialsSearchFilters<
   Q extends { ilike: (column: string, pattern: string) => Q },
@@ -63,7 +63,7 @@ export function applyWorkshopMiscMaterialsSearchFilters<
   for (const field of WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS) {
     const value = filters?.[field.key]?.trim()
     if (value)
-      next = next.ilike(field.column, `%${escapeLikePattern(value)}%`)
+      next = next.ilike(field.column, `%${escapeLikeLiteral(value)}%`)
   }
   return next
 }
@@ -95,9 +95,9 @@ export function writeWorkshopMiscMaterialsSearchFilters(
   }
 }
 
-/** 去掉会破坏 PostgREST or() 语法的字符，供下拉远程搜索使用 */
+/** 规范化下拉远程搜索关键词（逗号、括号与通配符由 PostgREST 引号转义安全承载） */
 export function sanitizeWorkshopMiscMaterialsKeyword(keyword?: string): string {
-  return (keyword ?? '').replace(/[,()]/g, ' ').trim()
+  return (keyword ?? '').trim()
 }
 
 /** 单个关键词同时模糊匹配型号、客户型号、规格或类别 */
@@ -110,7 +110,10 @@ export function applyWorkshopMiscMaterialsKeyword<
   const text = sanitizeWorkshopMiscMaterialsKeyword(keyword)
   return text
     ? query.or(
-        `model.ilike.%${text}%,customer_model.ilike.%${text}%,specification.ilike.%${text}%,category.ilike.%${text}%`,
+        buildPostgrestOrIlikeFilter(
+          ['model', 'customer_model', 'specification', 'category'],
+          text,
+        ),
       )
     : query
 }

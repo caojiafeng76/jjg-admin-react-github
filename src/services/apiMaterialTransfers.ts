@@ -18,6 +18,12 @@ import {
   normalizeMaterialTransferUpdatePayload,
 } from './apiMaterialTransfersCalculations'
 import { isWarehouseWorkshop } from './apiMaterialTransfersTypes'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 
 export {
@@ -208,17 +214,26 @@ export async function getMaterialTransfersForExport({
   const rows: MaterialTransferWithEmployee[] = []
 
   if (ids && ids.length > 0) {
-    const { data, error } = await supabase
-      .from('material_transfers')
-      .select('*')
-      .order('created_at', { ascending: true })
-      .in('id', ids)
+    const selectedRows = await fetchAllByInChunks<string, MaterialTransferWithEmployee>({
+      values: ids,
+      fetchChunkPage: async (chunk, from, to) => {
+        const { data, error } = await supabase
+          .from('material_transfers')
+          .select('*')
+          .in('id', chunk)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
 
-    if (error) {
-      throw handleApiError(error, '获取物料转移单导出数据失败')
-    }
+        if (error) {
+          throw handleApiError(error, '获取物料转移单导出数据失败')
+        }
 
-    rows.push(...((data || []) as unknown as MaterialTransferWithEmployee[]))
+        return (data || []) as unknown as MaterialTransferWithEmployee[]
+      },
+    })
+
+    rows.push(...selectedRows)
   }
   else if (filters) {
     let from = 0
@@ -229,6 +244,7 @@ export async function getMaterialTransfersForExport({
         .from('material_transfers')
         .select('*')
         .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
         .range(from, to)
 
       query = applyMaterialTransferFilters(query, filters)
@@ -368,29 +384,48 @@ export async function batchUpdateMaterialTransfers({
   }
 
   const payload = normalizeMaterialTransferUpdatePayload(values)
-
-  const { data, error } = await supabase
-    .from('material_transfers')
-    .update(payload as MaterialTransferUpdateBase)
-    .in('id', ids)
-    .select('*')
-
-  if (error) {
-    throw handleApiError(error, '批量更新物料转移单失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return [] as MaterialTransferWithEmployee[]
   }
 
-  return (data || []) as unknown as MaterialTransferWithEmployee[]
+  const results = await runWithConcurrency(
+    idChunks,
+    DEFAULT_QUERY_CONCURRENCY,
+    async (chunk) => {
+      const { data, error } = await supabase
+        .from('material_transfers')
+        .update(payload as MaterialTransferUpdateBase)
+        .in('id', chunk)
+        .select('*')
+
+      if (error) {
+        throw handleApiError(error, '批量更新物料转移单失败')
+      }
+
+      return (data || []) as unknown as MaterialTransferWithEmployee[]
+    },
+  )
+
+  return results.flat()
 }
 
 export async function deleteMaterialTransfers(ids: string[]) {
-  const { error } = await supabase
-    .from('material_transfers')
-    .delete()
-    .in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除物料转移单失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await supabase
+      .from('material_transfers')
+      .delete()
+      .in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除物料转移单失败')
+    }
+  })
 }
 
 export async function getTransferStatsByProjectNo(
@@ -409,6 +444,7 @@ export async function getTransferStatsByProjectNo(
       .select('target_workshop, transfer_quantity')
       .eq('project_no', projectNo.trim())
       .order('target_workshop', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (error) {
@@ -516,11 +552,14 @@ export async function getTransferTotalByProjectNos(
   signal?: AbortSignal,
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>()
-  if (projectNos.length === 0)
+  const normalizedProjectNos = Array.from(
+    new Set(projectNos.map(item => item.trim()).filter(Boolean)),
+  )
+  if (normalizedProjectNos.length === 0)
     return map
 
   let query = supabase.rpc('get_material_transfer_summaries_by_projects', {
-    p_project_nos: projectNos,
+    p_project_nos: normalizedProjectNos,
   })
 
   if (signal) {

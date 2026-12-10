@@ -1,10 +1,16 @@
 import dayjs from 'dayjs'
 
 import { handleApiError } from '@/utils/errorHandler'
+import { calculateExactPercentage } from '@/utils/numberPrecision'
 import {
   buildOrIlikeFilter,
   normalizeSearchKeywords,
 } from '@/utils/searchKeywords'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 
 /**
@@ -347,14 +353,11 @@ export function calculateQualityIssueDefectRate({
   defectiveQuantity?: number | null
   processedQuantity?: number | null
 }) {
-  const processed = Number(processedQuantity || 0)
-  const defective = Number(defectiveQuantity || 0)
-
-  if (processed <= 0) {
-    return 0
-  }
-
-  return Number(((defective * 100) / processed).toFixed(2))
+  return calculateExactPercentage(
+    Number(defectiveQuantity || 0),
+    Number(processedQuantity || 0),
+    2,
+  )
 }
 
 export function getQualityIssueReporterName(record: QualityIssueRecord) {
@@ -475,6 +478,7 @@ export async function getQualityIssueRecordOrderOptions(
 
 export async function getQualityIssueRecordsForExport(
   filters: QualityIssueRecordSearchParams,
+  signal?: AbortSignal,
 ) {
   const rows: QualityIssueRecord[] = []
   let from = 0
@@ -483,9 +487,14 @@ export async function getQualityIssueRecordsForExport(
     let query = qualityIssueRecordTable().select(QUALITY_ISSUE_RECORD_SELECT)
     query = applyQualityIssueRecordFilters(query, filters)
 
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
     const { data, error } = await query
       .order('production_date', { ascending: false })
       .order('updated_at', { ascending: false })
+      .order('id', { ascending: true })
       .range(from, from + EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -553,21 +562,35 @@ export async function updateQualityIssueRecordAuditStatus({
   auditStatus: QualityIssueAuditStatus
   ids: string[]
 }) {
-  const { error } = await qualityIssueRecordTable()
-    .update({ audit_status: auditStatus })
-    .in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '批量更新质量问题记录审核状态失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await qualityIssueRecordTable()
+      .update({ audit_status: auditStatus })
+      .in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '批量更新质量问题记录审核状态失败')
+    }
+  })
 }
 
 export async function deleteQualityIssueRecords(ids: string[]) {
-  const { error } = await qualityIssueRecordTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除质量问题记录失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await qualityIssueRecordTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除质量问题记录失败')
+    }
+  })
 }
 
 export function normalizeQualityIssueSearchDates(

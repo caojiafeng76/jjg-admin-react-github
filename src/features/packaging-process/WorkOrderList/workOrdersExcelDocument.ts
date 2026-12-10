@@ -4,12 +4,12 @@ import dayjs from 'dayjs'
 import * as XLSX from 'xlsx-js-style'
 import {
   getAllPackagingWorkOrders,
-
 } from '@/services/apiPackagingWorkOrders'
 import {
   applyRegisterSheetStyles,
   EXCEL_WRITE_OPTIONS,
 } from '@/utils/excelStyleUtils'
+import { roundDecimal } from '@/utils/numberPrecision'
 
 interface ExportInput {
   searchParams: PackagingWorkOrderSearchParams
@@ -105,8 +105,7 @@ function formatHours(value: number | null | undefined) {
 }
 
 function roundTo(value: number, precision = 2) {
-  const factor = 10 ** precision
-  return Math.round(value * factor) / factor
+  return roundDecimal(value, precision)
 }
 
 function formatMoney(value: number | null | undefined) {
@@ -142,11 +141,20 @@ function getQualifiedWeight(order: PackagingWorkOrder) {
 }
 
 function getDefectiveWeight(order: PackagingWorkOrder) {
-  const defectiveWeight = Number(order.defective_weight_kg)
-  if (Number.isFinite(defectiveWeight))
-    return defectiveWeight
-
   const defectiveQuantity = Number(order.defective_quantity) || 0
+  if (order.unit === '千克') {
+    return defectiveQuantity
+  }
+
+  if (
+    order.defective_weight_kg !== null
+    && order.defective_weight_kg !== undefined
+  ) {
+    const defectiveWeight = Number(order.defective_weight_kg)
+    if (Number.isFinite(defectiveWeight))
+      return defectiveWeight
+  }
+
   const lengthMm = Number(order.length_mm) || 0
   const weightPerMeterKg = Number(order.weight_per_meter_kg) || 0
   return (defectiveQuantity * lengthMm * weightPerMeterKg) / 1000
@@ -254,7 +262,7 @@ function buildDailyReportSheet(orders: PackagingWorkOrder[]) {
       unit,
       surfaceTreatment,
       weightPerMeterKg,
-    ].join('|')
+    ].join('\u0000')
 
     const current = grouped.get(key) || {
       workDate,
@@ -296,14 +304,14 @@ function buildDailyReportSheet(orders: PackagingWorkOrder[]) {
     return a.projectNo.localeCompare(b.projectNo)
   })
 
-  const rows = groupedRows.map((row, index, rows) => {
+  const rows = groupedRows.map((row, index, list) => {
     const roundedQuantity = Math.round(row.quantity)
     const elevatorQuantity = isElevatorMaterial(row.productModel)
       ? roundedQuantity
       : ''
 
     return [
-      index === 0 || row.workDate !== rows[index - 1].workDate
+      index === 0 || row.workDate !== list[index - 1].workDate
         ? formatDailyDate(row.workDate)
         : '',
       Array.from(row.employees).join('、'),
@@ -405,7 +413,7 @@ function buildPivotSheet(orders: PackagingWorkOrder[]) {
     if (!date || !emp)
       continue
 
-    const dateEmpKey = `${date}|${emp}`
+    const dateEmpKey = `${date}\u0000${emp}`
     totalByDateEmployee.set(
       dateEmpKey,
       (totalByDateEmployee.get(dateEmpKey) || 0) + hours,
@@ -428,7 +436,7 @@ function buildPivotSheet(orders: PackagingWorkOrder[]) {
   const bodyRows = dates.map((date) => {
     const row: Array<string | number> = [formatDate(date)]
     for (const emp of employees) {
-      const hours = totalByDateEmployee.get(`${date}|${emp}`) || 0
+      const hours = totalByDateEmployee.get(`${date}\u0000${emp}`) || 0
       row.push(hours.toFixed(2))
     }
     row.push((totalByDate.get(date) || 0).toFixed(2))
@@ -505,6 +513,27 @@ export function buildWorkbook(orders: PackagingWorkOrder[]) {
   }) as ArrayBuffer
 }
 
+export function resolveExportDateRangeLabel(
+  orders: Pick<PackagingWorkOrder, 'work_date'>[],
+  searchParams: Pick<PackagingWorkOrderSearchParams, 'startDate' | 'endDate'>,
+) {
+  let minWorkDate = ''
+  let maxWorkDate = ''
+  for (const order of orders) {
+    const workDate = order.work_date?.trim()
+    if (!workDate)
+      continue
+    if (!minWorkDate || workDate < minWorkDate)
+      minWorkDate = workDate
+    if (!maxWorkDate || workDate > maxWorkDate)
+      maxWorkDate = workDate
+  }
+
+  const start = searchParams.startDate || minWorkDate
+  const end = searchParams.endDate || maxWorkDate
+  return start && end ? `${start}_${end}` : dayjs().format('YYYY-MM-DD')
+}
+
 export async function exportWorkOrdersAsExcel({
   searchParams,
 }: ExportInput): Promise<boolean> {
@@ -515,11 +544,7 @@ export async function exportWorkOrdersAsExcel({
   }
 
   const buffer = buildWorkbook(orders)
-
-  const start = searchParams.startDate || orders[0]?.work_date
-  const end = searchParams.endDate || orders[orders.length - 1]?.work_date
-  const dateLabel
-    = start && end ? `${start}_${end}` : dayjs().format('YYYY-MM-DD')
+  const dateLabel = resolveExportDateRangeLabel(orders, searchParams)
 
   downloadExcel(buffer, `包装生产工单_${dateLabel}.xlsx`)
   return true

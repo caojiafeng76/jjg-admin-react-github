@@ -2,6 +2,8 @@ import type { JintanItemType } from './jintanItemType'
 import type { JintanPartCategory } from './jintanPartCategory'
 import type { JintanSearchFilters } from './jintanSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
+import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
 import { describeJintanColor } from './jintanColor'
 import { applyJintanSearchFilters, JINTAN_PARTS_SEARCH_FIELDS } from './jintanSearchFields'
 import publicSupabase from './publicSupabase'
@@ -84,7 +86,10 @@ function inventoryKeyOf(row: {
 }
 
 function keywordFilter(keyword: string) {
-  return `part_category.ilike.%${keyword}%,part_name.ilike.%${keyword}%,specification.ilike.%${keyword}%,material.ilike.%${keyword}%,supplier.ilike.%${keyword}%,color.ilike.%${keyword}%`
+  return buildPostgrestOrIlikeFilter(
+    ['part_category', 'part_name', 'specification', 'material', 'supplier', 'color'],
+    keyword,
+  )
 }
 
 export async function getJintanPartsInventoryList({
@@ -193,6 +198,7 @@ export async function getJintanPartsInventoryForExport({
       .order('stock_status_rank', { ascending: true })
       .order('updated_at', { ascending: false })
       .order('part_name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + JINTAN_PARTS_INVENTORY_EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -282,17 +288,39 @@ export async function createJintanPartsInventoryBatch(
   }
 
   const partNames = Array.from(new Set(rows.map(row => row.part_name)))
-  const { data: inventoryRows, error: inventoryError } = await supabase
-    .from('jintan_parts_inventory')
-    .select('id, part_data_id, part_category, item_type, part_name, specification, color, material, supplier')
-    .in('part_name', partNames)
+  const inventoryRows = await fetchAllByInChunks<
+    string,
+    {
+      id: string
+      part_data_id: string
+      part_category: string
+      item_type: string
+      part_name: string
+      specification: string
+      color: string
+      material: string
+      supplier: string
+    }
+  >({
+    values: partNames,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: inventoryError } = await supabase
+        .from('jintan_parts_inventory')
+        .select('id, part_data_id, part_category, item_type, part_name, specification, color, material, supplier')
+        .in('part_name', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (inventoryError) {
-    throw handleApiError(inventoryError, '检查配件库存失败')
-  }
+      if (inventoryError) {
+        throw handleApiError(inventoryError, '检查配件库存失败')
+      }
+
+      return data || []
+    },
+  })
 
   const inventoryByKey = new Map(
-    (inventoryRows || []).map(row => [inventoryKeyOf(row), row]),
+    inventoryRows.map(row => [inventoryKeyOf(row), row]),
   )
 
   const missing = rows.filter(row => !inventoryByKey.has(inventoryKeyOf(row)))
@@ -326,12 +354,15 @@ export async function createJintanPartsInventoryBatch(
     }
   })
 
-  const { error } = await supabase
-    .from('jintan_parts_inventory')
-    .upsert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase
+      .from('jintan_parts_inventory')
+      .upsert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入配件库存失败')
+    if (error) {
+      throw handleApiError(error, '批量导入配件库存失败')
+    }
   }
 }
 

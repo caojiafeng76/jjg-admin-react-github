@@ -1,6 +1,8 @@
 import type { Database } from './database.types'
 import { handleApiError } from '@/utils/errorHandler'
+import { roundDecimal } from '@/utils/numberPrecision'
 import { resolveStandardSecondsBatch } from './apiProcessStandards'
+import { fetchAllByInChunks } from './chunkedQuery'
 import supabase from './supabase'
 
 export type ProductionOrderDataCategory = 'A' | 'B'
@@ -82,10 +84,9 @@ function calculateQualifiedHours(
     return 0
   }
 
-  return Number(
-    ((normalizedStandardSeconds * normalizedQualifiedQuantity) / 3600).toFixed(
-      2,
-    ),
+  return roundDecimal(
+    (normalizedStandardSeconds * normalizedQualifiedQuantity) / 3600,
+    2,
   )
 }
 
@@ -110,7 +111,8 @@ function calculateDefectHours(item: {
       ? Number(item.defect_quantity_2 || 0) * 2 * normalizedStandardSeconds
       : 0)
 
-  return Number((defectSeconds / 3600).toFixed(2))
+  // 与数据库 defect_hours numeric 生成列一致，保留完整精度不提前截断
+  return defectSeconds / 3600
 }
 
 function applyDerivedHours<TItem extends ProductionOrderItemDerivedFields>(
@@ -174,22 +176,35 @@ async function resolveProductionOrderItemStandardSeconds<
   const salesOrderContextMap = new Map<string, SalesOrderStandardContext>()
 
   if (projectNos.length > 0) {
-    const { data, error } = await supabase
-      .from('sales_orders')
-      .select('project_no, length_mm, material_code')
-      .in('project_no', projectNos)
+    const salesOrderRows = await fetchAllByInChunks<
+      string,
+      SalesOrderStandardContext
+    >({
+      values: projectNos,
+      fetchChunkPage: async (chunk, from, to) => {
+        const { data, error } = await supabase
+          .from('sales_orders')
+          .select('project_no, length_mm, material_code')
+          .in('project_no', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
 
-    if (error) {
-      throw handleApiError(error, '获取工单项目号匹配信息失败')
-    }
+        if (error) {
+          throw handleApiError(error, '获取工单项目号匹配信息失败')
+        }
 
-    ;((data || []) as SalesOrderStandardContext[]).forEach((row) => {
-      if (!row.project_no || salesOrderContextMap.has(row.project_no)) {
-        return
+        return (data || []) as SalesOrderStandardContext[]
+      },
+    })
+
+    for (const row of salesOrderRows) {
+      const normalizedProjectNo = row.project_no?.trim()
+      if (!normalizedProjectNo || salesOrderContextMap.has(normalizedProjectNo)) {
+        continue
       }
 
-      salesOrderContextMap.set(row.project_no, row)
-    })
+      salesOrderContextMap.set(normalizedProjectNo, row)
+    }
   }
 
   const requests: Array<{
@@ -230,8 +245,9 @@ async function resolveProductionOrderItemStandardSeconds<
   })
 
   return items.map((item, index) => {
+    // 数据库已有 standard_seconds > 0 时直接信任 DB NUMERIC 生成列，避免 JS .toFixed(2) 覆写精度
     if (Number(item.standard_seconds || 0) > 0) {
-      return applyDerivedHours(item)
+      return item
     }
 
     const resolvedStandardSeconds = resolvedSecondsByIndex.get(index)

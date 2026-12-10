@@ -2,6 +2,7 @@ import type {
   PrecisionFinishingCuttingInsert,
   PrecisionFinishingCuttingUpdate,
 } from './types'
+import { roundDecimal } from '@/utils/numberPrecision'
 
 function normalizeTransferQuantity(quantity: number) {
   if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -39,15 +40,34 @@ function normalizeOperatorPayload(
   operatorEmployeeIds: string[],
   operatorNames: string[],
 ) {
-  const normalizedOperatorEmployeeIds = Array.from(
-    new Set(operatorEmployeeIds.filter(Boolean)),
-  )
-  const normalizedOperatorNames = operatorNames
+  const rawEmployeeIds = operatorEmployeeIds
+    .map(id => id.trim())
+    .filter(Boolean)
+  const rawNames = operatorNames
     .map(name => name.trim())
     .filter(Boolean)
 
-  if (normalizedOperatorEmployeeIds.length === 0) {
+  if (rawEmployeeIds.length === 0) {
     throw new Error('请至少选择一名操作人')
+  }
+
+  let normalizedOperatorEmployeeIds: string[] = []
+  let normalizedOperatorNames: string[] = []
+
+  if (rawEmployeeIds.length === rawNames.length) {
+    const seenIds = new Set<string>()
+    rawEmployeeIds.forEach((employeeId, index) => {
+      if (seenIds.has(employeeId)) {
+        return
+      }
+      seenIds.add(employeeId)
+      normalizedOperatorEmployeeIds.push(employeeId)
+      normalizedOperatorNames.push(rawNames[index])
+    })
+  }
+  else {
+    normalizedOperatorEmployeeIds = Array.from(new Set(rawEmployeeIds))
+    normalizedOperatorNames = Array.from(new Set(rawNames))
   }
 
   if (normalizedOperatorEmployeeIds.length !== normalizedOperatorNames.length) {
@@ -62,8 +82,7 @@ function normalizeOperatorPayload(
 }
 
 export function roundTo(value: number, digits = 2) {
-  const factor = 10 ** digits
-  return Math.round(value * factor) / factor
+  return roundDecimal(value, digits)
 }
 
 export function chunkArray<T>(items: T[], size: number) {

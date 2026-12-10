@@ -251,11 +251,23 @@ function normalizeExtrusionProductionItem(
         actualUnitWeightKg,
       })
 
+  const billetDiameterMm = normalizePositiveNumber(item.billet_diameter_mm, '铝棒直径')
+  const billetLengthMm = normalizePositiveNumber(item.billet_length_mm, '铝棒长度')
+  const billetQuantity = normalizePositiveInteger(item.billet_quantity, '铝棒数量')
+  const billetInputWeightKg
+    = item.billet_input_weight_kg != null && item.billet_input_weight_kg > 0
+      ? normalizePositiveNumber(item.billet_input_weight_kg, '铝棒投入重量')
+      : calculateBilletInputWeight({
+          billetDiameterMm,
+          billetLengthMm,
+          billetQuantity,
+        })
+
   const materialYield
     = item.material_yield
       ?? calculateMaterialYield({
         actualOutputWeightKg,
-        inputWeightKg: item.billet_input_weight_kg,
+        inputWeightKg: billetInputWeightKg,
       })
 
   return {
@@ -269,17 +281,10 @@ function normalizeExtrusionProductionItem(
     order_length_mm: orderLengthMm,
     theoretical_unit_weight_kg_per_meter: theoreticalUnitWeightKgPerMeter,
     die_no: normalizeOptionalText(item.die_no),
-    billet_diameter_mm: normalizePositiveNumber(item.billet_diameter_mm, '铝棒直径'),
-    billet_length_mm: normalizePositiveNumber(item.billet_length_mm, '铝棒长度'),
-    billet_quantity: normalizePositiveInteger(item.billet_quantity, '铝棒数量'),
-    billet_input_weight_kg:
-      item.billet_input_weight_kg != null && item.billet_input_weight_kg > 0
-        ? normalizePositiveNumber(item.billet_input_weight_kg, '铝棒投入重量')
-        : calculateBilletInputWeight({
-            billetDiameterMm: normalizePositiveNumber(item.billet_diameter_mm, '铝棒直径'),
-            billetLengthMm: normalizePositiveNumber(item.billet_length_mm, '铝棒长度'),
-            billetQuantity: normalizePositiveInteger(item.billet_quantity, '铝棒数量'),
-          }),
+    billet_diameter_mm: billetDiameterMm,
+    billet_length_mm: billetLengthMm,
+    billet_quantity: billetQuantity,
+    billet_input_weight_kg: billetInputWeightKg,
     actual_output_length_mm: normalizePositiveNumber(
       item.actual_output_length_mm,
       '实际产出长度',

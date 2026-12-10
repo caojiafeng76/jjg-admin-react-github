@@ -2,6 +2,13 @@ import type { ToolingSearchFilters } from './toolingSearchFields'
 
 import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import publicSupabase from './publicSupabase'
 import supabase from './supabase'
 import {
@@ -335,22 +342,31 @@ export async function getToolingStockOutList({
   const inventoryMap = new Map<string, number>()
 
   if (toolingIds.length > 0) {
-    let inventoryQuery = (supabase as unknown as DynamicSupabaseTable)
-      .from('tooling_inventory')
-      .select('tooling_data_id, final_stock')
-      .in('tooling_data_id', toolingIds)
+    const inventoryRows = await fetchAllByInChunks<string, ToolingInventorySnapshot>({
+      values: toolingIds,
+      fetchChunkPage: async (chunk, from, to) => {
+        let inventoryQuery = (supabase as unknown as DynamicSupabaseTable)
+          .from('tooling_inventory')
+          .select('tooling_data_id, final_stock')
+          .in('tooling_data_id', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
 
-    if (signal) {
-      inventoryQuery = inventoryQuery.abortSignal(signal)
-    }
+        if (signal) {
+          inventoryQuery = inventoryQuery.abortSignal(signal)
+        }
 
-    const { data: inventoryRows, error: inventoryError } = await inventoryQuery
+        const { data: rows, error: inventoryError } = await inventoryQuery
 
-    if (inventoryError) {
-      throw handleApiError(inventoryError, '获取刀具库存快照失败')
-    }
+        if (inventoryError) {
+          throw handleApiError(inventoryError, '获取刀具库存快照失败')
+        }
 
-    ;((inventoryRows || []) as ToolingInventorySnapshot[]).forEach((row) => {
+        return (rows || []) as ToolingInventorySnapshot[]
+      },
+    })
+
+    inventoryRows.forEach((row) => {
       inventoryMap.set(row.tooling_data_id, normalizeQuantity(row.final_stock))
     })
   }
@@ -423,37 +439,50 @@ export async function batchUpdateToolingStockOutStatus({
     throw new Error('请选择至少一条刀具出库数据')
   }
 
-  const { error } = await stockOutTable()
-    .update({ status })
-    .in('id', normalizedIds)
+  const idChunks = chunkUniqueValues(normalizedIds)
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await stockOutTable()
+      .update({ status })
+      .in('id', chunk)
 
-  if (error) {
-    throw handleApiError(
-      error,
-      `批量${status === '已审核' ? '审核' : '反审'}刀具出库失败`,
-    )
-  }
+    if (error) {
+      throw handleApiError(
+        error,
+        `批量${status === '已审核' ? '审核' : '反审'}刀具出库失败`,
+      )
+    }
+  })
 }
 
 export async function importToolingStockOut(rows: ToolingStockOutImportRow[]) {
   const normalizedRows = rows.map(normalizeImportRow)
+  if (normalizedRows.length === 0) {
+    return
+  }
+
   const toolCodes = Array.from(
     new Set(normalizedRows.map(row => row.tool_code)),
   )
 
-  const { data: toolingRows, error: toolingError } = await toolingDataTable()
-    .select('id, tool_code, tool_name, tool_spec, material, unit_price')
-    .in('tool_code', toolCodes)
+  const toolingRows = await fetchAllByInChunks<string, ToolingDataOption>({
+    values: toolCodes,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: toolingError } = await toolingDataTable()
+        .select('id, tool_code, tool_name, tool_spec, material, unit_price')
+        .in('tool_code', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (toolingError) {
-    throw handleApiError(toolingError, '校验刀具资料失败')
-  }
+      if (toolingError) {
+        throw handleApiError(toolingError, '校验刀具资料失败')
+      }
+
+      return (data || []) as ToolingDataOption[]
+    },
+  })
 
   const toolingMap = new Map(
-    ((toolingRows || []) as ToolingDataOption[]).map(row => [
-      row.tool_code,
-      row,
-    ]),
+    toolingRows.map(row => [row.tool_code, row]),
   )
 
   const missingCodes = toolCodes.filter(code => !toolingMap.has(code))
@@ -486,17 +515,27 @@ export async function importToolingStockOut(rows: ToolingStockOutImportRow[]) {
     }
   })
 
-  const { error } = await stockOutTable().insert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await stockOutTable().insert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入刀具出库失败')
+    if (error) {
+      throw handleApiError(error, '批量导入刀具出库失败')
+    }
   }
 }
 
 export async function deleteToolingStockOut(ids: string[]) {
-  const { error } = await stockOutTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除刀具出库失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await stockOutTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除刀具出库失败')
+    }
+  })
 }

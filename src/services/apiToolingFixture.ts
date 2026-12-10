@@ -8,6 +8,13 @@ import dayjs from 'dayjs'
 import { TOOLING_FIXTURE_LIFECYCLES } from '@/features/tooling-fixture/fixtureDomain'
 import { handleApiError } from '@/utils/errorHandler'
 import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 
 type ToolingFixtureRow = Database['public']['Tables']['tooling_fixtures']['Row']
@@ -61,8 +68,12 @@ function normalizeDate(
   return parsed.format('YYYY-MM-DD')
 }
 
-function nextDate(value: string): string {
-  return dayjs(value).add(1, 'day').format('YYYY-MM-DD')
+function startOfDayIso(value: string): string {
+  return dayjs(value).startOf('day').toISOString()
+}
+
+function nextDateStartOfDayIso(value: string): string {
+  return dayjs(value).add(1, 'day').startOf('day').toISOString()
 }
 
 function parseToolingFixture(row: ToolingFixtureRow): ToolingFixture {
@@ -203,11 +214,11 @@ export async function getToolingFixtureList({
   }
 
   if (updatedDateRange?.start) {
-    query = query.gte('updated_at', updatedDateRange.start)
+    query = query.gte('updated_at', startOfDayIso(updatedDateRange.start))
   }
 
   if (updatedDateRange?.end) {
-    query = query.lt('updated_at', nextDate(updatedDateRange.end))
+    query = query.lt('updated_at', nextDateStartOfDayIso(updatedDateRange.end))
   }
 
   query = query
@@ -273,16 +284,17 @@ export async function getAllToolingFixtures({
     }
 
     if (updatedDateRange?.start) {
-      query = query.gte('updated_at', updatedDateRange.start)
+      query = query.gte('updated_at', startOfDayIso(updatedDateRange.start))
     }
 
     if (updatedDateRange?.end) {
-      query = query.lt('updated_at', nextDate(updatedDateRange.end))
+      query = query.lt('updated_at', nextDateStartOfDayIso(updatedDateRange.end))
     }
 
     query = query
       .order('updated_at', { ascending: false })
       .order('fixture_no', { ascending: true })
+      .order('id', { ascending: true })
 
     if (signal) {
       query = query.abortSignal(signal)
@@ -356,14 +368,17 @@ export async function deleteToolingFixtures(ids: string[]): Promise<void> {
     throw new Error('请选择至少一条工装资料')
   }
 
-  const { error } = await supabase
-    .from('tooling_fixtures')
-    .delete()
-    .in('id', normalizedIds)
+  const idChunks = chunkUniqueValues(normalizedIds)
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await supabase
+      .from('tooling_fixtures')
+      .delete()
+      .in('id', chunk)
 
-  if (error) {
-    throw handleApiError(error, '删除工装资料失败')
-  }
+    if (error) {
+      throw handleApiError(error, '删除工装资料失败')
+    }
+  })
 }
 
 export async function createToolingFixturesBatch(
@@ -386,26 +401,38 @@ export async function createToolingFixturesBatch(
   }
 
   const fixtureNos = payload.map(row => row.fixture_no)
-  const { data: existingRows, error: existingError } = await supabase
-    .from('tooling_fixtures')
-    .select('fixture_no')
-    .in('fixture_no', fixtureNos)
+  const existingRows = await fetchAllByInChunks<string, { fixture_no: string }>({
+    values: fixtureNos,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: existingError } = await supabase
+        .from('tooling_fixtures')
+        .select('fixture_no')
+        .in('fixture_no', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (existingError) {
-    throw handleApiError(existingError, '检查工装模具编号是否已存在失败')
-  }
+      if (existingError) {
+        throw handleApiError(existingError, '检查工装模具编号是否已存在失败')
+      }
 
-  if ((existingRows ?? []).length > 0) {
-    const duplicateNos = (existingRows as Array<{ fixture_no: string }>)
+      return (data || []) as Array<{ fixture_no: string }>
+    },
+  })
+
+  if (existingRows.length > 0) {
+    const duplicateNos = existingRows
       .map(row => row.fixture_no)
       .join('、')
 
     throw new Error(`以下工装模具编号已存在，无法导入：${duplicateNos}`)
   }
 
-  const { error } = await supabase.from('tooling_fixtures').insert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase.from('tooling_fixtures').insert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入工装资料失败')
+    if (error) {
+      throw handleApiError(error, '批量导入工装资料失败')
+    }
   }
 }

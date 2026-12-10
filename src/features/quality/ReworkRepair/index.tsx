@@ -19,7 +19,7 @@ import ReworkRepairFormModal from './ReworkRepairFormModal'
 import {
   buildPayload,
   buildSpecificationModel,
-  DEFAULT_FORM_VALUES,
+  createDefaultFormValues,
   DEFAULT_WORKFLOW_STATUS,
   formatOrderText,
   parseCategory,
@@ -132,7 +132,7 @@ export default function QualityReworkRepairPage() {
     setProcessingStageKey('workshop')
     setSelectedRowKeys([])
     form.resetFields()
-    form.setFieldsValue(DEFAULT_FORM_VALUES)
+    form.setFieldsValue(createDefaultFormValues())
     setIsModalOpen(true)
   }, [form, message, viewerDenied, viewerOperationTip])
 

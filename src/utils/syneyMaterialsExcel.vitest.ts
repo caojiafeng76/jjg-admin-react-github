@@ -77,6 +77,7 @@ describe('parseSyneyMaterialsInventoryExcel', () => {
       ['螺栓', 'M8', 1.5, ''],
       ['螺母', 'M8', -1, ''],
       ['垫片', 'M8', '', ''],
+      ['销轴', 'M8', 2147483648, '超过int4上限'],
     ])
 
     const { rows, errors } = await parseSyneyMaterialsInventoryExcel(file)
@@ -89,6 +90,7 @@ describe('parseSyneyMaterialsInventoryExcel', () => {
       '第 4 行库存数量必须为非负整数',
       '第 5 行库存数量必须为非负整数',
       '第 6 行库存数量必须为非负整数',
+      '第 7 行库存数量必须为非负整数',
     ])
   })
 })

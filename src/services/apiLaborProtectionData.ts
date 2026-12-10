@@ -1,4 +1,9 @@
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 
 export interface LaborProtectionData {
@@ -143,9 +148,16 @@ export async function updateLaborProtectionData({
 }
 
 export async function deleteLaborProtectionData(ids: string[]) {
-  const { error } = await laborProtectionDataTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除劳保资料失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await laborProtectionDataTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除劳保资料失败')
+    }
+  })
 }

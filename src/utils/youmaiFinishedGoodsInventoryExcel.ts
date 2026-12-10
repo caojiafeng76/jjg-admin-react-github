@@ -1,4 +1,3 @@
-import type { WorkSheet } from 'xlsx-js-style'
 import type { YoumaiFinishedGoodsInventoryImportRow } from '@/services/apiYoumaiFinishedGoodsInventory'
 
 import * as XLSX from 'xlsx-js-style'
@@ -8,15 +7,9 @@ import {
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
 
 const TEMPLATE_HEADERS = ['物料编码', '现有库存', '备注'] as const
-
-type TemplateHeader = (typeof TEMPLATE_HEADERS)[number]
-
-type YoumaiFinishedGoodsInventoryExcelRow = Record<
-  TemplateHeader,
-  string | number
->
 
 export interface ParseYoumaiFinishedGoodsInventoryExcelResult {
   rows: YoumaiFinishedGoodsInventoryImportRow[]
@@ -39,28 +32,29 @@ export function downloadYoumaiFinishedGoodsInventoryTemplate() {
 export async function parseYoumaiFinishedGoodsInventoryExcel(
   file: File,
 ): Promise<ParseYoumaiFinishedGoodsInventoryExcelResult> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
 
-  validateTemplateHeaders(sheet)
+  const rawRows = XLSX.utils.sheet_to_json<Array<unknown>>(sheet, {
+    header: 1,
+    raw: true,
+    defval: '',
+    blankrows: true,
+  })
 
-  const excelRows
-    = XLSX.utils.sheet_to_json<YoumaiFinishedGoodsInventoryExcelRow>(sheet, {
-      defval: '',
-    })
+  validateTemplateHeaders(rawRows[0])
 
   const rows: YoumaiFinishedGoodsInventoryImportRow[] = []
   const errors: string[] = []
   const seenMaterialCodes = new Set<string>()
 
-  excelRows.forEach((row, index) => {
+  rawRows.slice(1).forEach((cells, index) => {
     const rowNumber = index + 2
-    const materialCode = normalizeText(row['物料编码'])
-    const currentStock = normalizeNumber(row['现有库存'])
-    const remarks = normalizeText(row['备注'])
+    const materialCode = normalizeText(cells[0])
+    const currentStock = normalizeNumber(cells[1])
+    const remarks = normalizeText(cells[2])
 
-    const isEmptyRow = !materialCode && row['现有库存'] === '' && !remarks
+    const isEmptyRow = !materialCode && normalizeText(cells[1]) === '' && !remarks
 
     if (isEmptyRow) {
       return
@@ -100,14 +94,8 @@ export async function parseYoumaiFinishedGoodsInventoryExcel(
   return { rows, errors }
 }
 
-function validateTemplateHeaders(sheet: WorkSheet) {
-  const rows = XLSX.utils.sheet_to_json<Array<string | number | null>>(sheet, {
-    header: 1,
-    raw: true,
-    blankrows: false,
-  })
-
-  const headerRow = (rows[0] || []).map(cell => normalizeText(cell))
+function validateTemplateHeaders(headerCells: Array<unknown> = []) {
+  const headerRow = headerCells.map(cell => normalizeText(cell))
   const templateHeaders = Array.from(TEMPLATE_HEADERS)
 
   const matches = templateHeaders.every(
@@ -127,7 +115,7 @@ function normalizeText(value: unknown) {
 
 function normalizeNumber(value: unknown) {
   if (typeof value === 'number') {
-    return value
+    return Number.isFinite(value) ? value : Number.NaN
   }
 
   const normalized = String(value ?? '').trim()

@@ -19,6 +19,32 @@ describe('extrusion calculations', () => {
     ).toBe(4167)
   })
 
+  it('avoids IEEE-754 divide-first floor undercount on exact ratios', () => {
+    expect(
+      calculateTheoreticalOutputCount({
+        actualLengthMm: 1500,
+        orderLengthMm: 1100,
+        actualQuantity: 11,
+      }),
+    ).toBe(15)
+
+    expect(
+      calculateTheoreticalOutputCount({
+        actualLengthMm: 1500,
+        orderLengthMm: 1300,
+        actualQuantity: 13,
+      }),
+    ).toBe(15)
+
+    expect(
+      calculateTheoreticalOutputCount({
+        actualLengthMm: 1200,
+        orderLengthMm: 1100,
+        actualQuantity: 55,
+      }),
+    ).toBe(60)
+  })
+
   it('converts millimeters to meters when calculating theoretical output weight', () => {
     expect(
       calculateTheoreticalOutputWeight({

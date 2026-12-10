@@ -1,4 +1,3 @@
-import type { WorkSheet } from 'xlsx-js-style'
 import type { ToolingInventoryImportRow } from '@/services/apiToolingInventory'
 
 import * as XLSX from 'xlsx-js-style'
@@ -8,12 +7,9 @@ import {
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
 
 const TEMPLATE_HEADERS = ['刀具编号', '现有库存', '备注'] as const
-
-type TemplateHeader = (typeof TEMPLATE_HEADERS)[number]
-
-type ToolingInventoryExcelRow = Record<TemplateHeader, string | number>
 
 export interface ParseToolingInventoryExcelResult {
   rows: ToolingInventoryImportRow[]
@@ -36,27 +32,29 @@ export function downloadToolingInventoryTemplate() {
 export async function parseToolingInventoryExcel(
   file: File,
 ): Promise<ParseToolingInventoryExcelResult> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
 
-  validateTemplateHeaders(sheet)
-
-  const excelRows = XLSX.utils.sheet_to_json<ToolingInventoryExcelRow>(sheet, {
+  const rawRows = XLSX.utils.sheet_to_json<Array<unknown>>(sheet, {
+    header: 1,
+    raw: true,
     defval: '',
+    blankrows: true,
   })
+
+  validateTemplateHeaders(rawRows[0])
 
   const rows: ToolingInventoryImportRow[] = []
   const errors: string[] = []
   const seenToolCodes = new Set<string>()
 
-  excelRows.forEach((row, index) => {
+  rawRows.slice(1).forEach((cells, index) => {
     const rowNumber = index + 2
-    const toolCode = normalizeText(row['刀具编号'])
-    const currentStock = normalizeNumber(row['现有库存'])
-    const remarks = normalizeText(row['备注'])
+    const toolCode = normalizeText(cells[0])
+    const currentStock = normalizeNumber(cells[1])
+    const remarks = normalizeText(cells[2])
 
-    const isEmptyRow = !toolCode && row['现有库存'] === '' && !remarks
+    const isEmptyRow = !toolCode && normalizeText(cells[1]) === '' && !remarks
 
     if (isEmptyRow) {
       return
@@ -97,14 +95,8 @@ export async function parseToolingInventoryExcel(
   return { rows, errors }
 }
 
-function validateTemplateHeaders(sheet: WorkSheet) {
-  const rows = XLSX.utils.sheet_to_json<Array<string | number | null>>(sheet, {
-    header: 1,
-    raw: true,
-    blankrows: false,
-  })
-
-  const headerRow = (rows[0] || []).map(cell => normalizeText(cell))
+function validateTemplateHeaders(headerCells: Array<unknown> = []) {
+  const headerRow = headerCells.map(cell => normalizeText(cell))
   const templateHeaders = Array.from(TEMPLATE_HEADERS)
 
   const matches = templateHeaders.every(
@@ -124,7 +116,7 @@ function normalizeText(value: unknown) {
 
 function normalizeNumber(value: unknown) {
   if (typeof value === 'number') {
-    return value
+    return Number.isFinite(value) ? value : Number.NaN
   }
 
   const normalized = String(value ?? '').trim()

@@ -1,6 +1,8 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanSearchFilters } from './jintanSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
+import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
 import { describeJintanColor } from './jintanColor'
 import { applyJintanSearchFilters, JINTAN_PROFILES_SEARCH_FIELDS } from './jintanSearchFields'
 import supabase from './supabase'
@@ -57,7 +59,10 @@ function inventoryKeyOf(row: {
 }
 
 function keywordFilter(keyword: string) {
-  return `profile_model.ilike.%${keyword}%,profile_name.ilike.%${keyword}%,specification.ilike.%${keyword}%,material.ilike.%${keyword}%,color.ilike.%${keyword}%`
+  return buildPostgrestOrIlikeFilter(
+    ['profile_model', 'profile_name', 'specification', 'material', 'color'],
+    keyword,
+  )
 }
 
 export async function getJintanProfilesInventoryList({
@@ -139,6 +144,7 @@ export async function getJintanProfilesInventoryForExport(
     const { data, error } = await query
       .order('updated_at', { ascending: false })
       .order('profile_name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + JINTAN_PROFILES_INVENTORY_EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -196,19 +202,40 @@ export async function createJintanProfilesInventoryBatch(
   }
 
   const profileNames = Array.from(new Set(rows.map(row => row.profile_name)))
-  const { data: inventoryRows, error: inventoryError } = await supabase
-    .from('jintan_profiles_inventory')
-    .select(
-      'id, profile_data_id, item_type, profile_model, profile_name, specification, color, material',
-    )
-    .in('profile_name', profileNames)
+  const inventoryRows = await fetchAllByInChunks<
+    string,
+    {
+      id: string
+      profile_data_id: string
+      item_type: string
+      profile_model: string
+      profile_name: string
+      specification: string
+      color: string
+      material: string
+    }
+  >({
+    values: profileNames,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: inventoryError } = await supabase
+        .from('jintan_profiles_inventory')
+        .select(
+          'id, profile_data_id, item_type, profile_model, profile_name, specification, color, material',
+        )
+        .in('profile_name', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (inventoryError) {
-    throw handleApiError(inventoryError, '检查型材库存失败')
-  }
+      if (inventoryError) {
+        throw handleApiError(inventoryError, '检查型材库存失败')
+      }
+
+      return data || []
+    },
+  })
 
   const inventoryByKey = new Map(
-    (inventoryRows || []).map(row => [inventoryKeyOf(row), row]),
+    inventoryRows.map(row => [inventoryKeyOf(row), row]),
   )
 
   const missing = rows.filter(row => !inventoryByKey.has(inventoryKeyOf(row)))
@@ -244,12 +271,15 @@ export async function createJintanProfilesInventoryBatch(
     }
   })
 
-  const { error } = await supabase
-    .from('jintan_profiles_inventory')
-    .upsert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase
+      .from('jintan_profiles_inventory')
+      .upsert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入型材库存失败')
+    if (error) {
+      throw handleApiError(error, '批量导入型材库存失败')
+    }
   }
 }
 

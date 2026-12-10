@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 
 import { queryConfig } from '@/config/queryClient'
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
@@ -36,10 +37,18 @@ export function useFinishingRecords({
 }
 
 export function useProcessOperationsByModels(models: string[]) {
+  const normalizedModels = useMemo(
+    () =>
+      Array.from(
+        new Set(models.map(item => item.trim()).filter(Boolean)),
+      ).sort(),
+    [models],
+  )
+
   return useQuery({
-    queryKey: ['process-operations-by-models', models],
-    queryFn: () => getProcessOperationsByModels(models),
-    enabled: models.length > 0,
+    queryKey: ['process-operations-by-models', normalizedModels],
+    queryFn: () => getProcessOperationsByModels(normalizedModels),
+    enabled: normalizedModels.length > 0,
     ...queryConfig.detail,
   })
 }

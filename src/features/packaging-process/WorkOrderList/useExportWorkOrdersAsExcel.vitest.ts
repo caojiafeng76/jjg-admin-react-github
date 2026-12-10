@@ -2,7 +2,7 @@ import type { PackagingWorkOrder } from '@/services/apiPackagingWorkOrders'
 import { describe, expect, it } from 'vitest'
 
 import * as XLSX from 'xlsx-js-style'
-import { buildWorkbook } from './workOrdersExcelDocument'
+import { buildWorkbook, resolveExportDateRangeLabel } from './workOrdersExcelDocument'
 
 describe('buildWorkbook', () => {
   it('keeps different persisted batches separate even when they share a creation time', () => {
@@ -459,5 +459,78 @@ describe('buildWorkbook', () => {
       '',
       '',
     ])
+  })
+
+  it('uses defective_quantity directly for defective_weight_kg when unit is kilogram and fixes reversed date range filenames', () => {
+    const buffer = buildWorkbook([
+      {
+        id: 'order-1',
+        work_date: '2026-07-08',
+        employee_id: 'employee-1',
+        employee_name: '谭玉芳',
+        employee_hourly_wage: 20,
+        employee_position_salary: 100,
+        project_no: 'P-KG',
+        product_model: 'M-KG',
+        color_name: '喷涂',
+        process_name: null,
+        length_mm: 1000,
+        part_no: null,
+        weight_per_meter_kg: 2,
+        unit: '千克',
+        quantity: 100,
+        defective_quantity: 5,
+        defective_weight_kg: 10,
+        defect_reason: '划伤',
+        standard_seconds: 360,
+        work_hours: 1,
+        extra_qualified_hours: 0,
+        remark: null,
+        created_at: '2026-07-08T00:00:00Z',
+        updated_at: '2026-07-08T00:00:00Z',
+      },
+      {
+        id: 'order-2',
+        work_date: '2026-06-01',
+        employee_id: 'employee-1',
+        employee_name: '谭玉芳',
+        employee_hourly_wage: 20,
+        employee_position_salary: 100,
+        project_no: 'P-KG-2',
+        product_model: 'M-KG',
+        color_name: '喷涂',
+        process_name: null,
+        length_mm: 1000,
+        part_no: null,
+        weight_per_meter_kg: 2,
+        unit: '千克',
+        quantity: 20,
+        defective_quantity: 0,
+        defective_weight_kg: 0,
+        defect_reason: null,
+        standard_seconds: 360,
+        work_hours: 1,
+        extra_qualified_hours: 0,
+        remark: null,
+        created_at: '2026-06-01T00:00:00Z',
+        updated_at: '2026-06-01T00:00:00Z',
+      },
+    ] as PackagingWorkOrder[])
+
+    const workbook = XLSX.read(buffer, { type: 'array' })
+    const dailyRows = XLSX.utils.sheet_to_json<Array<string | number>>(
+      workbook.Sheets['生产日报表'],
+      { header: 1 },
+    )
+    expect(dailyRows[3]?.[10]).toBe(5)
+    expect(dailyRows[3]?.[11]).toBe(5)
+    expect(dailyRows[4]?.[11]).toBe(5)
+
+    expect(
+      resolveExportDateRangeLabel(
+        [{ work_date: '2026-07-08' }, { work_date: '2026-06-01' }],
+        {},
+      ),
+    ).toBe('2026-06-01_2026-07-08')
   })
 })

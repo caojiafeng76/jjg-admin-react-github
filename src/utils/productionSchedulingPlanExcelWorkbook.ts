@@ -1,6 +1,7 @@
 import type { ProductionSchedulingOrder } from '@/services/apiProductionScheduling'
 
 import XLSX from 'xlsx-js-style'
+import { resolveSchedulingProgressStatus } from '@/services/apiProductionSchedulingCalculations'
 import { EXCEL_WRITE_OPTIONS, setColumnWidths } from './excelStyleUtils'
 
 const BORDER_COLOR = '000000'
@@ -63,23 +64,13 @@ function toCellText(value: unknown, transform?: (raw: string) => string) {
 }
 
 function getProgressText(order: ProductionSchedulingOrder) {
-  const status = order.progress_status?.trim()
-  const orderQuantity = Number(order.order_quantity || 0)
-  const transferQuantity = Number(order.transfer_quantity || 0)
+  const status = resolveSchedulingProgressStatus(order)
 
-  if (status === '延期') {
-    return '延期'
-  }
-
-  if (orderQuantity > 0 && transferQuantity >= orderQuantity) {
-    return '已完工'
-  }
-
-  if (transferQuantity > 0) {
+  if (status === '进行中') {
     return `进行中(${order.transfer_rate.toFixed(1)}%)`
   }
 
-  return status || '未开工'
+  return status
 }
 
 function getPlanPeriod(orders: ProductionSchedulingOrder[]) {

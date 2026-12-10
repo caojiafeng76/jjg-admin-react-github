@@ -98,5 +98,6 @@ describe('精切转移计算函数', () => {
     expect(chunkArray([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]])
     expect(roundTo(1.26, 1)).toBe(1.3)
     expect(roundTo(2.346)).toBe(2.35)
+    expect(roundTo(1.005)).toBe(1.01)
   })
 })

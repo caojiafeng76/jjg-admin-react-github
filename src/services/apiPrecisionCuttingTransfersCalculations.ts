@@ -1,6 +1,8 @@
 import type { PrecisionCuttingTransferFilters, PrecisionCuttingTransferInsert, PrecisionCuttingTransferUpdate } from './apiPrecisionCuttingTransfersTypes'
 
 import dayjs from 'dayjs'
+import { roundDecimal } from '@/utils/numberPrecision'
+import { escapeLikeLiteral } from '@/utils/postgrestFilters'
 import {
   PRECISION_CUTTING_TRANSFER_OPERATORS,
 
@@ -36,11 +38,11 @@ export function applyPrecisionCuttingTransferFilters<
   }
 
   if (filters.projectNo) {
-    nextQuery = nextQuery.ilike('project_no', `%${filters.projectNo}%`)
+    nextQuery = nextQuery.ilike('project_no', `%${escapeLikeLiteral(filters.projectNo)}%`)
   }
 
   if (filters.productModel) {
-    nextQuery = nextQuery.ilike('product_model', `%${filters.productModel}%`)
+    nextQuery = nextQuery.ilike('product_model', `%${escapeLikeLiteral(filters.productModel)}%`)
   }
 
   if (filters.operatorName) {
@@ -52,7 +54,7 @@ export function applyPrecisionCuttingTransferFilters<
   }
 
   if (filters.recipientName) {
-    nextQuery = nextQuery.ilike('recipient_name', `%${filters.recipientName}%`)
+    nextQuery = nextQuery.ilike('recipient_name', `%${escapeLikeLiteral(filters.recipientName)}%`)
   }
 
   if (typeof filters.isAudited === 'boolean') {
@@ -79,8 +81,7 @@ function normalizeDefectCount(quantity: number, fieldLabel: string) {
 }
 
 export function roundTo(value: number, digits = 2) {
-  const factor = 10 ** digits
-  return Math.round(value * factor) / factor
+  return roundDecimal(value, digits)
 }
 
 export function chunkArray<T>(items: T[], size: number) {

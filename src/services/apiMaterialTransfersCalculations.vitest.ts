@@ -63,6 +63,17 @@ describe('物料转移计算函数', () => {
       is_audited: false,
       audited_at: null,
     })
+
+    // 表单同时传入成对重复的操作人 id 与姓名时，成对去重不误报错；同名不同人仍保留
+    expect(normalizeMaterialTransferInsertPayload({
+      ...BASE_INSERT,
+      operator_employee_ids: ['e1', 'e1', 'e2'],
+      operator_names: ['张三', ' 张三 ', '张三'],
+    })).toMatchObject({
+      operator_employee_id: 'e1',
+      operator_employee_ids: ['e1', 'e2'],
+      operator_names: ['张三', '张三'],
+    })
   })
 
   it('转移数量非正整数或操作人缺失时抛出中文错误', () => {
@@ -123,9 +134,9 @@ describe('物料转移计算函数', () => {
     })
 
     expect(calls).toEqual([
-      ['or', 'project_no.ilike.%26103001%'],
-      ['or', 'product_model.ilike.%105-330%'],
-      ['or', 'customer_model.ilike.%SC-752%,customer_model.ilike.%拉手左%'],
+      ['or', 'project_no.ilike."%26103001%"'],
+      ['or', 'product_model.ilike."%105-330%"'],
+      ['or', 'customer_model.ilike."%SC-752%",customer_model.ilike."%拉手左%"'],
     ])
   })
 

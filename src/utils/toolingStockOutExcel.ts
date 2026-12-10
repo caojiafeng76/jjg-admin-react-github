@@ -1,4 +1,3 @@
-import type { WorkSheet } from 'xlsx-js-style'
 import type { ToolingStockOutImportRow } from '@/services/apiToolingStockOut'
 import dayjs from 'dayjs'
 
@@ -9,6 +8,7 @@ import {
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
 
 const TEMPLATE_HEADERS = [
   '刀具编号',
@@ -28,10 +28,6 @@ const REQUIRED_HEADERS = [
   '出库日期',
   '出库数量',
 ] as const
-
-type TemplateHeader = (typeof TEMPLATE_HEADERS)[number]
-
-type ToolingStockOutExcelRow = Record<TemplateHeader, string | number>
 
 export interface ParseToolingStockOutExcelResult {
   rows: ToolingStockOutImportRow[]
@@ -54,37 +50,44 @@ export function downloadToolingStockOutTemplate() {
 export async function parseToolingStockOutExcel(
   file: File,
 ): Promise<ParseToolingStockOutExcelResult> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
 
-  validateRequiredHeaders(sheet)
-
-  const excelRows = XLSX.utils.sheet_to_json<ToolingStockOutExcelRow>(sheet, {
-    defval: '',
+  const rawRows = XLSX.utils.sheet_to_json<Array<unknown>>(sheet, {
+    header: 1,
     raw: true,
+    defval: '',
+    blankrows: true,
   })
+
+  const columnMap = buildRequiredColumnMap(rawRows[0])
+  const getCell = (cells: Array<unknown>, header: string) => {
+    const index = columnMap.get(header)
+    return index === undefined ? '' : cells[index] ?? ''
+  }
 
   const rows: ToolingStockOutImportRow[] = []
   const errors: string[] = []
 
-  excelRows.forEach((row, index) => {
+  rawRows.slice(1).forEach((cells, index) => {
     const rowNumber = index + 2
-    const toolCode = normalizeText(row['刀具编号'])
-    const toolName = normalizeText(row['刀具名称'])
-    const recipient = normalizeText(row['领用人'])
-    const purpose = normalizeText(row['用途'])
-    const stockOutDate = normalizeDate(row['出库日期'])
-    const stockOutQuantity = normalizeNumber(row['出库数量'])
-    const collectionMethod = normalizeText(row['领用方式']) || '新领取'
-    const remarks = normalizeText(row['备注'])
+    const toolCode = normalizeText(getCell(cells, '刀具编号'))
+    const toolName = normalizeText(getCell(cells, '刀具名称'))
+    const recipient = normalizeText(getCell(cells, '领用人'))
+    const purpose = normalizeText(getCell(cells, '用途'))
+    const rawDate = getCell(cells, '出库日期')
+    const rawQty = getCell(cells, '出库数量')
+    const stockOutDate = normalizeDate(rawDate)
+    const stockOutQuantity = normalizeNumber(rawQty)
+    const collectionMethod = normalizeText(getCell(cells, '领用方式')) || '新领取'
+    const remarks = normalizeText(getCell(cells, '备注'))
 
     const isEmptyRow
       = !toolCode
         && !recipient
         && !purpose
-        && !row['出库日期']
-        && row['出库数量'] === ''
+        && !normalizeText(rawDate)
+        && normalizeText(rawQty) === ''
         && !remarks
 
     if (isEmptyRow) {
@@ -140,16 +143,18 @@ export async function parseToolingStockOutExcel(
   return { rows, errors }
 }
 
-function validateRequiredHeaders(sheet: WorkSheet) {
-  const rows = XLSX.utils.sheet_to_json<Array<string | number | null>>(sheet, {
-    header: 1,
-    raw: true,
-    blankrows: false,
+function buildRequiredColumnMap(headerCells: Array<unknown> = []) {
+  const columnMap = new Map<string, number>()
+
+  headerCells.forEach((cell, colIndex) => {
+    const header = normalizeText(cell)
+    if (header && !columnMap.has(header)) {
+      columnMap.set(header, colIndex)
+    }
   })
 
-  const headerRow = new Set((rows[0] || []).map(cell => normalizeText(cell)))
   const missingHeaders = REQUIRED_HEADERS.filter(
-    header => !headerRow.has(header),
+    header => !columnMap.has(header),
   )
 
   if (missingHeaders.length > 0) {
@@ -157,6 +162,8 @@ function validateRequiredHeaders(sheet: WorkSheet) {
       `Excel 缺少必要列：${missingHeaders.join('、')}。请使用“刀具出库导入模板.xlsx”。`,
     )
   }
+
+  return columnMap
 }
 
 function normalizeText(value: unknown) {
@@ -165,7 +172,7 @@ function normalizeText(value: unknown) {
 
 function normalizeNumber(value: unknown) {
   if (typeof value === 'number') {
-    return value
+    return Number.isFinite(value) ? value : Number.NaN
   }
 
   const normalized = normalizeText(value)
@@ -179,13 +186,16 @@ function normalizeNumber(value: unknown) {
 
 function normalizeDate(value: unknown) {
   if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      return null
+    }
     const parsed = XLSX.SSF.parse_date_code(value)
 
-    if (!parsed) {
+    if (!parsed || parsed.y < 1900 || parsed.m < 1 || parsed.d < 1) {
       return null
     }
 
-    return dayjs(`${parsed.y}-${parsed.m}-${parsed.d}`).format('YYYY-MM-DD')
+    return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`
   }
 
   const normalized = normalizeText(value)

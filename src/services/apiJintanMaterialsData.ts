@@ -1,6 +1,13 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanSearchFilters } from './jintanSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_IN_CHUNK_SIZE,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import { applyJintanSearchFilters, JINTAN_MATERIALS_SEARCH_FIELDS } from './jintanSearchFields'
 import supabase from './supabase'
 
@@ -134,6 +141,7 @@ export async function getJintanMaterialsDataForExport(
     const { data, error } = await query
       .order('updated_at', { ascending: false })
       .order('material_name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + JINTAN_MATERIALS_EXPORT_PAGE_SIZE - 1)
 
     if (error) {
@@ -196,17 +204,34 @@ export async function createJintanMaterialsDataBatch(
   const materialNames = Array.from(
     new Set(payload.map(row => row.material_name)),
   )
-  const { data: existingRows, error: existingError } = await supabase
-    .from('jintan_materials_data')
-    .select('item_type, material_model, material_name, specification')
-    .in('material_name', materialNames)
+  const existingRows = await fetchAllByInChunks<
+    string,
+    {
+      item_type: string
+      material_model: string
+      material_name: string
+      specification: string
+    }
+  >({
+    values: materialNames,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: existingError } = await supabase
+        .from('jintan_materials_data')
+        .select('item_type, material_model, material_name, specification')
+        .in('material_name', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (existingError) {
-    throw handleApiError(existingError, '检查素材是否存在失败')
-  }
+      if (existingError) {
+        throw handleApiError(existingError, '检查素材是否存在失败')
+      }
+
+      return data || []
+    },
+  })
 
   const existingKeys = new Set(
-    (existingRows || []).map(row => materialsKeyOf(row)),
+    existingRows.map(row => materialsKeyOf(row)),
   )
   const duplicated = payload.filter(row =>
     existingKeys.has(materialsKeyOf(row)),
@@ -221,10 +246,13 @@ export async function createJintanMaterialsDataBatch(
     throw new Error(`以下素材已存在，无法导入：${labels}`)
   }
 
-  const { error } = await supabase.from('jintan_materials_data').insert(payload)
+  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
+    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
+    const { error } = await supabase.from('jintan_materials_data').insert(batch)
 
-  if (error) {
-    throw handleApiError(error, '批量导入素材资料失败')
+    if (error) {
+      throw handleApiError(error, '批量导入素材资料失败')
+    }
   }
 }
 
@@ -261,12 +289,19 @@ export async function updateJintanMaterialsData({
 }
 
 export async function deleteJintanMaterialsData(ids: string[]) {
-  const { error } = await supabase
-    .from('jintan_materials_data')
-    .delete()
-    .in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除素材资料失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await supabase
+      .from('jintan_materials_data')
+      .delete()
+      .in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除素材资料失败')
+    }
+  })
 }

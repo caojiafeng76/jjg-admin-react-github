@@ -74,25 +74,25 @@ describe('车间杂项材料筛选与关键词搜索', () => {
     expect(params.get('category')).toBeNull()
   })
 
-  it('单关键词同时匹配型号、客户型号、规格或类别', () => {
+  it('单关键词同时匹配型号、客户型号、规格或类别并安全加引号转义', () => {
     const query = fakeQuery()
     applyWorkshopMiscMaterialsKeyword(query, ' 196 ')
     expect(query.orCalls).toEqual([
-      'model.ilike.%196%,customer_model.ilike.%196%,specification.ilike.%196%,category.ilike.%196%',
+      'model.ilike."%196%",customer_model.ilike."%196%",specification.ilike."%196%",category.ilike."%196%"',
     ])
   })
 
-  it('空关键词不加条件且去掉会破坏 or() 语法的逗号和括号', () => {
+  it('空关键词不加条件且安全转义逗号、括号与 LIKE 通配符', () => {
     const emptyQuery = fakeQuery()
     applyWorkshopMiscMaterialsKeyword(emptyQuery, '   ')
     applyWorkshopMiscMaterialsKeyword(emptyQuery, undefined)
     expect(emptyQuery.orCalls).toEqual([])
 
-    expect(sanitizeWorkshopMiscMaterialsKeyword('196,(左)')).toBe('196  左')
+    expect(sanitizeWorkshopMiscMaterialsKeyword(' 196,(左) ')).toBe('196,(左)')
     const query = fakeQuery()
-    applyWorkshopMiscMaterialsKeyword(query, 'M8,(x)')
+    applyWorkshopMiscMaterialsKeyword(query, 'M8,(x)%')
     expect(query.orCalls[0]).toBe(
-      'model.ilike.%M8  x%,customer_model.ilike.%M8  x%,specification.ilike.%M8  x%,category.ilike.%M8  x%',
+      String.raw`model.ilike."%M8,(x)\\%%",customer_model.ilike."%M8,(x)\\%%",specification.ilike."%M8,(x)\\%%",category.ilike."%M8,(x)\\%%"`,
     )
   })
 })

@@ -1,5 +1,4 @@
 import type { ToolingFixtureFormValues } from '@/services/apiToolingFixture'
-import dayjs from 'dayjs'
 
 import * as XLSX from 'xlsx-js-style'
 import {
@@ -8,6 +7,7 @@ import {
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
 
 const TEMPLATE_HEADERS = [
   '工装模具编号',
@@ -61,8 +61,7 @@ export function downloadToolingFixtureTemplate() {
 export async function parseToolingFixtureExcel(
   file: File,
 ): Promise<ParseToolingFixtureExcelResult> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
 
   const matrix = XLSX.utils.sheet_to_json<Array<unknown>>(sheet, {
@@ -150,6 +149,8 @@ export async function parseToolingFixtureExcel(
   return { rows, errors }
 }
 
+const MAX_HEADER_SCAN_ROWS = 20
+
 function findHeaderRowIndex(matrix: Array<Array<unknown>>): number {
   const keyHeaders = [
     '类别',
@@ -161,20 +162,21 @@ function findHeaderRowIndex(matrix: Array<Array<unknown>>): number {
     '责任人',
   ]
 
-  let headerRowIndex = -1
+  const scanLimit = Math.min(matrix.length, MAX_HEADER_SCAN_ROWS)
 
-  matrix.forEach((row, index) => {
-    const headers = (row ?? []).map(cell => normalizeText(cell))
+  // 从前 20 行自底向上扫描：命中说明区之后真正的表头行即返回，兼顾带说明行台账与早期退出
+  for (let index = scanLimit - 1; index >= 0; index -= 1) {
+    const headers = (matrix[index] ?? []).map(cell => normalizeText(cell))
 
     if (
       headers.includes('工装模具编号')
       && keyHeaders.some(header => headers.includes(header))
     ) {
-      headerRowIndex = index
+      return index
     }
-  })
+  }
 
-  return headerRowIndex
+  return -1
 }
 
 function buildColumnMap(headerRow: Array<unknown>): Map<string, number> {
@@ -240,17 +242,29 @@ function parseMonthDate(value: unknown): string | null {
     return null
   }
 
-  if (typeof value === 'number' && value >= 40000 && value <= 60000) {
-    const serialDate = dayjsFromExcelSerial(value)
+  // Excel 序列号范围覆盖 1970-01-01 (25569) ~ 2100-12-31 (73415)，避免误把 2024.1 当作序列号
+  if (
+    typeof value === 'number'
+    && Number.isFinite(value)
+    && value >= 25569
+    && value <= 73415
+  ) {
+    const serialDate = formatExcelSerialDate(Math.floor(value))
 
     if (serialDate) {
       return serialDate
     }
   }
 
-  const parts = text.split(/[./\-年]/).filter(Boolean)
-  const year = Number(parts[0])
-  const month = parts.length > 1 ? Number(parts[1]) : 1
+  const parts = text.split(/[./\-年月日号\s]+/).filter(Boolean)
+  if (parts.length === 0) {
+    return null
+  }
+
+  const year = /^\d{4}$/.test(parts[0]) ? Number(parts[0]) : Number.NaN
+  const month = parts.length > 1
+    ? (/^\d{1,2}$/.test(parts[1]) ? Number(parts[1]) : Number.NaN)
+    : 1
 
   if (
     !Number.isInteger(year)
@@ -264,17 +278,28 @@ function parseMonthDate(value: unknown): string | null {
   }
 
   if (parts.length >= 3) {
-    const fullDate = dayjs(text)
-
-    if (fullDate.isValid()) {
-      return fullDate.format('YYYY-MM-DD')
+    const dayText = parts[2]
+    const day = /^\d{1,2}$/.test(dayText) ? Number(dayText) : Number.NaN
+    if (!Number.isInteger(day) || day < 1 || day > 31) {
+      return null
     }
+
+    const utcDate = new Date(Date.UTC(year, month - 1, day))
+    if (
+      utcDate.getUTCFullYear() !== year
+      || utcDate.getUTCMonth() !== month - 1
+      || utcDate.getUTCDate() !== day
+    ) {
+      return null
+    }
+
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   }
 
   return `${year}-${String(month).padStart(2, '0')}-01`
 }
 
-function dayjsFromExcelSerial(value: number): string | null {
+function formatExcelSerialDate(value: number): string | null {
   const date = new Date(Math.round((value - 25569) * 86400 * 1000))
 
   if (Number.isNaN(date.getTime())) {

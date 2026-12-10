@@ -47,12 +47,13 @@ export function normalizeOptionalText(value: string | null | undefined) {
   return trimmed || null
 }
 
-function normalizeOptionalNumber(value: number | null | undefined) {
-  if (value === null || value === undefined || Number.isNaN(value)) {
+function normalizeOptionalNumber(value: unknown) {
+  if (value === null || value === undefined || value === '') {
     return null
   }
 
-  return value
+  const numberValue = Number(value)
+  return Number.isFinite(numberValue) ? numberValue : null
 }
 
 function sanitizeStoragePathPart(value: string) {
@@ -126,16 +127,21 @@ export function assertWorkshopOrderHasMeaningfulContent(
 export function buildSalesOrderPayload(
   values: WorkshopOrder,
   mode: 'create',
+  options?: { skipNormalize?: boolean },
 ): SalesOrderInsert
 export function buildSalesOrderPayload(
   values: WorkshopOrder,
   mode: 'update',
+  options?: { skipNormalize?: boolean },
 ): SalesOrderUpdate
 export function buildSalesOrderPayload(
   values: WorkshopOrder,
   mode: 'create' | 'update',
+  options?: { skipNormalize?: boolean },
 ): SalesOrderInsert | SalesOrderUpdate {
-  const normalizedValues = normalizeWorkshopOrderInput(values)
+  const normalizedValues = options?.skipNormalize
+    ? values
+    : normalizeWorkshopOrderInput(values)
   const hasClosedAtValue = Object.hasOwn(values, 'closed_at')
 
   const payload: SalesOrderUpdate = {

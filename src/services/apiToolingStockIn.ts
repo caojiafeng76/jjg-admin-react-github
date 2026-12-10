@@ -1,5 +1,10 @@
 import type { ToolingSearchFilters } from './toolingSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 import {
   buildToolingDataOptionsQuery,
@@ -230,22 +235,32 @@ export async function batchUpdateToolingStockInStatus({
     throw new Error('请选择至少一条刀具入库数据')
   }
 
-  const { error } = await stockInTable()
-    .update({ status })
-    .in('id', normalizedIds)
+  const idChunks = chunkUniqueValues(normalizedIds)
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await stockInTable()
+      .update({ status })
+      .in('id', chunk)
 
-  if (error) {
-    throw handleApiError(
-      error,
-      `批量${status === '已审核' ? '审核' : '反审'}刀具入库失败`,
-    )
-  }
+    if (error) {
+      throw handleApiError(
+        error,
+        `批量${status === '已审核' ? '审核' : '反审'}刀具入库失败`,
+      )
+    }
+  })
 }
 
 export async function deleteToolingStockIn(ids: string[]) {
-  const { error } = await stockInTable().delete().in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除刀具入库失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await stockInTable().delete().in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除刀具入库失败')
+    }
+  })
 }

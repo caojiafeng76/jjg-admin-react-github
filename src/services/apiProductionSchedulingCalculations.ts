@@ -5,6 +5,7 @@ import type {
   WorkshopOrderProcessScheduleStatus,
 } from '@/features/workshop/OrderList'
 import { calculateDailyStandardCapacity } from '@/utils/costAccounting'
+import { roundDecimal } from '@/utils/numberPrecision'
 import {
 
   PRODUCTION_SCHEDULING_PROCESS_OPTIONS,
@@ -443,4 +444,41 @@ export function getProductionSchedulingProcessRows(
       schedule,
     })),
   )
+}
+
+/** 统一推导排产单当前进度状态：延期人工锁定 > 转移已满完工 > 有转移进行中 > 人工状态/未开工 */
+export function resolveSchedulingProgressStatus(order: {
+  progress_status?: string | null
+  order_quantity?: number | null
+  transfer_quantity?: number | null
+}): string {
+  const status = order.progress_status?.trim()
+  const orderQuantity = Number(order.order_quantity || 0)
+  const transferQuantity = Number(order.transfer_quantity || 0)
+
+  if (status === '延期') {
+    return '延期'
+  }
+  if (orderQuantity > 0 && transferQuantity >= orderQuantity) {
+    return '已完工'
+  }
+  if (transferQuantity > 0) {
+    return '进行中'
+  }
+
+  return status || '未开工'
+}
+
+/** 统一推导排产进度百分比：存在实际转移率时按十进制舍入限制上限 100，否则保留人工填写值 */
+export function resolveSchedulingProgressPercent(order: {
+  transfer_rate?: number | null
+  progress_percent?: number | null
+}): number | null {
+  const transferRate = Number(order.transfer_rate || 0)
+
+  if (transferRate > 0) {
+    return Math.min(100, roundDecimal(transferRate, 1))
+  }
+
+  return order.progress_percent ?? null
 }

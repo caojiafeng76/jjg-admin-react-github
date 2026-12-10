@@ -1,6 +1,8 @@
 import type { ProductionOrderDataCategory } from './apiProductionOrderItems'
 import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
+import { roundDecimal } from '@/utils/numberPrecision'
+import { fetchAllByInChunks } from './chunkedQuery'
 import supabase from './supabase'
 
 export interface ProductionDailyReportFilters {
@@ -87,7 +89,8 @@ interface SalesOrderWeightRow {
   weight_per_meter_kg: number | null
 }
 
-const FETCH_BATCH_SIZE = 1000
+const PROJECT_WEIGHT_CHUNK_SIZE = 100
+const ZH_CN_COLLATOR = new Intl.Collator('zh-CN')
 const PRODUCTION_DAILY_REPORT_SELECT = `
       id,
       data_category,
@@ -169,10 +172,7 @@ function applyProductionDailyReportOrdering<
   TQuery extends ReturnType<typeof buildProductionDailyReportQuery>,
 >(query: TQuery) {
   return query
-    .order('order_date', {
-      ascending: false,
-      referencedTable: 'production_orders',
-    })
+    .order('production_orders(order_date)', { ascending: false })
     .order('project_no', { ascending: true })
     .order('operation', { ascending: true })
     .order('id', { ascending: true })
@@ -211,56 +211,44 @@ async function getProductionDailyReportPage(
   }
 }
 
-function chunkArray<T>(items: T[], size: number) {
-  const chunks: T[][] = []
-
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size))
-  }
-
-  return chunks
-}
-
 async function getProjectWeightMap(
   projectNos: string[],
   signal?: AbortSignal,
 ) {
   const weightMap = new Map<string, number>()
-  const uniqueProjectNos = Array.from(new Set(projectNos.filter(Boolean)))
+  const rows = await fetchAllByInChunks<string, SalesOrderWeightRow>({
+    values: projectNos,
+    chunkSize: PROJECT_WEIGHT_CHUNK_SIZE,
+    fetchChunkPage: async (chunk, from, to) => {
+      let query = supabase
+        .from('sales_orders')
+        .select('project_no, weight_per_meter_kg')
+        .in('project_no', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (uniqueProjectNos.length === 0) {
-    return weightMap
-  }
-
-  for (const chunk of chunkArray(uniqueProjectNos, FETCH_BATCH_SIZE)) {
-    let query = supabase
-      .from('sales_orders')
-      .select('project_no, weight_per_meter_kg')
-      .in('project_no', chunk)
-
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error) {
-      throw handleApiError(error, '获取项目比重失败')
-    }
-
-    ;((data || []) as SalesOrderWeightRow[]).forEach((item) => {
-      if (item.project_no) {
-        weightMap.set(item.project_no, Number(item.weight_per_meter_kg || 0))
+      if (signal) {
+        query = query.abortSignal(signal)
       }
-    })
+
+      const { data, error } = await query
+
+      if (error) {
+        throw handleApiError(error, '获取项目比重失败')
+      }
+
+      return (data || []) as SalesOrderWeightRow[]
+    },
+  })
+
+  for (const item of rows) {
+    const projectNo = item.project_no?.trim()
+    if (projectNo) {
+      weightMap.set(projectNo, Number(item.weight_per_meter_kg || 0))
+    }
   }
 
   return weightMap
-}
-
-function roundTo(value: number, digits = 2) {
-  const factor = 10 ** digits
-  return Math.round(value * factor) / factor
 }
 
 function calculateQualifiedRate(
@@ -271,7 +259,7 @@ function calculateQualifiedRate(
     return 0
   }
 
-  return roundTo(qualifiedCount / incomingQualifiedCount, 4)
+  return roundDecimal(qualifiedCount / incomingQualifiedCount, 4)
 }
 
 async function buildProductionDailyReportRows(
@@ -301,7 +289,7 @@ async function buildProductionDailyReportRows(
           + processingDefectCount
           + outsourceDefectCount
           + setupDefectCount
-      const weightPerMeterKg = weightMap.get(item.project_no) || 0
+      const weightPerMeterKg = weightMap.get(item.project_no?.trim() || item.project_no) || 0
       const lengthMm = Number(item.length_mm || 0)
 
       operations.add(normalizedOperation)
@@ -318,7 +306,7 @@ async function buildProductionDailyReportRows(
         operation: normalizedOperation,
         qualifiedCount,
         defectCount,
-        workHours: roundTo(Number(item.qualified_hours || 0)),
+        workHours: roundDecimal(Number(item.qualified_hours || 0)),
         employeeName,
         rawMaterialDefectCount,
         processingDefectCount,
@@ -331,16 +319,16 @@ async function buildProductionDailyReportRows(
           qualifiedCount,
           incomingQualifiedCount,
         ),
-        rawMaterialDefectWeightKg: roundTo(
+        rawMaterialDefectWeightKg: roundDecimal(
           (weightPerMeterKg * lengthMm * rawMaterialDefectCount) / 1000,
         ),
-        processingDefectWeightKg: roundTo(
+        processingDefectWeightKg: roundDecimal(
           (weightPerMeterKg * lengthMm * processingDefectCount) / 1000,
         ),
-        outsourceDefectWeightKg: roundTo(
+        outsourceDefectWeightKg: roundDecimal(
           (weightPerMeterKg * lengthMm * outsourceDefectCount) / 1000,
         ),
-        setupDefectWeightKg: roundTo(
+        setupDefectWeightKg: roundDecimal(
           (weightPerMeterKg * lengthMm * setupDefectCount) / 1000,
         ),
         remark: item.remark?.trim() || '-',
@@ -353,22 +341,19 @@ async function buildProductionDailyReportRows(
         return dateCompare
       }
 
-      const projectCompare = left.projectNo.localeCompare(
-        right.projectNo,
-        'zh-CN',
-      )
+      const projectCompare = ZH_CN_COLLATOR.compare(left.projectNo, right.projectNo)
 
       if (projectCompare !== 0) {
         return projectCompare
       }
 
-      return left.operation.localeCompare(right.operation, 'zh-CN')
+      return ZH_CN_COLLATOR.compare(left.operation, right.operation)
     })
 
   return {
     rows,
     operations: Array.from(operations).sort((left, right) =>
-      left.localeCompare(right, 'zh-CN'),
+      ZH_CN_COLLATOR.compare(left, right),
     ),
   }
 }
@@ -467,5 +452,5 @@ export async function getProductionDailyReportProductModels() {
         .map(model => model?.trim())
         .filter((model): model is string => Boolean(model)),
     ),
-  ).sort((left, right) => left.localeCompare(right, 'zh-CN'))
+  ).sort((left, right) => ZH_CN_COLLATOR.compare(left, right))
 }

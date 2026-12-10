@@ -14,11 +14,16 @@ import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
 import {
   applyPrecisionCuttingTransferFilters,
-  chunkArray,
   normalizePrecisionCuttingTransferInsertPayload,
   normalizePrecisionCuttingTransferUpdatePayload,
   roundTo,
 } from './apiPrecisionCuttingTransfersCalculations'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 
 export * from './apiPrecisionCuttingTransfersTypes'
@@ -31,29 +36,37 @@ function getPrecisionCuttingTransfersQuery() {
 
 async function getProjectWeightMap(projectNos: string[]) {
   const weightMap = new Map<string, number>()
-  const uniqueProjectNos = Array.from(new Set(projectNos.filter(Boolean)))
 
-  for (const chunk of chunkArray(uniqueProjectNos, 1000)) {
-    const { data, error } = await supabase
-      .from('sales_orders')
-      .select('project_no, weight_per_meter_kg')
-      .in('project_no', chunk)
+  const rows = await fetchAllByInChunks<
+    string,
+    { project_no: string | null, weight_per_meter_kg: number | null }
+  >({
+    values: projectNos,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error } = await supabase
+        .from('sales_orders')
+        .select('project_no, weight_per_meter_kg')
+        .in('project_no', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-    if (error) {
-      throw handleApiError(error, '获取项目比重失败')
-    }
+      if (error) {
+        throw handleApiError(error, '获取项目比重失败')
+      }
 
-    ;(
-      (data || []) as Array<{
+      return (data || []) as Array<{
         project_no: string | null
         weight_per_meter_kg: number | null
       }>
-    ).forEach((item) => {
-      if (item.project_no) {
-        weightMap.set(item.project_no, Number(item.weight_per_meter_kg || 0))
-      }
-    })
-  }
+    },
+  })
+
+  rows.forEach((item) => {
+    const projectNo = item.project_no?.trim()
+    if (projectNo) {
+      weightMap.set(projectNo, Number(item.weight_per_meter_kg || 0))
+    }
+  })
 
   return weightMap
 }
@@ -118,6 +131,7 @@ export async function getPrecisionCuttingTransferItemsByProjectNo(
       .select('*')
       .eq('project_no', projectNo.trim())
       .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (error) {
@@ -185,16 +199,25 @@ export async function getPrecisionCuttingTransfersForExport({
   const rows: PrecisionCuttingTransferRow[] = []
 
   if (ids && ids.length > 0) {
-    const { data, error } = await getPrecisionCuttingTransfersQuery()
-      .select('*')
-      .order('created_at', { ascending: true })
-      .in('id', ids)
+    const selectedRows = await fetchAllByInChunks<string, PrecisionCuttingTransferRow>({
+      values: ids,
+      fetchChunkPage: async (chunk, from, to) => {
+        const { data, error } = await getPrecisionCuttingTransfersQuery()
+          .select('*')
+          .in('id', chunk)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
 
-    if (error) {
-      throw handleApiError(error, '获取精切转移单导出数据失败')
-    }
+        if (error) {
+          throw handleApiError(error, '获取精切转移单导出数据失败')
+        }
 
-    rows.push(...((data || []) as PrecisionCuttingTransferRow[]))
+        return (data || []) as PrecisionCuttingTransferRow[]
+      },
+    })
+
+    rows.push(...selectedRows)
   }
   else if (filters) {
     let from = 0
@@ -204,6 +227,7 @@ export async function getPrecisionCuttingTransfersForExport({
       let query = getPrecisionCuttingTransfersQuery()
         .select('*')
         .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
         .range(from, to)
 
       query = applyPrecisionCuttingTransferFilters(query, filters)
@@ -228,7 +252,7 @@ export async function getPrecisionCuttingTransfersForExport({
   const weightMap = await getProjectWeightMap(rows.map(row => row.project_no))
 
   const rowsWithWeight = rows.map((row) => {
-    const weightPerMeterKg = weightMap.get(row.project_no) || 0
+    const weightPerMeterKg = weightMap.get(row.project_no.trim()) || 0
     const lengthMm = Number(row.length_mm || 0)
 
     return {
@@ -357,25 +381,44 @@ export async function batchUpdatePrecisionCuttingTransfers({
   }
 
   const payload = normalizePrecisionCuttingTransferUpdatePayload(values)
-
-  const { data, error } = await getPrecisionCuttingTransfersQuery()
-    .update(payload as PrecisionCuttingTransferUpdateBase)
-    .in('id', ids)
-    .select('*')
-
-  if (error) {
-    throw handleApiError(error, '批量更新精切转移单失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return [] as PrecisionCuttingTransferRow[]
   }
 
-  return (data || []) as PrecisionCuttingTransferRow[]
+  const results = await runWithConcurrency(
+    idChunks,
+    DEFAULT_QUERY_CONCURRENCY,
+    async (chunk) => {
+      const { data, error } = await getPrecisionCuttingTransfersQuery()
+        .update(payload as PrecisionCuttingTransferUpdateBase)
+        .in('id', chunk)
+        .select('*')
+
+      if (error) {
+        throw handleApiError(error, '批量更新精切转移单失败')
+      }
+
+      return (data || []) as PrecisionCuttingTransferRow[]
+    },
+  )
+
+  return results.flat()
 }
 
 export async function deletePrecisionCuttingTransfers(ids: string[]) {
-  const { error } = await getPrecisionCuttingTransfersQuery()
-    .delete()
-    .in('id', ids)
-
-  if (error) {
-    throw handleApiError(error, '删除精切转移单失败')
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
   }
+
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await getPrecisionCuttingTransfersQuery()
+      .delete()
+      .in('id', chunk)
+
+    if (error) {
+      throw handleApiError(error, '删除精切转移单失败')
+    }
+  })
 }

@@ -1,4 +1,10 @@
 import { AppError, handleApiError } from '@/utils/errorHandler'
+import {
+  chunkUniqueValues,
+  DEFAULT_QUERY_CONCURRENCY,
+  fetchAllByInChunks,
+  runWithConcurrency,
+} from './chunkedQuery'
 import supabase from './supabase'
 
 // ----------------------------------------------------------------
@@ -98,27 +104,41 @@ export async function getProcessOperationsByModels(
   if (!models.length)
     return []
 
-  const { data, error } = await supabase
-    .from('process_standards')
-    .select('model, operation')
-    .in('model', models)
-    .order('model', { ascending: true })
-    .order('operation', { ascending: true })
+  const rows = await fetchAllByInChunks<
+    string,
+    { model: string, operation: string }
+  >({
+    values: models,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error } = await supabase
+        .from('process_standards')
+        .select('model, operation')
+        .in('model', chunk)
+        .order('model', { ascending: true })
+        .order('operation', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (error)
-    throw handleApiError(error, '获取工序列表失败')
+      if (error)
+        throw handleApiError(error, '获取工序列表失败')
 
-  // 去重
+      return (data ?? []) as Array<{ model: string, operation: string }>
+    },
+  })
+
+  // 去重并保持稳定排序
   const seen = new Set<string>()
   const result: { model: string, operation: string }[] = []
-  for (const row of data ?? []) {
-    const key = `${row.model}|${row.operation}`
+  for (const row of rows) {
+    const key = `${row.model}\u0000${row.operation}`
     if (!seen.has(key)) {
       seen.add(key)
       result.push({ model: row.model, operation: row.operation })
     }
   }
-  return result
+  return result.sort(
+    (a, b) => a.model.localeCompare(b.model) || a.operation.localeCompare(b.operation),
+  )
 }
 
 // ----------------------------------------------------------------
@@ -194,11 +214,18 @@ export async function deleteVillaLiftFinishingRecord(
 export async function batchDeleteVillaLiftFinishingRecords(
   ids: string[],
 ): Promise<void> {
-  const { error } = await supabase
-    .from('villa_lift_finishing_records')
-    .delete()
-    .in('id', ids)
+  const idChunks = chunkUniqueValues(ids)
+  if (idChunks.length === 0) {
+    return
+  }
 
-  if (error)
-    throw handleApiError(error, '批量删除加工记录失败')
+  await runWithConcurrency(idChunks, DEFAULT_QUERY_CONCURRENCY, async (chunk) => {
+    const { error } = await supabase
+      .from('villa_lift_finishing_records')
+      .delete()
+      .in('id', chunk)
+
+    if (error)
+      throw handleApiError(error, '批量删除加工记录失败')
+  })
 }

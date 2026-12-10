@@ -171,6 +171,26 @@ describe('parseToolingFixtureExcel', () => {
       '未找到表头行',
     )
   })
+
+  it('supports pre-2009 serials, YYYY年M月D日 dates, and rejects invalid calendar days instead of forcing -01', async () => {
+    const pre2009Serial = 25569 + Date.UTC(1998, 4, 15) / 86400000
+    const file = createExcelFile([
+      TEMPLATE_HEADERS,
+      ['GW010', null, null, null, null, null, pre2009Serial, null, '2026年7月15日', null, null, null],
+      ['GW011', null, null, null, null, null, '2026-02-31', null, '2026-02-29', null, null, null],
+    ])
+
+    const { rows, errors } = await parseToolingFixtureExcel(file)
+
+    expect(rows[0].manufactured_date).toBe('1998-05-15')
+    expect(rows[0].last_maintenance_date).toBe('2026-07-15')
+    expect(rows[1].manufactured_date).toBeNull()
+    expect(rows[1].last_maintenance_date).toBeNull()
+    expect(errors).toEqual([
+      '第 3 行制作日期格式无效，已置空',
+      '第 3 行上次保养日期格式无效，已置空',
+    ])
+  })
 })
 
 describe('downloadToolingFixtureTemplate', () => {

@@ -173,6 +173,7 @@ export async function getYoumaiRawMaterialInventoryForExport(
       .select('*')
       .order('model', { ascending: true })
       .order('specification', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     query = applyYoumaiSearchFilters(

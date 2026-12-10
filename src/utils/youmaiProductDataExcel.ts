@@ -1,4 +1,3 @@
-import type { WorkSheet } from 'xlsx-js-style'
 import type { YoumaiProductDataFormValues } from '@/services/apiYoumaiProductData'
 
 import * as XLSX from 'xlsx-js-style'
@@ -8,6 +7,7 @@ import {
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
 
 const TEMPLATE_HEADERS = [
   '物料编码',
@@ -17,10 +17,6 @@ const TEMPLATE_HEADERS = [
   '比重',
   '备注',
 ] as const
-
-type TemplateHeader = (typeof TEMPLATE_HEADERS)[number]
-
-type YoumaiProductDataExcelRow = Record<TemplateHeader, string | number>
 
 export interface ParseYoumaiProductDataExcelResult {
   rows: YoumaiProductDataFormValues[]
@@ -43,35 +39,37 @@ export function downloadYoumaiProductDataTemplate() {
 export async function parseYoumaiProductDataExcel(
   file: File,
 ): Promise<ParseYoumaiProductDataExcelResult> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
 
-  validateTemplateHeaders(sheet)
-
-  const excelRows = XLSX.utils.sheet_to_json<YoumaiProductDataExcelRow>(sheet, {
+  const rawRows = XLSX.utils.sheet_to_json<Array<unknown>>(sheet, {
+    header: 1,
+    raw: true,
     defval: '',
+    blankrows: true,
   })
+
+  validateTemplateHeaders(rawRows[0])
 
   const rows: YoumaiProductDataFormValues[] = []
   const errors: string[] = []
   const seenMaterialCodes = new Set<string>()
 
-  excelRows.forEach((row, index) => {
+  rawRows.slice(1).forEach((cells, index) => {
     const rowNumber = index + 2
-    const materialCode = normalizeText(row['物料编码'])
-    const materialName = normalizeText(row['物料名称'])
-    const model = normalizeText(row['型号'])
-    const specification = normalizeText(row['规格'])
-    const specificGravity = normalizeNumber(row['比重'])
-    const remarks = normalizeText(row['备注'])
+    const materialCode = normalizeText(cells[0])
+    const materialName = normalizeText(cells[1])
+    const model = normalizeText(cells[2])
+    const specification = normalizeText(cells[3])
+    const specificGravity = normalizeNumber(cells[4])
+    const remarks = normalizeText(cells[5])
 
     const isEmptyRow
       = !materialCode
         && !materialName
         && !model
         && !specification
-        && row['比重'] === ''
+        && normalizeText(cells[4]) === ''
         && !remarks
 
     if (isEmptyRow) {
@@ -120,14 +118,8 @@ export async function parseYoumaiProductDataExcel(
   return { rows, errors }
 }
 
-function validateTemplateHeaders(sheet: WorkSheet) {
-  const rows = XLSX.utils.sheet_to_json<Array<string | number | null>>(sheet, {
-    header: 1,
-    raw: true,
-    blankrows: false,
-  })
-
-  const headerRow = (rows[0] || []).map(cell => normalizeText(cell))
+function validateTemplateHeaders(headerCells: Array<unknown> = []) {
+  const headerRow = headerCells.map(cell => normalizeText(cell))
   const templateHeaders = Array.from(TEMPLATE_HEADERS)
 
   const matches = templateHeaders.every(
@@ -147,7 +139,7 @@ function normalizeText(value: unknown) {
 
 function normalizeNumber(value: unknown) {
   if (typeof value === 'number') {
-    return value
+    return Number.isFinite(value) ? value : Number.NaN
   }
 
   const normalized = String(value ?? '').trim()

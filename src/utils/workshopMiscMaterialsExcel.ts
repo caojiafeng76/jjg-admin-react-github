@@ -25,6 +25,9 @@ import {
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
 } from '@/utils/excelStyleUtils'
+import { readExcelWorkbook } from '@/utils/excelUtils'
+
+const PG_INT4_MAX = 2147483647
 
 type Cell = string | number | null
 type RawRow = Cell[]
@@ -245,8 +248,7 @@ function createRegisterSheet(
 }
 
 async function readRawRows(file: File): Promise<RawRow[]> {
-  const data = await file.arrayBuffer()
-  const workbook = XLSX.read(data, { type: 'array' })
+  const workbook = await readExcelWorkbook(file)
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
   return XLSX.utils.sheet_to_json<RawRow>(sheet, {
     header: 1,
@@ -274,7 +276,7 @@ function parseNonNegativeInteger(value: unknown): number | null {
   if (!text)
     return null
   const quantity = Number(text)
-  return Number.isSafeInteger(quantity) && quantity >= 0 ? quantity : null
+  return Number.isSafeInteger(quantity) && quantity >= 0 && quantity <= PG_INT4_MAX ? quantity : null
 }
 
 // ---------------------------------------------------------------

@@ -7,6 +7,8 @@ const ORDER_LIST_URL
 const ORDER_LINES_URL
   = `${YOUMAI_SRM_BASE_URL}/restServer/purchaseOrderServices/findOrderInfo`
 const REQUEST_TIMEOUT_MS = 20000
+const ORDER_LINES_PAGE_ROWS = 200
+const MAX_ORDER_LINE_PAGES = 20
 
 export type YoumaiPurchaseOrderServerEnv = Record<string, string | undefined>
 
@@ -141,12 +143,14 @@ async function postSrmForm<T>({
   params,
   tokenCode,
   cookie,
-  pageRows = '200',
+  pageIndex = 1,
+  pageRows = String(ORDER_LINES_PAGE_ROWS),
 }: {
   url: string
   params: Record<string, unknown>
   tokenCode: string
   cookie: string
+  pageIndex?: number
   pageRows?: string
 }) {
   const response = await fetchWithTimeout(
@@ -163,7 +167,7 @@ async function postSrmForm<T>({
       },
       body: new URLSearchParams({
         params: JSON.stringify(params),
-        pageIndex: '1',
+        pageIndex: String(pageIndex),
         pageRows,
       }),
     },
@@ -280,22 +284,53 @@ export async function fetchYoumaiPurchaseOrderFromServer(
     throw new YoumaiSrmUserError(`未找到优迈采购订单：${normalizedPurchaseOrderNo}`)
   }
 
-  const linesResponse = await postSrmForm<YoumaiSrmOrderLine[]>({
-    url: ORDER_LINES_URL,
-    params: { poHeaderId: orderHeader.poHeaderId },
-    cookie: session.cookie,
-    tokenCode: session.tokenCode,
-  })
+  const rawLines: YoumaiSrmOrderLine[] = []
+  for (let pageIndex = 1; pageIndex <= MAX_ORDER_LINE_PAGES; pageIndex += 1) {
+    const linesResponse = await postSrmForm<YoumaiSrmOrderLine[]>({
+      url: ORDER_LINES_URL,
+      params: { poHeaderId: orderHeader.poHeaderId },
+      cookie: session.cookie,
+      tokenCode: session.tokenCode,
+      pageIndex,
+      pageRows: String(ORDER_LINES_PAGE_ROWS),
+    })
 
-  const items = (linesResponse.data || []).map(mapOrderLine).filter((line) => {
-    return (
-      line.purchase_order_no
-      && line.purchase_order_line_no
-      && line.material_code
-      && line.stock_out_quantity > 0
-      && line.delivery_date
-    )
-  })
+    const pageLines = Array.isArray(linesResponse.data) ? linesResponse.data : []
+    rawLines.push(...pageLines)
+
+    const totalCount = Number(linesResponse.count)
+    const hasMorePages
+      = pageLines.length > 0
+        && (Number.isFinite(totalCount) && totalCount > 0
+          ? pageIndex * ORDER_LINES_PAGE_ROWS < totalCount
+          : pageLines.length >= ORDER_LINES_PAGE_ROWS)
+
+    if (!hasMorePages) {
+      break
+    }
+  }
+
+  const seenOrderLines = new Set<string>()
+  const items = rawLines
+    .map(mapOrderLine)
+    .filter((line) => {
+      const valid
+        = Boolean(line.purchase_order_no)
+          && Boolean(line.purchase_order_line_no)
+          && Boolean(line.material_code)
+          && line.stock_out_quantity > 0
+          && Boolean(line.delivery_date)
+      if (!valid) {
+        return false
+      }
+
+      const key = `${line.purchase_order_no}\u0000${line.purchase_order_line_no}`
+      if (seenOrderLines.has(key)) {
+        return false
+      }
+      seenOrderLines.add(key)
+      return true
+    })
 
   if (items.length === 0) {
     throw new YoumaiSrmUserError(`优迈采购订单 ${normalizedPurchaseOrderNo} 没有可导入明细`)
