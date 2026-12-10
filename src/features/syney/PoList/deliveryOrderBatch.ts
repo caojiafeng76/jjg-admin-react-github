@@ -4,6 +4,7 @@ import type {
   SyneySafePartSourceRow,
 } from '@/services/syneyDeliveryOrderContract'
 
+import { chunkUniqueValues } from '@/services/chunkedQuery'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 
 /** 单张订单号依次经过的步骤 */
@@ -125,6 +126,16 @@ export function uniquePoNos(values: Array<string | null | undefined>) {
  * 严格串行（SCM 是同步操作，不能并发）；某张失败记录原因后继续下一张；
  * 全部结束后对成功的送货单只调用一次导出，由 SCM 合并成一个文件。
  */
+function cloneOrderSnapshot(order: DeliveryOrderProgress): DeliveryOrderProgress {
+  return {
+    ...order,
+    steps: { ...order.steps },
+    warnings: [...order.warnings],
+  }
+}
+
+const SAFE_PART_SOURCE_CHUNK_SIZE = 50
+
 export async function runDeliveryOrderBatch({
   poNos,
   skipSafePartPoNos,
@@ -133,17 +144,18 @@ export async function runDeliveryOrderBatch({
   shouldStop = () => false,
 }: RunDeliveryOrderBatchOptions): Promise<DeliveryOrderBatchResult> {
   const orders = poNos.map(createProgress)
+  const orderSnapshots = orders.map(cloneOrderSnapshot)
   const print: DeliveryOrderPrintProgress = { status: 'wait' }
   const poNosNeedingSafeParts = poNos.filter(poNo => !skipSafePartPoNos?.has(poNo))
   let loadingSafeParts = poNosNeedingSafeParts.length > 0
 
-  const emit = () => {
+  // 结构共享：仅重新克隆当前变更的订单条目，将 O(N^2 * K) 快照克隆降至 O(N * K)
+  const emit = (changedOrderIndex?: number) => {
+    if (changedOrderIndex !== undefined) {
+      orderSnapshots[changedOrderIndex] = cloneOrderSnapshot(orders[changedOrderIndex])
+    }
     onUpdate({
-      orders: orders.map(order => ({
-        ...order,
-        steps: { ...order.steps },
-        warnings: [...order.warnings],
-      })),
+      orders: [...orderSnapshots],
       print: { ...print },
       loadingSafeParts,
     })
@@ -154,44 +166,65 @@ export async function runDeliveryOrderBatch({
       throw new StopRequestedError()
   }
 
-  const startStep = (order: DeliveryOrderProgress, step: DeliveryOrderStepKey) => {
+  const startStep = (
+    orderIndex: number,
+    order: DeliveryOrderProgress,
+    step: DeliveryOrderStepKey,
+  ) => {
     checkStop()
     order.currentStep = step
     order.steps[step] = 'process'
-    emit()
+    emit(orderIndex)
   }
 
-  const finishStep = (order: DeliveryOrderProgress, step: DeliveryOrderStepKey) => {
+  const finishStep = (
+    orderIndex: number,
+    order: DeliveryOrderProgress,
+    step: DeliveryOrderStepKey,
+  ) => {
     order.steps[step] = 'finish'
-    emit()
+    emit(orderIndex)
   }
 
   emit()
-  const sources = poNosNeedingSafeParts.length > 0
-    ? await deps.loadSafePartSources(poNosNeedingSafeParts)
-    : new Map<string, SyneySafePartSourceRow[]>()
+  const sources = new Map<string, SyneySafePartSourceRow[]>()
+  if (poNosNeedingSafeParts.length > 0) {
+    for (const poChunk of chunkUniqueValues(poNosNeedingSafeParts, SAFE_PART_SOURCE_CHUNK_SIZE)) {
+      const chunkSources = await deps.loadSafePartSources(poChunk)
+      for (const [poNo, chunkRows] of chunkSources.entries()) {
+        const existing = sources.get(poNo)
+        if (existing) {
+          existing.push(...chunkRows)
+        }
+        else {
+          sources.set(poNo, chunkRows)
+        }
+      }
+    }
+  }
   loadingSafeParts = false
 
-  for (const order of orders) {
+  for (let orderIndex = 0; orderIndex < orders.length; orderIndex++) {
+    const order = orders[orderIndex]
     if (shouldStop()) {
       order.status = 'stopped'
       order.message = '已停止，未处理'
-      emit()
+      emit(orderIndex)
       continue
     }
 
     order.status = 'running'
     try {
-      startStep(order, 'create')
+      startStep(orderIndex, order, 'create')
       const created = await deps.createDeliveryOrder(order.poNo)
       order.deliveryOrderId = created.deliveryOrderId
       order.deliveryNo = created.deliveryNo
       if (created.reused) {
         order.warnings.push(`SCM 中已有未确认的送货单 ${created.deliveryNo}，已沿用`)
       }
-      finishStep(order, 'create')
+      finishStep(orderIndex, order, 'create')
 
-      startStep(order, 'safeParts')
+      startStep(orderIndex, order, 'safeParts')
       if (skipSafePartPoNos?.has(order.poNo)) {
         order.safePartSkipped = true
         order.safePartSkipReason = '散件跳过'
@@ -211,28 +244,28 @@ export async function runDeliveryOrderBatch({
           order.warnings.push(...plan.warnings)
           order.safePartTotal = plan.items.length + plan.skipped
           order.safePartDone = plan.skipped
-          emit()
+          emit(orderIndex)
           for (const item of plan.items) {
             checkStop()
             await deps.addSafePartDetail(item)
             order.safePartDone++
-            emit()
+            emit(orderIndex)
           }
         }
       }
-      finishStep(order, 'safeParts')
+      finishStep(orderIndex, order, 'safeParts')
 
-      startStep(order, 'confirm')
+      startStep(orderIndex, order, 'confirm')
       await deps.confirmDeliveryOrder(created.deliveryOrderId, created.deliveryNo)
-      finishStep(order, 'confirm')
+      finishStep(orderIndex, order, 'confirm')
 
-      startStep(order, 'writeBack')
+      startStep(orderIndex, order, 'writeBack')
       await deps.markPosDelivered(order.poNo, created.deliveryNo)
-      finishStep(order, 'writeBack')
+      finishStep(orderIndex, order, 'writeBack')
 
       order.status = 'success'
       order.currentStep = null
-      emit()
+      emit(orderIndex)
     }
     catch (error) {
       if (error instanceof StopRequestedError) {
@@ -245,7 +278,7 @@ export async function runDeliveryOrderBatch({
           order.steps[order.currentStep] = 'error'
         order.message = describeError(error, '处理失败，请稍后重试')
       }
-      emit()
+      emit(orderIndex)
     }
   }
 

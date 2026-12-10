@@ -1,7 +1,6 @@
 import {
   autoFitColumnWidths,
   EXCEL_WRITE_OPTIONS,
-  setRowHeight,
 } from '@utils/excelStyleUtils'
 import dayjs from 'dayjs'
 
@@ -44,7 +43,7 @@ function applyTitleStyle(
   colCount: number,
 ) {
   for (let col = 0; col < colCount; col++) {
-    const cellRef = `${String.fromCharCode(65 + col)}1`
+    const cellRef = utils.encode_cell({ r: 0, c: col })
     if (!ws[cellRef])
       ws[cellRef] = { v: '' }
     ws[cellRef].s = {
@@ -63,7 +62,7 @@ function applyHeaderStyle(
   colCount: number,
 ) {
   for (let col = 0; col < colCount; col++) {
-    const cellRef = `${String.fromCharCode(65 + col)}2`
+    const cellRef = utils.encode_cell({ r: 1, c: col })
     if (!ws[cellRef])
       ws[cellRef] = { v: '' }
     ws[cellRef].s = {
@@ -83,7 +82,7 @@ function applyBodyStyle(
 ) {
   for (let row = 2; row < rowCount; row++) {
     for (let col = 0; col < colCount; col++) {
-      const cellRef = `${String.fromCharCode(65 + col)}${row + 1}`
+      const cellRef = utils.encode_cell({ r: row, c: col })
       if (!ws[cellRef])
         ws[cellRef] = { v: '' }
       ws[cellRef].s = {
@@ -142,10 +141,14 @@ export function exportShippingListAsExcel(
   ]
   const ws = utils.aoa_to_sheet(data)
 
-  autoFitColumnWidths(ws, data, 8, 60)
-  setRowHeight(ws, 30, 1)
-  setRowHeight(ws, HEADER_ROW_HEIGHT, 1)
-  setRowHeight(ws, BODY_ROW_HEIGHT, rows.length)
+  // 从表头行开始计算列宽，避免第 0 行单列标题导致仅自适应 A 列
+  autoFitColumnWidths(ws, data.slice(1), 8, 60)
+  // 一次性写入标题 / 表头 / 明细行高，避免 setRowHeight 连续覆写 ws['!rows']
+  ws['!rows'] = [
+    { hpt: 30, hpx: 30 },
+    { hpt: HEADER_ROW_HEIGHT, hpx: HEADER_ROW_HEIGHT },
+    ...rows.map(() => ({ hpt: BODY_ROW_HEIGHT, hpx: BODY_ROW_HEIGHT })),
+  ]
 
   applyTitleStyle(ws, EXCEL_HEADERS.length)
   applyHeaderStyle(ws, EXCEL_HEADERS.length)

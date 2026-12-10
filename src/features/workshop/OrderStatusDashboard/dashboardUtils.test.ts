@@ -25,10 +25,23 @@ describe('dashboardUtils', () => {
     const record = {
       completionRate: 100,
       id: 'order-1',
+      order_quantity: 100,
       status: '生产中',
+      transferQuantity: 100,
     } as OrderStatusDashboardItem
 
     expect(canCloseDashboardOrder({ canManageStatus: true, record })).toBe(true)
+    expect(
+      canCloseDashboardOrder({
+        canManageStatus: true,
+        record: {
+          ...record,
+          order_quantity: 2000,
+          transferQuantity: 1999,
+          completionRate: 100,
+        },
+      }),
+    ).toBe(false)
     expect(
       canCloseDashboardOrder({
         canManageStatus: true,
@@ -147,5 +160,26 @@ describe('buildDashboardSummary', () => {
     expect(summary.jobOutputs).toEqual({ 切割: 0 })
     expect(summary.completionRate).toBeNull()
     expect(summary.yieldRate).toBeNull()
+  })
+
+  it('rounds floating inventory totals to eliminate negative epsilon jitter', () => {
+    const summary = buildDashboardSummary(
+      [
+        {
+          order_quantity: 1,
+          extrusionQuantity: 0,
+          precisionCuttingQuantity: 0,
+          transferQuantity: 0,
+          inventoryQuantity: 0.1 + 0.2 - 0.30000000000000004,
+          jobOutputs: {},
+          completionRate: null,
+          yieldRate: null,
+          productionStatus: '正常',
+        },
+      ] as unknown as OrderStatusDashboardItem[],
+      [],
+    )
+
+    expect(Object.is(summary.inventoryQuantity, 0)).toBe(true)
   })
 })

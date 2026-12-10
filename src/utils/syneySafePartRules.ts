@@ -26,14 +26,11 @@ export interface SyneySafePartRule {
 const UP_KEYWORDS = ['上头部', '上部'] as const
 const DOWN_KEYWORDS = ['下头部', '下部'] as const
 const DIRECTION_SEPARATOR_CHARS = '\\s,，;；、/\\\\|()（）[\\]【】'
-const DIRECTION_SEPARATOR_PATTERN = `[${DIRECTION_SEPARATOR_CHARS}]*`
 const UP_STANDALONE_REGEX = new RegExp(
-  `(^|[${DIRECTION_SEPARATOR_CHARS}])上`
-  + `${DIRECTION_SEPARATOR_PATTERN}($|[${DIRECTION_SEPARATOR_CHARS}])`,
+  `(^|[${DIRECTION_SEPARATOR_CHARS}])上(?=$|[${DIRECTION_SEPARATOR_CHARS}])`,
 )
 const DOWN_STANDALONE_REGEX = new RegExp(
-  `(^|[${DIRECTION_SEPARATOR_CHARS}])下`
-  + `${DIRECTION_SEPARATOR_PATTERN}($|[${DIRECTION_SEPARATOR_CHARS}])`,
+  `(^|[${DIRECTION_SEPARATOR_CHARS}])下(?=$|[${DIRECTION_SEPARATOR_CHARS}])`,
 )
 
 function hasStandaloneDirection(
@@ -60,6 +57,8 @@ export function hasDownFlag(remark: string | null | undefined): boolean {
   )
 }
 
+export type SafePartRuleCategory = 'all' | 'is_safe_part' | 'need_print_label' | 'decomposition_role'
+
 interface NormalizedSafePartRule {
   rule: SyneySafePartRule
   normalizedPartNo: string
@@ -67,7 +66,12 @@ interface NormalizedSafePartRule {
 
 interface CachedSafePartRules {
   sourceLength: number
-  entries: NormalizedSafePartRule[]
+  allEntries: NormalizedSafePartRule[]
+  safePartEntries: NormalizedSafePartRule[]
+  labelEntries: NormalizedSafePartRule[]
+  decompositionEntries: NormalizedSafePartRule[]
+  englishNameByName: Map<string, string>
+  caches: Record<SafePartRuleCategory, Map<string, SyneySafePartRule | null>>
 }
 
 const normalizedRulesCache = new WeakMap<
@@ -75,27 +79,98 @@ const normalizedRulesCache = new WeakMap<
   CachedSafePartRules
 >()
 
-function getNormalizedSortedRules(
+function getCachedRules(
   settings: SyneySafePartRule[] = [],
-): NormalizedSafePartRule[] {
+): CachedSafePartRules {
   const cached = normalizedRulesCache.get(settings)
   if (cached && cached.sourceLength === settings.length) {
-    return cached.entries
+    return cached
   }
 
-  const entries = [...settings]
-    .filter(rule => Boolean(rule.part_no))
-    .sort((left, right) => right.part_no.length - left.part_no.length)
-    .map(rule => ({
-      rule,
-      normalizedPartNo: normalizeSyneyPartNo(rule.part_no),
-    }))
+  const allEntries: NormalizedSafePartRule[] = []
+  const englishNameByName = new Map<string, string>()
 
-  normalizedRulesCache.set(settings, {
+  for (const rule of settings) {
+    if (rule.name && rule.english_name && !englishNameByName.has(rule.name)) {
+      englishNameByName.set(rule.name, rule.english_name)
+    }
+
+    const normalizedPartNo = rule.part_no ? normalizeSyneyPartNo(rule.part_no) : ''
+    if (!normalizedPartNo) {
+      continue
+    }
+
+    allEntries.push({
+      rule,
+      normalizedPartNo,
+    })
+  }
+
+  allEntries.sort(
+    (left, right) => right.normalizedPartNo.length - left.normalizedPartNo.length,
+  )
+
+  const entry: CachedSafePartRules = {
     sourceLength: settings.length,
-    entries,
-  })
-  return entries
+    allEntries,
+    safePartEntries: allEntries.filter(({ rule }) => Boolean(rule.is_safe_part)),
+    labelEntries: allEntries.filter(({ rule }) => Boolean(rule.need_print_label)),
+    decompositionEntries: allEntries.filter(({ rule }) =>
+      Boolean(rule.decomposition_role),
+    ),
+    englishNameByName,
+    caches: {
+      all: new Map(),
+      is_safe_part: new Map(),
+      need_print_label: new Map(),
+      decomposition_role: new Map(),
+    },
+  }
+
+  normalizedRulesCache.set(settings, entry)
+  return entry
+}
+
+function getSliceEntries(
+  cached: CachedSafePartRules,
+  category: SafePartRuleCategory,
+): NormalizedSafePartRule[] {
+  if (category === 'is_safe_part')
+    return cached.safePartEntries
+  if (category === 'need_print_label')
+    return cached.labelEntries
+  if (category === 'decomposition_role')
+    return cached.decompositionEntries
+  return cached.allEntries
+}
+
+export function findSafePartRuleByCategory(
+  partNo: string | null | undefined,
+  settings: SyneySafePartRule[] | undefined,
+  category: SafePartRuleCategory,
+): SyneySafePartRule | null {
+  if (!partNo || !settings?.length) {
+    return null
+  }
+
+  const normalizedPartNo = normalizeSyneyPartNo(partNo)
+  if (!normalizedPartNo) {
+    return null
+  }
+
+  const cached = getCachedRules(settings)
+  const categoryCache = cached.caches[category]
+  if (categoryCache.has(normalizedPartNo)) {
+    return categoryCache.get(normalizedPartNo) ?? null
+  }
+
+  const matched
+    = getSliceEntries(cached, category).find(({ normalizedPartNo: rulePartNo }) =>
+      normalizedPartNo.includes(rulePartNo),
+    )?.rule ?? null
+
+  categoryCache.set(normalizedPartNo, matched)
+  return matched
 }
 
 export function findSafePartRule(
@@ -107,13 +182,19 @@ export function findSafePartRule(
     return null
   }
 
+  if (!predicate) {
+    return findSafePartRuleByCategory(partNo, settings, 'all')
+  }
+
   const normalizedPartNo = normalizeSyneyPartNo(partNo)
+  if (!normalizedPartNo) {
+    return null
+  }
 
   return (
-    getNormalizedSortedRules(settings).find(
+    getCachedRules(settings).allEntries.find(
       ({ rule, normalizedPartNo: rulePartNo }) =>
-        normalizedPartNo.includes(rulePartNo)
-        && (!predicate || predicate(rule)),
+        normalizedPartNo.includes(rulePartNo) && predicate(rule),
     )?.rule ?? null
   )
 }
@@ -122,7 +203,7 @@ export function isSafePartBySettings(
   partNo: string | null | undefined,
   settings: SyneySafePartRule[] | undefined,
 ) {
-  return Boolean(findSafePartRule(partNo, settings, rule => !!rule.is_safe_part))
+  return Boolean(findSafePartRuleByCategory(partNo, settings, 'is_safe_part'))
 }
 
 export function getLabelInfoBySettings(
@@ -130,10 +211,10 @@ export function getLabelInfoBySettings(
   serialNo: string | number,
   settings: SyneySafePartRule[] | undefined,
 ) {
-  const matchedRule = findSafePartRule(
+  const matchedRule = findSafePartRuleByCategory(
     partNo,
     settings,
-    rule => !!rule.need_print_label,
+    'need_print_label',
   )
 
   if (!matchedRule?.name || !matchedRule?.part_model || !matchedRule?.part_code_prefix) {
@@ -161,8 +242,9 @@ export function getLabelInfoFromStoredItem(
     return null
   }
 
-  const englishPartName
-    = settings?.find(r => r.name === item.PartName2)?.english_name ?? ''
+  const englishPartName = settings?.length
+    ? (getCachedRules(settings).englishNameByName.get(item.PartName2) ?? '')
+    : ''
 
   return {
     partName2: item.PartName2,

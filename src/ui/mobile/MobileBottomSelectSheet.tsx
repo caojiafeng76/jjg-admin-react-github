@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from 'react'
+import { filterAndRankOptionMatches } from '@/utils/toolingOptionSearch'
 
 export interface MobileBottomSelectOption {
   value: string
@@ -53,16 +54,7 @@ export default function MobileBottomSelectSheet({
   }, [onSearch, open])
 
   const filteredOptions = useMemo(() => {
-    const keyword = deferredSearch.trim().toLowerCase()
-
-    if (!keyword) {
-      return options
-    }
-
-    return options.filter((option) => {
-      const haystack = `${option.label} ${option.keywords || ''}`.toLowerCase()
-      return haystack.includes(keyword)
-    })
+    return filterAndRankOptionMatches(options, deferredSearch)
   }, [deferredSearch, options])
 
   return (

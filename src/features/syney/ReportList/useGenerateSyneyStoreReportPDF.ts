@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
-import { TABLE_COLUMNS, TABLE_CONFIG } from '@/utils/pdfConstants'
+import { TABLE_COLUMNS } from '@/utils/pdfConstants'
 import { useTableSelection } from '../useTableSelection'
 import { useFetchSelectedReports } from './useFetchSelectedReports'
 
@@ -36,21 +36,18 @@ function generateReportPage(
     createTableStyles,
     processTableData,
   } = pdfUtils
-  const totalPage = Math.ceil(
-    (reportData.items.length + 1) / TABLE_CONFIG.ROWS_PER_PAGE,
-  )
 
   // 添加新页面并设置为当前页面
   doc.addPage()
-  const currentPageIndex = doc.internal.pages.length - 1
-  doc.setPage(currentPageIndex)
+  const startPageIndex = doc.internal.pages.length - 1
+  doc.setPage(startPageIndex)
 
   // 处理表格数据（使用优化后的函数）
   const tableData = processTableData(reportData.items)
   const totals = calculateTotals(reportData.items, reportData.totalAmount)
   const body = tableData.concat([totals])
 
-  // 生成表格
+  // 第一遍生成表格（含可能换行的长行），第二遍按实际跨页数统一盖章页码
   autoTable(doc, {
     head: [Array.from(TABLE_COLUMNS)],
     body,
@@ -67,11 +64,14 @@ function generateReportPage(
       // 添加表头信息
       addTableHeader(doc, reportNo, reportData.createdAt)
     },
-    didDrawPage: (dataOfPage) => {
-      // 添加页码
-      addPageNumber(doc, dataOfPage.pageNumber, totalPage)
-    },
   })
+
+  const endPageIndex = doc.internal.pages.length - 1
+  const totalPage = Math.max(1, endPageIndex - startPageIndex + 1)
+  for (let offset = 0; offset < totalPage; offset++) {
+    doc.setPage(startPageIndex + offset)
+    addPageNumber(doc, offset + 1, totalPage)
+  }
 }
 
 /**

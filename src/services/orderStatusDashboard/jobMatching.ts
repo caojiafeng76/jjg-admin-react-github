@@ -4,7 +4,7 @@ import type {
 } from '../apiOrderStatusDashboardTypes'
 import type { WorkshopOrder } from '@/features/workshop/OrderList'
 import { PACKAGING_JOB_NAME, UNMATCHED_JOB_NAME } from './constants'
-import { addUniqueText, normalizeText } from './textUtils'
+import { normalizeText } from './textUtils'
 
 export function buildProcessJobKey(
   model: string | null | undefined,
@@ -34,7 +34,7 @@ export function buildOperationMatchKey(value: string | null | undefined) {
   const compact = normalized.replace(/\s+/g, '')
   const withoutParenthetical = compact.replace(/[（(][^（）()]*[）)]/g, '')
   const withoutDirectionalSuffix = withoutParenthetical.replace(
-    /(?:上下|左右|[上下左右])+$/g,
+    /[上下左右]+$/g,
     '',
   )
 
@@ -95,11 +95,32 @@ export function resolveLastProcessStatus(
   return undefined
 }
 
-export function buildProcessJobIndex(processRows: ProcessStandardJobRow[]) {
-  const jobNames: string[] = []
-  const jobOperations = new Map<string, string[]>()
-  const lastProcessJobNames: string[] = []
-  const lastProcessJobOperations = new Map<string, string[]>()
+function addSetMapValue(
+  map: Map<string, Set<string>>,
+  key: string,
+  value: string,
+) {
+  let set = map.get(key)
+  if (!set) {
+    set = new Set<string>()
+    map.set(key, set)
+  }
+  set.add(value)
+}
+
+function finalizeSetMap(map: Map<string, Set<string>>) {
+  const finalized = new Map<string, string[]>()
+  for (const [key, set] of map.entries()) {
+    finalized.set(key, Array.from(set))
+  }
+  return finalized
+}
+
+function buildProcessJobIndexUncached(processRows: ProcessStandardJobRow[]) {
+  const jobNameSet = new Set<string>()
+  const jobOperationsSet = new Map<string, Set<string>>()
+  const lastProcessJobNameSet = new Set<string>()
+  const lastProcessJobOperationsSet = new Map<string, Set<string>>()
   const exactMap = new Map<string, string>()
   const exactOperationMatchMap = new Map<string, string>()
   const modelOperationMap = new Map<string, string>()
@@ -136,18 +157,12 @@ export function buildProcessJobIndex(processRows: ProcessStandardJobRow[]) {
       continue
     }
 
-    addUniqueText(jobNames, jobName)
-
-    const operations = jobOperations.get(jobName) ?? []
-    addUniqueText(operations, operation)
-    jobOperations.set(jobName, operations)
+    jobNameSet.add(jobName)
+    addSetMapValue(jobOperationsSet, jobName, operation)
 
     if (row.is_last_process) {
-      addUniqueText(lastProcessJobNames, jobName)
-
-      const lastOperations = lastProcessJobOperations.get(jobName) ?? []
-      addUniqueText(lastOperations, operation)
-      lastProcessJobOperations.set(jobName, lastOperations)
+      lastProcessJobNameSet.add(jobName)
+      addSetMapValue(lastProcessJobOperationsSet, jobName, operation)
     }
 
     const modelOperationKey = buildProcessJobKey(row.model, operation)
@@ -279,10 +294,10 @@ export function buildProcessJobIndex(processRows: ProcessStandardJobRow[]) {
     exactLastProcessMap,
     exactOperationMatchMap,
     exactOperationMatchLastProcessMap,
-    jobNames,
-    jobOperations,
-    lastProcessJobNames,
-    lastProcessJobOperations,
+    jobNames: Array.from(jobNameSet),
+    jobOperations: finalizeSetMap(jobOperationsSet),
+    lastProcessJobNames: Array.from(lastProcessJobNameSet),
+    lastProcessJobOperations: finalizeSetMap(lastProcessJobOperationsSet),
     modelOperationLastProcessMap,
     modelOperationMap,
     modelOperationMatchLastProcessMap,
@@ -298,56 +313,194 @@ export function buildProcessJobIndex(processRows: ProcessStandardJobRow[]) {
   }
 }
 
+export type ProcessJobIndex = ReturnType<typeof buildProcessJobIndexUncached>
+
+const processJobIndexCache = new WeakMap<
+  ProcessStandardJobRow[],
+  ProcessJobIndex
+>()
+
+export function buildProcessJobIndex(processRows: ProcessStandardJobRow[]): ProcessJobIndex {
+  const cached = processJobIndexCache.get(processRows)
+  if (cached) {
+    return cached
+  }
+
+  const index = buildProcessJobIndexUncached(processRows)
+  processJobIndexCache.set(processRows, index)
+  return index
+}
+
+function buildProductionMatchContext({
+  order,
+  row,
+}: {
+  order: WorkshopOrder | null
+  row: ProductionOrderItemRow
+}) {
+  const operation = normalizeText(row.operation)
+  if (!operation) {
+    return null
+  }
+
+  const model = normalizeText(row.product_model)
+  const operationMatchKey = buildOperationMatchKey(operation)
+
+  if (!model) {
+    return {
+      exactKey: null,
+      exactOperationMatchKey: null,
+      model: null,
+      modelOperationKey: null,
+      modelOperationMatchKey: null,
+      operation,
+      operationMatchKey,
+    }
+  }
+
+  const length = order?.length_mm ?? row.length_mm
+
+  return {
+    exactKey: buildProcessJobKey(model, operation, order?.material_code, length),
+    exactOperationMatchKey: buildProcessJobKey(
+      model,
+      operationMatchKey,
+      order?.material_code,
+      length,
+    ),
+    model,
+    modelOperationKey: buildProcessJobKey(model, operation),
+    modelOperationMatchKey: buildProcessJobKey(model, operationMatchKey),
+    operation,
+    operationMatchKey,
+  }
+}
+
+function resolveJobNameFromContext(
+  context: NonNullable<ReturnType<typeof buildProductionMatchContext>>,
+  processJobIndex: ProcessJobIndex,
+): string {
+  const operationOnlyJobName
+    = processJobIndex.operationMap.get(context.operation)
+      || (context.operationMatchKey
+        ? processJobIndex.operationMatchMap.get(context.operationMatchKey)
+        : undefined)
+      || UNMATCHED_JOB_NAME
+
+  if (!context.model || !context.exactKey || !context.modelOperationKey) {
+    return operationOnlyJobName
+  }
+
+  return (
+    processJobIndex.exactMap.get(context.exactKey)
+    || (context.exactOperationMatchKey
+      ? processJobIndex.exactOperationMatchMap.get(context.exactOperationMatchKey)
+      : undefined)
+    || processJobIndex.modelOperationTypeBMap.get(context.modelOperationKey)
+    || (context.modelOperationMatchKey
+      ? processJobIndex.modelOperationTypeBMatchMap.get(context.modelOperationMatchKey)
+      : undefined)
+    || processJobIndex.modelOperationMap.get(context.modelOperationKey)
+    || (context.modelOperationMatchKey
+      ? processJobIndex.modelOperationMatchMap.get(context.modelOperationMatchKey)
+      : undefined)
+    || operationOnlyJobName
+  )
+}
+
+function resolveLastProcessFromContext(
+  context: NonNullable<ReturnType<typeof buildProductionMatchContext>>,
+  processJobIndex: ProcessJobIndex,
+): boolean {
+  if (context.model && context.exactKey && context.modelOperationKey) {
+    const exact = processJobIndex.exactLastProcessMap.get(context.exactKey)
+    if (exact !== undefined)
+      return exact === true
+
+    if (context.exactOperationMatchKey) {
+      const exactOp = processJobIndex.exactOperationMatchLastProcessMap.get(
+        context.exactOperationMatchKey,
+      )
+      if (exactOp !== undefined)
+        return exactOp === true
+    }
+
+    const typeB = processJobIndex.modelOperationTypeBLastProcessMap.get(
+      context.modelOperationKey,
+    )
+    if (typeB !== undefined)
+      return typeB === true
+
+    const modelOp = processJobIndex.modelOperationLastProcessMap.get(
+      context.modelOperationKey,
+    )
+    if (modelOp !== undefined)
+      return modelOp === true
+
+    if (context.modelOperationMatchKey) {
+      const typeBMatch = processJobIndex.modelOperationTypeBMatchLastProcessMap.get(
+        context.modelOperationMatchKey,
+      )
+      if (typeBMatch !== undefined)
+        return typeBMatch === true
+
+      const modelOpMatch = processJobIndex.modelOperationMatchLastProcessMap.get(
+        context.modelOperationMatchKey,
+      )
+      if (modelOpMatch !== undefined)
+        return modelOpMatch === true
+    }
+  }
+
+  const operationOnly = processJobIndex.operationLastProcessMap.get(context.operation)
+  if (operationOnly !== undefined)
+    return operationOnly === true
+
+  if (context.operationMatchKey) {
+    const operationMatchOnly = processJobIndex.operationMatchLastProcessMap.get(
+      context.operationMatchKey,
+    )
+    if (operationMatchOnly !== undefined)
+      return operationMatchOnly === true
+  }
+
+  return false
+}
+
+/** 合并解析单条生产明细的工序岗位归属与末道工序判定，避免重复归一化与键构建 */
+export function resolveProductionRowProcess({
+  order,
+  processJobIndex,
+  row,
+}: {
+  order: WorkshopOrder | null
+  processJobIndex: ProcessJobIndex
+  row: ProductionOrderItemRow
+}): { jobName: string, isLastProcess: boolean } {
+  const context = buildProductionMatchContext({ order, row })
+  if (!context) {
+    return { jobName: UNMATCHED_JOB_NAME, isLastProcess: false }
+  }
+
+  return {
+    jobName: resolveJobNameFromContext(context, processJobIndex),
+    isLastProcess: resolveLastProcessFromContext(context, processJobIndex),
+  }
+}
+
 export function resolveProductionJobName({
   order,
   processJobIndex,
   row,
 }: {
   order: WorkshopOrder | null
-  processJobIndex: ReturnType<typeof buildProcessJobIndex>
+  processJobIndex: ProcessJobIndex
   row: ProductionOrderItemRow
 }) {
-  const operation = normalizeText(row.operation)
-  const model = normalizeText(row.product_model)
-  const operationMatchKey = buildOperationMatchKey(operation)
-
-  if (!operation) {
-    return UNMATCHED_JOB_NAME
-  }
-
-  const operationOnlyJobName
-    = processJobIndex.operationMap.get(operation)
-      || processJobIndex.operationMatchMap.get(operationMatchKey || '')
-      || UNMATCHED_JOB_NAME
-
-  if (!model) {
-    return operationOnlyJobName
-  }
-
-  const exactKey = buildProcessJobKey(
-    model,
-    operation,
-    order?.material_code,
-    order?.length_mm ?? row.length_mm,
-  )
-  const modelOperationKey = buildProcessJobKey(model, operation)
-  const exactOperationMatchKey = buildProcessJobKey(
-    model,
-    operationMatchKey,
-    order?.material_code,
-    order?.length_mm ?? row.length_mm,
-  )
-  const modelOperationMatchKey = buildProcessJobKey(model, operationMatchKey)
-
-  return (
-    processJobIndex.exactMap.get(exactKey)
-    || processJobIndex.exactOperationMatchMap.get(exactOperationMatchKey)
-    || processJobIndex.modelOperationTypeBMap.get(modelOperationKey)
-    || processJobIndex.modelOperationTypeBMatchMap.get(modelOperationMatchKey)
-    || processJobIndex.modelOperationMap.get(modelOperationKey)
-    || processJobIndex.modelOperationMatchMap.get(modelOperationMatchKey)
-    || operationOnlyJobName
-  )
+  const context = buildProductionMatchContext({ order, row })
+  return context
+    ? resolveJobNameFromContext(context, processJobIndex)
+    : UNMATCHED_JOB_NAME
 }
 
 export function isLastProcessProductionRow({
@@ -356,60 +509,13 @@ export function isLastProcessProductionRow({
   row,
 }: {
   order: WorkshopOrder | null
-  processJobIndex: ReturnType<typeof buildProcessJobIndex>
+  processJobIndex: ProcessJobIndex
   row: ProductionOrderItemRow
 }) {
-  const operation = normalizeText(row.operation)
-  const model = normalizeText(row.product_model)
-  const operationMatchKey = buildOperationMatchKey(operation)
-
-  if (!operation) {
-    return false
-  }
-
-  const operationOnlyStatus = resolveLastProcessStatus([
-    processJobIndex.operationLastProcessMap.get(operation),
-    operationMatchKey
-      ? processJobIndex.operationMatchLastProcessMap.get(operationMatchKey)
-      : undefined,
-  ])
-
-  if (!model) {
-    return operationOnlyStatus ?? false
-  }
-
-  const exactKey = buildProcessJobKey(
-    model,
-    operation,
-    order?.material_code,
-    order?.length_mm ?? row.length_mm,
-  )
-  const modelOperationKey = buildProcessJobKey(model, operation)
-  const exactOperationMatchKey = buildProcessJobKey(
-    model,
-    operationMatchKey,
-    order?.material_code,
-    order?.length_mm ?? row.length_mm,
-  )
-  const modelOperationMatchKey = buildProcessJobKey(model, operationMatchKey)
-
-  return (
-    resolveLastProcessStatus([
-      processJobIndex.exactLastProcessMap.get(exactKey),
-      processJobIndex.exactOperationMatchLastProcessMap.get(
-        exactOperationMatchKey,
-      ),
-      processJobIndex.modelOperationTypeBLastProcessMap.get(modelOperationKey),
-      processJobIndex.modelOperationLastProcessMap.get(modelOperationKey),
-      processJobIndex.modelOperationTypeBMatchLastProcessMap.get(
-        modelOperationMatchKey,
-      ),
-      processJobIndex.modelOperationMatchLastProcessMap.get(
-        modelOperationMatchKey,
-      ),
-      operationOnlyStatus,
-    ]) ?? false
-  )
+  const context = buildProductionMatchContext({ order, row })
+  return context
+    ? resolveLastProcessFromContext(context, processJobIndex)
+    : false
 }
 
 export function buildJobColumns({

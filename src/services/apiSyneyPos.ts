@@ -1,6 +1,8 @@
 import type { Database } from './database.types'
 import type { ISyneyItem, ISyneyPo } from './types'
 import { handleApiError } from '@utils/errorHandler'
+import { escapeLikeLiteral } from '@/utils/postgrestFilters'
+import { chunkUniqueValues, fetchAllByInChunks } from './chunkedQuery'
 import supabase from './supabase'
 
 type SyneyPoUpdate = Database['public']['Tables']['syney-pos']['Update']
@@ -110,10 +112,11 @@ export async function getSyneyPos({
     query = query.lte('EndDate', endDate)
   }
 
-  // 订单号与生产号模糊搜索（去掉可能破坏 PostgREST or() 语法的字符）
+  // 订单号与生产号模糊搜索（去掉可能破坏 PostgREST or() 语法的字符，并转义 LIKE 通配符）
   const keyword = SONo?.replace(/[,()]/g, ' ').trim()
   if (keyword) {
-    query = query.or(`SONo.ilike.%${keyword}%,No.ilike.%${keyword}%`)
+    const escapedKeyword = escapeLikeLiteral(keyword)
+    query = query.or(`SONo.ilike.%${escapedKeyword}%,No.ilike.%${escapedKeyword}%`)
   }
 
   query = query
@@ -174,17 +177,29 @@ export async function deletePo(ids: string[]) {
     throw new Error('没有有效的订单ID')
   }
 
-  // 3. 检查订单是否存在
-  const { data: existingPos, error: checkError } = await supabase
-    .from('syney-pos')
-    .select('id, No, Status')
-    .in('id', uniqueIds)
+  // 3. 分片检查订单是否存在（防止 HTTP 414 与 1000 行截断）
+  const existingPos = await fetchAllByInChunks<
+    number,
+    { id: number, No: string | null, Status: string | null }
+  >({
+    values: uniqueIds,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error: checkError } = await supabase
+        .from('syney-pos')
+        .select('id, No, Status')
+        .in('id', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (checkError) {
-    throw handleApiError(checkError, '查询订单失败')
-  }
+      if (checkError) {
+        throw handleApiError(checkError, '查询订单失败')
+      }
 
-  if (!existingPos || existingPos.length === 0) {
+      return data || []
+    },
+  })
+
+  if (existingPos.length === 0) {
     throw new Error('未找到要删除的订单')
   }
 
@@ -195,30 +210,37 @@ export async function deletePo(ids: string[]) {
     throw new Error(`以下订单不存在: ${missingIds.join(', ')}`)
   }
 
-  // 4. 先删除关联的订单明细（确保数据一致性，即使数据库有级联删除）
-  const { error: itemsError } = await supabase
-    .from('syney-po-items')
-    .delete()
-    .in('PoId', uniqueIds)
+  // 4. 先分片删除关联的订单明细（确保数据一致性，即使数据库有级联删除）
+  const idChunks = chunkUniqueValues(uniqueIds)
+  for (const chunk of idChunks) {
+    const { error: itemsError } = await supabase
+      .from('syney-po-items')
+      .delete()
+      .in('PoId', chunk)
 
-  if (itemsError) {
-    throw handleApiError(itemsError, '删除订单明细失败')
+    if (itemsError) {
+      throw handleApiError(itemsError, '删除订单明细失败')
+    }
   }
 
-  // 5. 删除订单主表
-  const { data: deletedData, error } = await supabase
-    .from('syney-pos')
-    .delete()
-    .in('id', uniqueIds)
-    .select() // 返回删除的数据
+  // 5. 分片删除订单主表
+  let deletedCount = 0
+  for (const chunk of idChunks) {
+    const { data: deletedData, error } = await supabase
+      .from('syney-pos')
+      .delete()
+      .in('id', chunk)
+      .select('id')
 
-  if (error) {
-    throw handleApiError(error, '订单删除失败')
+    if (error) {
+      throw handleApiError(error, '订单删除失败')
+    }
+    deletedCount += deletedData?.length || 0
   }
 
   // 6. 返回删除结果
   return {
-    deletedCount: deletedData?.length || 0,
+    deletedCount,
     deletedIds: uniqueIds,
     deletedOrders: existingPos.map(p => ({
       id: p.id,
@@ -242,14 +264,34 @@ export async function updatePos({
 
   const payload = normalizeSyneyPoUpdatePayload(data)
 
-  const { error } = await supabase
-    .from('syney-pos')
-    .update(payload)
-    .in('id', numericIds)
+  for (const chunk of chunkUniqueValues(numericIds)) {
+    const { error } = await supabase
+      .from('syney-pos')
+      .update(payload)
+      .in('id', chunk)
 
-  if (error) {
-    throw handleApiError(error, '订单更新失败')
+    if (error) {
+      throw handleApiError(error, '订单更新失败')
+    }
   }
+}
+
+function compareTextAsc(left: string | null | undefined, right: string | null | undefined) {
+  const a = left ?? ''
+  const b = right ?? ''
+  if (a === b)
+    return 0
+  return a < b ? -1 : 1
+}
+
+function compareSelectedPos(left: ISyneyPo, right: ISyneyPo) {
+  return (
+    compareTextAsc(right.EndDate, left.EndDate)
+    || compareTextAsc(left.No, right.No)
+    || compareTextAsc(left.SONo, right.SONo)
+    || (Number(left.SerialNo ?? 0) - Number(right.SerialNo ?? 0))
+    || (left.id - right.id)
+  )
 }
 
 export async function getSelectedPosWithItems(
@@ -260,35 +302,61 @@ export async function getSelectedPosWithItems(
     return []
   }
 
-  let itemsQuery = supabase.from('syney-po-items').select('*').in('PoId', PoIds)
-  let posQuery = supabase
-    .from('syney-pos')
-    .select('*')
-    .in('id', PoIds)
-    .order('EndDate', { ascending: false })
-    .order('No', { ascending: true })
-    .order('SONo', { ascending: true })
-    .order('SerialNo', { ascending: true })
+  // 并行分片分页拉取订单明细和订单主表，彻底消除 ≥72 单时 syney-po-items 1000 行静默截断
+  const [itemsData, posData] = await Promise.all([
+    fetchAllByInChunks<number, ISyneyItem>({
+      values: PoIds,
+      fetchChunkPage: async (chunk, from, to) => {
+        let itemsQuery = supabase
+          .from('syney-po-items')
+          .select('*')
+          .in('PoId', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
 
-  if (signal) {
-    itemsQuery = itemsQuery.abortSignal(signal)
-    posQuery = posQuery.abortSignal(signal)
-  }
+        if (signal) {
+          itemsQuery = itemsQuery.abortSignal(signal)
+        }
 
-  // 1. 并行查询订单和明细
-  const [itemsResult, posResult] = await Promise.all([itemsQuery, posQuery])
+        const { data, error } = await itemsQuery
+        if (error) {
+          throw handleApiError(error, '订单明细获取失败')
+        }
+        return (data || []) as ISyneyItem[]
+      },
+    }),
+    fetchAllByInChunks<number, ISyneyPo>({
+      values: PoIds,
+      fetchChunkPage: async (chunk, from, to) => {
+        let posQuery = supabase
+          .from('syney-pos')
+          .select('*')
+          .in('id', chunk)
+          .order('EndDate', { ascending: false })
+          .order('No', { ascending: true })
+          .order('SONo', { ascending: true })
+          .order('SerialNo', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
 
-  if (itemsResult.error) {
-    throw handleApiError(itemsResult.error, '订单明细获取失败')
-  }
+        if (signal) {
+          posQuery = posQuery.abortSignal(signal)
+        }
 
-  if (posResult.error) {
-    throw handleApiError(posResult.error, '订单获取失败')
-  }
+        const { data, error } = await posQuery
+        if (error) {
+          throw handleApiError(error, '订单获取失败')
+        }
+        return (data || []) as ISyneyPo[]
+      },
+    }),
+  ])
+
+  posData.sort(compareSelectedPos)
 
   // 2. 使用 Map 优化明细查找 (O(1) 查找)
   const itemsByPoId = new Map<number, ISyneyItem[]>()
-  itemsResult.data.forEach((item) => {
+  itemsData.forEach((item) => {
     if (item.PoId) {
       const existing = itemsByPoId.get(item.PoId) || []
       existing.push(item)
@@ -297,8 +365,8 @@ export async function getSelectedPosWithItems(
   })
 
   // 3. 返回结构化数组（避免字段拼串破坏含特殊字符的备注或工艺要求）
-  return posResult.data.map(po => ({
-    po: po as ISyneyPo,
+  return posData.map(po => ({
+    po,
     items: itemsByPoId.get(po.id) || [],
   }))
 }
@@ -312,24 +380,71 @@ export async function getPosWithItemsByNos(nos: string[]) {
     return []
   }
 
-  const { data: rows, error } = await supabase
-    .from('syney-pos')
-    .select('*, items:syney-po-items(*)')
-    .in('No', nos)
-    .order('No', { ascending: true })
-    .order('SONo', { ascending: true })
-    .order('SerialNo', { ascending: true })
+  const posRows = await fetchAllByInChunks<string, ISyneyPo>({
+    values: nos,
+    chunkSize: 50,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error } = await supabase
+        .from('syney-pos')
+        .select('*')
+        .in('No', chunk)
+        .order('No', { ascending: true })
+        .order('SONo', { ascending: true })
+        .order('SerialNo', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  if (error) {
-    throw handleApiError(error, '订单获取失败')
+      if (error) {
+        throw handleApiError(error, '订单获取失败')
+      }
+
+      return (data || []) as ISyneyPo[]
+    },
+  })
+
+  if (posRows.length === 0) {
+    return []
   }
 
-  return ((rows || []) as unknown as Array<ISyneyPo & { items?: ISyneyItem[] | null }>).map(
-    ({ items, ...po }) => ({
-      po: po as ISyneyPo,
-      items: items ?? [],
-    }),
+  posRows.sort((left, right) =>
+    compareTextAsc(left.No, right.No)
+    || compareTextAsc(left.SONo, right.SONo)
+    || (Number(left.SerialNo ?? 0) - Number(right.SerialNo ?? 0))
+    || (left.id - right.id),
   )
+
+  const poIds = posRows.map(po => po.id)
+  const itemRows = await fetchAllByInChunks<number, ISyneyItem>({
+    values: poIds,
+    fetchChunkPage: async (chunk, from, to) => {
+      const { data, error } = await supabase
+        .from('syney-po-items')
+        .select('*')
+        .in('PoId', chunk)
+        .order('id', { ascending: true })
+        .range(from, to)
+
+      if (error) {
+        throw handleApiError(error, '订单明细获取失败')
+      }
+
+      return (data || []) as ISyneyItem[]
+    },
+  })
+
+  const itemsByPoId = new Map<number, ISyneyItem[]>()
+  for (const item of itemRows) {
+    if (item.PoId) {
+      const list = itemsByPoId.get(item.PoId) ?? []
+      list.push(item)
+      itemsByPoId.set(item.PoId, list)
+    }
+  }
+
+  return posRows.map(po => ({
+    po,
+    items: itemsByPoId.get(po.id) ?? [],
+  }))
 }
 
 /** 送货单生成后回写：该订单号下所有行写入 SCM 送货单号，状态改为「已送货」 */

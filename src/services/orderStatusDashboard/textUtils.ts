@@ -1,3 +1,5 @@
+import { roundDecimal } from '@/utils/numberPrecision'
+
 export function normalizeText(value: string | null | undefined) {
   return value?.trim() || null
 }
@@ -31,8 +33,7 @@ export function getSingleRelation<TRelation>(
 }
 
 export function roundTo(value: number, precision = 2) {
-  const factor = 10 ** precision
-  return Math.round(value * factor) / factor
+  return roundDecimal(value, precision)
 }
 
 export function toFiniteNumber(value: unknown) {

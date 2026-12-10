@@ -2,6 +2,7 @@ import type { Database } from './database.types'
 import type { ISyneyItem, ISyneyStoreReport } from './types'
 import supabase from '@services/supabase'
 import { handleApiError } from '@utils/errorHandler'
+import { chunkUniqueValues, fetchAllByInChunks } from './chunkedQuery'
 import {
   extractFunctionInvokeErrorMessage,
   getFunctionRegion,
@@ -233,46 +234,60 @@ export async function getSelectedSyneyStoreReports(
   Nos: string[],
   signal?: AbortSignal,
 ) {
-  let itemsQuery = supabase
-    .from('syney-store-report-items')
-    .select('*')
-    .in('No', Nos)
-    .order('No')
+  // 按分片 + 自动分页拉取，避免勾选数量较多时触发 syney-store-report-items 1000 行截断或 URL 过长
+  const [itemsFromRepo, reports] = await Promise.all([
+    fetchAllByInChunks<string, ISyneyItem>({
+      values: Nos,
+      fetchChunkPage: async (chunk, from, to) => {
+        let query = supabase
+          .from('syney-store-report-items')
+          .select('*')
+          .in('No', chunk)
+          .order('No')
+          .order('id', { ascending: true })
+          .range(from, to)
 
-  let reportsQuery = supabase
-    .from('syney-store-reports')
-    .select('id, No, Status, TotalAmount, created_at')
-    .in('No', Nos)
+        if (signal) {
+          query = query.abortSignal(signal)
+        }
 
-  if (signal) {
-    itemsQuery = itemsQuery.abortSignal(signal)
-    reportsQuery = reportsQuery.abortSignal(signal)
-  }
+        const { data, error } = await query
+        if (error) {
+          throw handleApiError(error, '选择的入库单获取失败')
+        }
+        return (data || []) as ISyneyItem[]
+      },
+    }),
+    fetchAllByInChunks<string, ISyneyStoreReport>({
+      values: Nos,
+      fetchChunkPage: async (chunk, from, to) => {
+        let query = supabase
+          .from('syney-store-reports')
+          .select('id, No, Status, TotalAmount, created_at')
+          .in('No', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
 
-  // 使用 Promise.all 并行查询，提升性能
-  const [itemsResult, reportsResult] = await Promise.all([
-    itemsQuery,
-    reportsQuery,
+        if (signal) {
+          query = query.abortSignal(signal)
+        }
+
+        const { data, error } = await query
+        if (error) {
+          throw handleApiError(error, '选择的入库单获取失败')
+        }
+        return (data || []) as ISyneyStoreReport[]
+      },
+    }),
   ])
 
-  const { data: itemsFromRepo, error: itemsError } = itemsResult
-  const { data: reports, error: reportsError } = reportsResult
-
-  if (itemsError) {
-    throw handleApiError(itemsError, '选择的入库单获取失败')
-  }
-
-  if (reportsError) {
-    throw handleApiError(reportsError, '选择的入库单获取失败')
-  }
-
   // 使用 Map 提升查找性能，避免重复过滤和查找
-  const reportsMap = new Map(reports?.map(report => [report.No, report]))
+  const reportsMap = new Map(reports.map(report => [report.No, report]))
 
   const itemsGroupMap = new Map<string, ISyneyItem[]>()
 
   // 一次性分组，提升性能
-  itemsFromRepo?.forEach((item) => {
+  itemsFromRepo.forEach((item) => {
     const items = itemsGroupMap.get(item.No || '') || []
     items.push(item)
     itemsGroupMap.set(item.No || '', items)
@@ -349,13 +364,15 @@ export async function createSyneyStoreReport({
 }
 
 export async function deleteSyneyStoreReport(Nos: string[]) {
-  const { error } = await supabase
-    .from('syney-store-reports')
-    .delete()
-    .in('No', Nos)
+  for (const chunk of chunkUniqueValues(Nos)) {
+    const { error } = await supabase
+      .from('syney-store-reports')
+      .delete()
+      .in('No', chunk)
 
-  if (error) {
-    throw handleApiError(error, '入库单删除失败')
+    if (error) {
+      throw handleApiError(error, '入库单删除失败')
+    }
   }
 }
 

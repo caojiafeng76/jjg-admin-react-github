@@ -2,7 +2,6 @@ import type { StandardTime } from '@/services/apiStandardTimes'
 
 import * as XLSX from 'xlsx-js-style'
 import { EXCEL_WRITE_OPTIONS } from '@/utils/excelStyleUtils'
-import { formatNumber } from '@/utils/format'
 
 const EXPORT_TITLE = '精加工产品成本核算表'
 
@@ -134,6 +133,28 @@ const BODY_STYLE = {
   border: BORDER_STYLE,
 }
 
+const BODY_TWO_DECIMAL_STYLE = {
+  ...BODY_STYLE,
+  numFmt: '0.00',
+}
+
+const BODY_FOUR_DECIMAL_STYLE = {
+  ...BODY_STYLE,
+  numFmt: '0.0000',
+}
+
+const TWO_DECIMAL_COLUMNS = new Set([4, 19, 20])
+const FOUR_DECIMAL_COLUMNS = new Set([7, 8, 9, 11, 12, 13, 14, 15, 16, 18, 21, 22])
+
+function toNumericCellValue(value: number | null | undefined): number | '' {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return ''
+  }
+
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : ''
+}
+
 function setCellStyle(
   worksheet: XLSX.WorkSheet,
   rowIndex: number,
@@ -182,7 +203,15 @@ function applyStyles(worksheet: XLSX.WorkSheet, rowCount: number) {
 
   for (let rowIndex = 3; rowIndex < rowCount; rowIndex += 1) {
     for (let colIndex = 0; colIndex < DETAIL_HEADERS.length; colIndex += 1) {
-      setCellStyle(worksheet, rowIndex, colIndex, BODY_STYLE)
+      const cellRef = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })
+      const isNumericCell = worksheet[cellRef]?.t === 'n'
+      const bodyStyle
+        = isNumericCell && FOUR_DECIMAL_COLUMNS.has(colIndex)
+          ? BODY_FOUR_DECIMAL_STYLE
+          : isNumericCell && TWO_DECIMAL_COLUMNS.has(colIndex)
+            ? BODY_TWO_DECIMAL_STYLE
+            : BODY_STYLE
+      setCellStyle(worksheet, rowIndex, colIndex, bodyStyle)
     }
   }
 }
@@ -195,25 +224,25 @@ export function createCostAccountingWorkbook(
     record.customer || '',
     record.operation,
     record.model,
-    formatNumber(record.length, 2),
+    toNumericCellValue(record.length),
     record.part_no || '',
-    record.standard_seconds,
-    formatNumber(record.labor_rate),
-    formatNumber(record.labor_cost_coefficient),
-    formatNumber(record.labor_cost),
-    record.theoretical_seconds,
-    formatNumber(record.equipment_rate),
-    formatNumber(record.equipment_cost),
-    formatNumber(record.tool_rate),
-    formatNumber(record.cutting_fluid_rate),
-    formatNumber(record.fixture_rate),
-    formatNumber(record.tooling_consumable_cost),
-    record.inspection_seconds,
-    formatNumber(record.inspection_cost),
-    formatNumber(record.daily_management_cost, 2),
-    formatNumber(record.daily_total_hours, 2),
-    formatNumber(record.overhead_cost),
-    formatNumber(record.total_cost),
+    toNumericCellValue(record.standard_seconds),
+    toNumericCellValue(record.labor_rate),
+    toNumericCellValue(record.labor_cost_coefficient),
+    toNumericCellValue(record.labor_cost),
+    toNumericCellValue(record.theoretical_seconds),
+    toNumericCellValue(record.equipment_rate),
+    toNumericCellValue(record.equipment_cost),
+    toNumericCellValue(record.tool_rate),
+    toNumericCellValue(record.cutting_fluid_rate),
+    toNumericCellValue(record.fixture_rate),
+    toNumericCellValue(record.tooling_consumable_cost),
+    toNumericCellValue(record.inspection_seconds),
+    toNumericCellValue(record.inspection_cost),
+    toNumericCellValue(record.daily_management_cost),
+    toNumericCellValue(record.daily_total_hours),
+    toNumericCellValue(record.overhead_cost),
+    toNumericCellValue(record.total_cost),
     record.remark || '',
     record.is_last_process ? '是' : '否',
   ])

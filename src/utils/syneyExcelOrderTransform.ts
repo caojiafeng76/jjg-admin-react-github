@@ -105,10 +105,13 @@ export function transformToOrderData(
     TaxTotalPrice: null,
   }))
 
-  // 如果参数规格无法解析,尝试根据备注推测,并标记为推测结果
+  // 仅当参数规格为空时才根据备注推测，避免重复正则扫描
   const itemsWithInferredParamSpec = items.map((item) => {
+    if (item.ParamSpec) {
+      return item
+    }
     const { paramSpec, inferred } = inferParamSpecFromRemark(item as ISyneyItem)
-    if (!item.ParamSpec && paramSpec) {
+    if (paramSpec) {
       return { ...item, ParamSpec: paramSpec, ParamSpecInferred: inferred }
     }
     return item

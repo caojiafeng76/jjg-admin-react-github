@@ -29,6 +29,7 @@ import {
 } from '@/utils/toolingOptionSearch'
 import {
   createToolingOptionSnapshot,
+  mergeToolingOptionPool,
   mergeToolingOptions,
 
 } from '../remoteToolingOptions'
@@ -149,6 +150,31 @@ export default function ToolingStockOutForm({
     [mergedToolingOptions, toolingInputMode],
   )
 
+  const [bottomSheetPool, setBottomSheetPool] = useState<ToolingDataOption[]>(
+    () => (toolingInputMode === 'bottom-sheet' ? toolingOptions : []),
+  )
+
+  useEffect(() => {
+    if (toolingInputMode !== 'bottom-sheet' || toolingOptions.length === 0) {
+      return
+    }
+
+    setBottomSheetPool(prev => mergeToolingOptionPool(toolingOptions, prev))
+  }, [toolingInputMode, toolingOptions])
+
+  const bottomSheetToolingOptions = useMemo(
+    () =>
+      toolingInputMode === 'bottom-sheet'
+        ? mergeToolingOptions(bottomSheetPool, selectedToolingSnapshot)
+        : mergedToolingOptions,
+    [
+      bottomSheetPool,
+      mergedToolingOptions,
+      selectedToolingSnapshot,
+      toolingInputMode,
+    ],
+  )
+
   const toolingSheetOptions = useMemo<MobileBottomSelectOption[]>(
     () => {
       if (toolingInputMode !== 'bottom-sheet') {
@@ -158,7 +184,7 @@ export default function ToolingStockOutForm({
       // pinyinReady 触发一次缓存就绪后的 keywords 重算，使拼音首字母即时生效
       void pinyinReady
 
-      return mergedToolingOptions.map(item => ({
+      return bottomSheetToolingOptions.map(item => ({
         value: item.id,
         label: `${item.tool_code} | ${item.tool_name}`,
         description: (
@@ -175,7 +201,7 @@ export default function ToolingStockOutForm({
         ]),
       }))
     },
-    [mergedToolingOptions, pinyinReady, toolingInputMode],
+    [bottomSheetToolingOptions, pinyinReady, toolingInputMode],
   )
 
   const currentToolingLabel = selectedTooling
@@ -296,7 +322,11 @@ export default function ToolingStockOutForm({
   }, [onToolingSelect, selectedToolingSnapshot])
 
   const handleToolingChange = (toolingId: string) => {
-    const nextSnapshot = mergedToolingOptions.find(
+    const candidateOptions
+      = toolingInputMode === 'bottom-sheet'
+        ? bottomSheetToolingOptions
+        : mergedToolingOptions
+    const nextSnapshot = candidateOptions.find(
       item => item.id === toolingId,
     )
     setSelectedToolingSnapshot(nextSnapshot)
@@ -350,13 +380,13 @@ export default function ToolingStockOutForm({
                     isAuditLocked
                     || lockTooling
                     || isSubmitting
-                    || mergedToolingOptions.length === 0
+                    || bottomSheetToolingOptions.length === 0
                   }
                   onClick={() => setIsToolingSheetOpen(true)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-left text-sm font-medium text-slate-900 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   {currentToolingLabel
-                    || (mergedToolingOptions.length > 0
+                    || (bottomSheetToolingOptions.length > 0
                       ? '请选择刀具资料'
                       : '暂无刀具资料，请先维护刀具资料')}
                 </button>

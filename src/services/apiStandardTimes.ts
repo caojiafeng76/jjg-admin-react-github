@@ -96,6 +96,7 @@ function applyStandardTimeFilters<
     not: (column: string, operator: string, value: null) => TQuery
     neq: (column: string, value: string) => TQuery
     gte: (column: string, value: string) => TQuery
+    lt: (column: string, value: string) => TQuery
     lte: (column: string, value: string) => TQuery
     eq: (column: string, value: string) => TQuery
   },
@@ -135,9 +136,12 @@ function applyStandardTimeFilters<
   }
 
   if (filters.updatedEndDate) {
-    nextQuery = nextQuery.lte(
+    nextQuery = nextQuery.lt(
       'updated_at',
-      dayjs(filters.updatedEndDate).endOf('day').toISOString(),
+      dayjs(filters.updatedEndDate)
+        .add(1, 'day')
+        .startOf('day')
+        .toISOString(),
     )
   }
 
@@ -258,120 +262,38 @@ export async function getStandardTimes({
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
 
-  const buildBaseQuery = () => {
-    return applyStandardTimeFilters(
-      supabase.from('process_standards').select('*'),
-      {
-        operation,
-        model,
-        partNo,
-        unmatchedOnly,
-        partNoOnly,
-        updatedStartDate,
-        updatedEndDate,
-        recordType,
-      },
-    )
-  }
-
-  const buildCountQuery = () => {
-    return applyStandardTimeFilters(
-      supabase
-        .from('process_standards')
-        .select('id', { count: 'exact', head: true }),
-      {
-        operation,
-        model,
-        partNo,
-        unmatchedOnly,
-        partNoOnly,
-        updatedStartDate,
-        updatedEndDate,
-        recordType,
-      },
-    )
-  }
-
-  let totalCountQuery = buildCountQuery()
-  let zeroCountQuery = buildCountQuery().eq('standard_seconds', 0)
+  let query = applyStandardTimeFilters(
+    supabase.from('process_standards').select('*', { count: 'exact' }),
+    {
+      operation,
+      model,
+      partNo,
+      unmatchedOnly,
+      partNoOnly,
+      updatedStartDate,
+      updatedEndDate,
+      recordType,
+    },
+  )
+    .order('is_zero_standard', { ascending: false })
+    .order('operation', { ascending: true })
+    .order('model', { ascending: true })
+    .order('id', { ascending: true })
+    .range(from, to)
 
   if (signal) {
-    totalCountQuery = totalCountQuery.abortSignal(signal)
-    zeroCountQuery = zeroCountQuery.abortSignal(signal)
+    query = query.abortSignal(signal)
   }
 
-  const [
-    { count: total, error: totalError },
-    { count: zeroCount, error: zeroCountError },
-  ] = await Promise.all([totalCountQuery, zeroCountQuery])
+  const { data, count, error } = await query
 
-  if (totalError || zeroCountError) {
-    throw handleApiError(totalError || zeroCountError, '获取成本核算列表失败')
-  }
-
-  const normalizedZeroCount = zeroCount || 0
-  const fetchTasks: Array<Promise<{ data: StandardTime[], error: unknown }>>
-    = []
-
-  if (from < normalizedZeroCount) {
-    fetchTasks.push(
-      (async () => {
-        let query = buildBaseQuery()
-          .eq('standard_seconds', 0)
-          .order('operation', { ascending: true })
-          .order('model', { ascending: true })
-          .range(from, Math.min(to, normalizedZeroCount - 1))
-
-        if (signal) {
-          query = query.abortSignal(signal)
-        }
-
-        const { data, error } = await query
-
-        return {
-          data: (data || []) as StandardTime[],
-          error,
-        }
-      })(),
-    )
-  }
-
-  if (to >= normalizedZeroCount) {
-    const nonZeroFrom = Math.max(0, from - normalizedZeroCount)
-    const nonZeroTo = to - normalizedZeroCount
-
-    fetchTasks.push(
-      (async () => {
-        let query = buildBaseQuery()
-          .gt('standard_seconds', 0)
-          .order('operation', { ascending: true })
-          .order('model', { ascending: true })
-          .range(nonZeroFrom, nonZeroTo)
-
-        if (signal) {
-          query = query.abortSignal(signal)
-        }
-
-        const { data, error } = await query
-
-        return {
-          data: (data || []) as StandardTime[],
-          error,
-        }
-      })(),
-    )
-  }
-
-  const results = await Promise.all(fetchTasks)
-  const failed = results.find(result => result.error)
-
-  if (failed?.error) {
-    throw handleApiError(failed.error, '获取成本核算列表失败')
+  if (error) {
+    throw handleApiError(error, '获取成本核算列表失败')
   }
 
   return {
-    items: results.flatMap(result => result.data || []),
-    total: total || 0,
+    items: (data || []) as StandardTime[],
+    total: count || 0,
   }
 }
 
@@ -574,14 +496,15 @@ export async function getAllStandardTimesForExport({
   updatedStartDate,
   updatedEndDate,
   recordType,
-}: StandardTimeFilters): Promise<StandardTime[]> {
+  signal,
+}: StandardTimeFilters & { signal?: AbortSignal }): Promise<StandardTime[]> {
   const PAGE_SIZE = 1000
   const rows: StandardTime[] = []
   let from = 0
 
   while (true) {
     const to = from + PAGE_SIZE - 1
-    const query = applyStandardTimeFilters(
+    let query = applyStandardTimeFilters(
       supabase.from('process_standards').select('*'),
       {
         operation,
@@ -594,10 +517,15 @@ export async function getAllStandardTimesForExport({
         recordType,
       },
     )
-      .order('standard_seconds', { ascending: true })
+      .order('is_zero_standard', { ascending: false })
       .order('operation', { ascending: true })
       .order('model', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
 
     const { data, error } = await query
 

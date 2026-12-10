@@ -1,5 +1,7 @@
 import type { ISyneySpec } from './types'
 import { handleApiError } from '@utils/errorHandler'
+import { escapeLikeLiteral } from '@/utils/postgrestFilters'
+import { chunkUniqueValues } from './chunkedQuery'
 import supabase from './supabase'
 
 export async function getSyneySpecs({
@@ -25,7 +27,7 @@ export async function getSyneySpecs({
       .order('PartNo')
 
     if (PartNo) {
-      query = query.ilike('PartNo', `%${PartNo}%`)
+      query = query.ilike('PartNo', `%${escapeLikeLiteral(PartNo)}%`)
     }
 
     const from = (page - 1) * pageSize
@@ -62,6 +64,7 @@ export async function getSyneySpecs({
         from === 0 ? { count: 'exact' } : undefined,
       )
       .order('PartNo')
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (signal) {
@@ -149,9 +152,11 @@ export async function updateSyneySpec(updates: Partial<ISyneySpec>) {
 }
 
 export async function deleteSyneySpecs(ids: number[]) {
-  const { error } = await supabase.from('syney-specs').delete().in('id', ids)
+  for (const chunk of chunkUniqueValues(ids)) {
+    const { error } = await supabase.from('syney-specs').delete().in('id', chunk)
 
-  if (error) {
-    throw handleApiError(error, '踏板规格删除失败')
+    if (error) {
+      throw handleApiError(error, '踏板规格删除失败')
+    }
   }
 }

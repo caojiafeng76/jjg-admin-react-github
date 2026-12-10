@@ -74,7 +74,7 @@ function normalizePayload(
     electricity_unit_price: Number(values.electricity_unit_price ?? 0),
     machine_value: Number(values.machine_value ?? 0),
     depreciation_years: Number(values.depreciation_years ?? 1),
-    annual_runtime_hours: Number(values.annual_runtime_hours ?? 0),
+    annual_runtime_hours: Number(values.annual_runtime_hours ?? 1),
     remark: normalizeOptionalText(values.remark),
   }
 }
@@ -136,6 +136,7 @@ export async function getMachineEquipmentMaintenances({
   const { data, error, count } = await query
     .order('updated_at', { ascending: false })
     .order('unified_device_no', { ascending: true })
+    .order('id', { ascending: true })
     .range(from, to)
 
   if (error) {
@@ -281,6 +282,7 @@ export async function getMachineEquipmentOptions(): Promise<MachineEquipmentOpti
   const { data, error } = await machineEquipmentMaintenancesTable()
     .select('id, unified_device_no, operation, machine_name')
     .order('unified_device_no', { ascending: true })
+    .order('id', { ascending: true })
 
   if (error) {
     throw handleApiError(error, '获取设备选项失败')

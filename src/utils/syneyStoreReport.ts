@@ -1,5 +1,6 @@
 import type { ISyneyItem, ISyneySpec } from '@/types'
 import { distinctItems, getItemsWithParamSpec } from '@utils/syney'
+import { roundDecimal, sumScaled } from '@/utils/numberPrecision'
 
 export interface SyneyStoreReportPayload {
   No: string
@@ -19,14 +20,14 @@ export function buildSyneyStoreReportPayload(
 
   const items = getItemsWithParamSpec(detailData, syneySpecs || [])
   const itemsDistinct = distinctItems(items as ISyneyItem[])
-  const TotalAmount = Math.round(
-    items.reduce((acc, item) => {
+  const TotalAmount = sumScaled(
+    items.map((item) => {
       const qty = item.Qty || 0
-      const unitPrice = Number(item.TaxUnitPrice?.toFixed(2) || 0)
-
-      return acc + qty * unitPrice
-    }, 0) * 100,
-  ) / 100
+      const unitPrice = roundDecimal(item.TaxUnitPrice || 0, 2)
+      return qty * unitPrice
+    }),
+    100,
+  )
 
   return {
     No,

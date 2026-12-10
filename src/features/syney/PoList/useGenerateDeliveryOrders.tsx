@@ -49,7 +49,13 @@ async function loadSafePartSources(poNos: string[]) {
         settings,
       ),
     )
-    sources.set(po.No, [...(sources.get(po.No) ?? []), ...sourceRows])
+    const existing = sources.get(po.No)
+    if (existing) {
+      existing.push(...sourceRows)
+    }
+    else {
+      sources.set(po.No, sourceRows)
+    }
   })
   return sources
 }

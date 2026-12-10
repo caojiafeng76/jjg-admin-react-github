@@ -30,9 +30,8 @@ function EmployeeDetailPanel({
 }) {
   const { data: allPermissions = [], isLoading: loadingAllPerms }
     = useAllPermissions()
-  const { data: rolePermissionIds = [] } = useRolePermissionIds(
-    employee.role ?? 'employee',
-  )
+  const { data: rolePermissionIds = [], isLoading: loadingRolePerms }
+    = useRolePermissionIds(employee.role)
   const { data: userOverrides = [], isLoading: loadingOverrides }
     = useUserPermissionOverrides(employee.id)
   const {
@@ -49,7 +48,7 @@ function EmployeeDetailPanel({
         allPermissions={allPermissions}
         rolePermissionIds={rolePermissionIds}
         userOverrides={userOverrides}
-        loadingPerms={loadingAllPerms || loadingOverrides}
+        loadingPerms={loadingAllPerms || loadingOverrides || loadingRolePerms}
         saving={saving}
         onSave={overrides =>
           updateOverrides({ employeeId: employee.id, overrides })}

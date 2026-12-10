@@ -555,6 +555,10 @@ export function filterMenuByPermissions(
 
     // 有子菜单
     if (item.children && item.children.length > 0) {
+      // 父分组有 permission 时先短路检查，避免无权限还遍历整棵子树
+      if (item.permission && !can(item.permission))
+        continue
+
       const filteredChildren = filterMenuByPermissions(
         item.children,
         can,
@@ -562,9 +566,6 @@ export function filterMenuByPermissions(
       )
       // 子项全被过滤掉 → 隐藏父分组
       if (filteredChildren.length === 0)
-        continue
-      // 父分组有 permission → 需要额外检查（并存期保留：permission 不存在或有权限）
-      if (item.permission && !can(item.permission))
         continue
 
       result.push({
@@ -595,6 +596,48 @@ export function filterMenuByPermissions(
   return result
 }
 
+interface MenuNodeWithChildren {
+  key?: React.Key
+  children?: unknown[]
+}
+
+function buildAncestorKeysMap(
+  nodes: ReadonlyArray<MenuItemDef | MenuItemBase>,
+  ancestors: readonly string[] = [],
+  map = new Map<string, string[]>(),
+): Map<string, string[]> {
+  for (const rawNode of nodes) {
+    if (!rawNode || typeof rawNode !== 'object') {
+      continue
+    }
+
+    const node = rawNode as MenuNodeWithChildren
+    const nodeKey = node.key !== undefined && node.key !== null ? String(node.key) : ''
+    if (nodeKey) {
+      map.set(nodeKey, [...ancestors])
+    }
+
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      const nextAncestors = nodeKey ? [...ancestors, nodeKey] : ancestors
+      buildAncestorKeysMap(
+        node.children as ReadonlyArray<MenuItemDef | MenuItemBase>,
+        nextAncestors,
+        map,
+      )
+    }
+  }
+
+  return map
+}
+
+export const ANCESTOR_KEYS_MAP: ReadonlyMap<string, readonly string[]>
+  = buildAncestorKeysMap(allMenuItems)
+
+const filteredAncestorCache = new WeakMap<
+  readonly MenuItemBase[],
+  ReadonlyMap<string, string[]>
+>()
+
 // ----------------------------------------------------------------
 // findAncestorMenuKeys：找出菜单项的祖先分组 key 链（支持多级）
 // 例：'jintan-parts-data' → ['jintan', 'jintan-parts']
@@ -603,24 +646,15 @@ export function findAncestorMenuKeys(
   menuKey: string,
   menuItems: MenuItemBase[],
 ): string[] {
-  for (const item of menuItems) {
-    if (
-      !item
-      || !('children' in item)
-      || !item.children
-      || item.children.length === 0
-    ) {
-      continue
-    }
-
-    if (item.children.some((child: MenuItemBase) => child?.key === menuKey)) {
-      return item.key ? [item.key as string] : []
-    }
-
-    const nestedKeys = findAncestorMenuKeys(menuKey, item.children)
-    if (nestedKeys.length > 0) {
-      return item.key ? [item.key as string, ...nestedKeys] : nestedKeys
-    }
+  if (!ANCESTOR_KEYS_MAP.has(menuKey) && menuItems.length === 0) {
+    return []
   }
-  return []
+
+  let index = filteredAncestorCache.get(menuItems)
+  if (!index) {
+    index = buildAncestorKeysMap(menuItems)
+    filteredAncestorCache.set(menuItems, index)
+  }
+
+  return index.get(menuKey) ?? []
 }

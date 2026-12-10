@@ -7,6 +7,7 @@ import {
   getInventoryBreakdownText,
   renderInventoryQuantityCell,
   renderJobOutputCell,
+  renderReworkRepairStatus,
 } from './dashboardRenderUtils'
 
 afterEach(cleanup)
@@ -109,5 +110,26 @@ describe('renderInventoryQuantityCell', () => {
   it('renders "-" for zero inventory', () => {
     render(<>{renderInventoryQuantityCell(makeInventoryRecord(0))}</>)
     expect(screen.getByText('-')).toBeTruthy()
+  })
+})
+
+describe('renderReworkRepairStatus', () => {
+  it('maps semantic color keys onto StatusPill tones', () => {
+    render(
+      <>
+        {renderReworkRepairStatus({
+          totalQuantity: 4,
+          pendingWorkshopCount: 0,
+          pendingProductionCount: 2,
+          pendingTechnicalCount: 1,
+          pendingQualityCount: 0,
+          completedCount: 1,
+        })}
+      </>,
+    )
+
+    expect(screen.getByText('待生产部确认 2').className).toContain('bg-primary/10')
+    expect(screen.getByText('待技术部确认 1').className).toContain('bg-warning/10')
+    expect(screen.getByText('已完成 1').className).toContain('bg-success/10')
   })
 })

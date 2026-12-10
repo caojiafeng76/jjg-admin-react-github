@@ -10,6 +10,7 @@ import { useCallback, useMemo, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
 import { useAllEmployees } from '@/features/workshop/EmployeeList/useEmployees'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { getQualityIssueRecordsForExport } from '@/services/apiQualityIssueRecords'
 import AddButton from '@/ui/AddButton'
@@ -57,6 +58,8 @@ export default function QualityIssueRecordPage() {
   const [searchParams, setSearchParams]
     = useState<QualityIssueRecordSearchParams>({})
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [orderSearchKeyword, setOrderSearchKeyword] = useState('')
+  const debouncedOrderSearchKeyword = useDebouncedValue(orderSearchKeyword, 300)
   const [formError, setFormError] = useState<unknown>(null)
   const [isExporting, setIsExporting] = useState(false)
   const [editingRecord, setEditingRecord] = useState<QualityIssueRecord | null>(
@@ -64,8 +67,11 @@ export default function QualityIssueRecordPage() {
   )
 
   const { data: employees = [] } = useAllEmployees()
-  const { data: orderOptions = [], isLoading: isLoadingOrders }
-    = useQualityIssueRecordOrderOptions(isModalOpen)
+  const { data: orderOptions = [], isFetching: isLoadingOrders }
+    = useQualityIssueRecordOrderOptions({
+      enabled: isModalOpen,
+      keyword: debouncedOrderSearchKeyword,
+    })
   const { data, isLoading, error, refetch } = useQualityIssueRecordList({
     page,
     pageSize,
@@ -86,6 +92,7 @@ export default function QualityIssueRecordPage() {
   const openCreateModal = useCallback(() => {
     setEditingRecord(null)
     setFormError(null)
+    setOrderSearchKeyword('')
     setIsModalOpen(true)
   }, [])
 
@@ -101,6 +108,7 @@ export default function QualityIssueRecordPage() {
 
       setEditingRecord(targetRecord)
       setFormError(null)
+      setOrderSearchKeyword('')
       setIsModalOpen(true)
     },
     [message, records, selectedRowKeys],
@@ -110,6 +118,7 @@ export default function QualityIssueRecordPage() {
     setIsModalOpen(false)
     setEditingRecord(null)
     setFormError(null)
+    setOrderSearchKeyword('')
   }, [])
 
   const handleSearch = useCallback(
@@ -352,6 +361,7 @@ export default function QualityIssueRecordPage() {
         initialValues={editingRecord}
         loadingOrders={isLoadingOrders}
         onCancel={handleCloseModal}
+        onOrderSearch={setOrderSearchKeyword}
         onSubmit={handleSubmit}
         open={isModalOpen}
         orderOptions={orderOptions}

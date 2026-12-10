@@ -14,10 +14,12 @@ export function getPackagingSurfaceTreatment(
 export function getPackagingDefectiveWeight(
   row: PackagingDashboardWorkOrderRow,
 ) {
-  const defectiveWeight = Number(row.defective_weight_kg)
-
-  if (Number.isFinite(defectiveWeight)) {
-    return defectiveWeight
+  const rawWeight = row.defective_weight_kg as unknown
+  if (rawWeight !== null && rawWeight !== undefined && rawWeight !== '') {
+    const defectiveWeight = Number(rawWeight)
+    if (Number.isFinite(defectiveWeight)) {
+      return defectiveWeight
+    }
   }
 
   const defectiveQuantity = Number(row.defective_quantity) || 0
@@ -54,11 +56,11 @@ export function buildPackagingProductionDetailsForDashboard(
   >()
 
   for (const row of rows) {
-    const workDate = row.work_date || ''
-    const productModel = row.product_model || ''
-    const projectNo = row.project_no || ''
+    const workDate = (row.work_date || '').trim()
+    const productModel = (row.product_model || '').trim()
+    const projectNo = (row.project_no || '').trim()
     const lengthMm = Number(row.length_mm) || 0
-    const surfaceTreatment = getPackagingSurfaceTreatment(row)
+    const surfaceTreatment = getPackagingSurfaceTreatment(row).trim()
     const weightPerMeterKg = Number(row.weight_per_meter_kg) || 0
     const key = [
       workDate,
@@ -67,7 +69,7 @@ export function buildPackagingProductionDetailsForDashboard(
       lengthMm,
       surfaceTreatment,
       weightPerMeterKg,
-    ].join('|')
+    ].join('\u0000')
     const current = grouped.get(key) ?? {
       createdAt: workDate,
       defectReasons: new Set<string>(),

@@ -17,14 +17,16 @@ type SummaryFilters = Omit<
   'page' | 'pageSize' | 'machineEquipmentId'
 >
 
-const DEFAULT_FILTERS: SummaryFilters = {
-  dateFrom: dayjs().subtract(30, 'day').format('YYYY-MM-DD'),
-  dateTo: dayjs().format('YYYY-MM-DD'),
+function createDefaultMachineRuntimeFilters(): SummaryFilters {
+  return {
+    dateFrom: dayjs().subtract(30, 'day').format('YYYY-MM-DD'),
+    dateTo: dayjs().format('YYYY-MM-DD'),
+  }
 }
 
 export default function MachineRuntime() {
   const [summaryFilters, setSummaryFilters]
-    = useState<SummaryFilters>(DEFAULT_FILTERS)
+    = useState<SummaryFilters>(createDefaultMachineRuntimeFilters)
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(
     null,
   )
@@ -79,7 +81,7 @@ export default function MachineRuntime() {
 
   const handleReset = () => {
     startTransition(() => {
-      setSummaryFilters(DEFAULT_FILTERS)
+      setSummaryFilters(createDefaultMachineRuntimeFilters())
       setSelectedMachineId(null)
       setDetailPage(1)
     })

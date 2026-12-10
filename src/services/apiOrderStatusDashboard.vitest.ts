@@ -510,4 +510,99 @@ describe('inventory calculations', () => {
     expect(result.items[0]?.jobOutputs.包装).toBe(50)
     expect(result.items[0]?.productionDetails).toHaveLength(1)
   })
+
+  it('computes fallback defective weight when defective_weight_kg is null and merges details in descending date order', async () => {
+    const details = buildPackagingProductionDetailsForDashboard([
+      {
+        id: 'pkg-null-weight',
+        work_date: '2026-11-02',
+        employee_name: '赵六',
+        project_no: ' 26110101-02 ',
+        product_model: ' M-200 ',
+        color_name: '黑色',
+        process_name: '',
+        length_mm: 1000,
+        part_no: 'P-2',
+        weight_per_meter_kg: 2,
+        quantity: 10,
+        defective_quantity: 3,
+        defective_weight_kg: null,
+        defect_reason: null,
+        standard_seconds: 15,
+        work_hours: 1,
+        extra_qualified_hours: 0,
+        remark: null,
+      },
+    ])
+
+    expect(details[0]?.defectHours).toBe(6)
+    expect(details[0]?.projectNo).toBe('26110101-02')
+
+    mockRpc.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 'order-merge-1',
+            project_no: '26110101-02',
+            productionRows: [
+              {
+                id: 'prod-new',
+                created_at: '2026-11-03T08:00:00.000Z',
+                data_category: 'A',
+                operation: 'CNC',
+                product_model: 'M-200',
+                qualified_quantity: 10,
+                production_orders: { order_date: '2026-11-03', shift: '白班', work_hours: 1 },
+              },
+              {
+                id: 'prod-old',
+                created_at: '2026-11-01T08:00:00.000Z',
+                data_category: 'A',
+                operation: 'CNC',
+                product_model: 'M-200',
+                qualified_quantity: 5,
+                production_orders: { order_date: '2026-11-01', shift: '白班', work_hours: 1 },
+              },
+            ],
+          },
+        ],
+        packagingRows: [
+          {
+            id: 'pkg-mid',
+            work_date: '2026-11-02',
+            employee_name: '赵六',
+            project_no: '26110101-02',
+            product_model: 'M-200',
+            color_name: '黑色',
+            process_name: '',
+            length_mm: 1000,
+            part_no: 'P-2',
+            weight_per_meter_kg: 2,
+            quantity: 10,
+            defective_quantity: 0,
+            defective_weight_kg: 0,
+            defect_reason: null,
+            standard_seconds: 15,
+            work_hours: 1,
+            extra_qualified_hours: 0,
+            remark: null,
+          },
+        ],
+        total: 1,
+      },
+      error: null,
+    })
+
+    const result = await getOrderStatusDashboard({
+      page: 1,
+      pageSize: 20,
+      processRows: [],
+    })
+
+    expect(result.items[0]?.productionDetails.map(detail => detail.id)).toEqual([
+      'prod-new',
+      'packaging:pkg-mid',
+      'prod-old',
+    ])
+  })
 })

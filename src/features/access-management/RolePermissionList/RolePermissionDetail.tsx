@@ -10,7 +10,7 @@ import {
   Skeleton,
   Tooltip,
 } from 'antd'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import StatusPill from '@/ui/StatusPill'
 
 interface Props {
@@ -68,18 +68,22 @@ export default function RolePermissionDetail({
     return checkedIds.some(id => !localChecked.has(id))
   }, [localChecked, checkedIds])
 
-  // 按 module 分组
-  const grouped = useMemo(() => {
+  // 按 module 分组并预提取 permIds
+  const groupedModules = useMemo(() => {
     const map = new Map<string, PermissionRow[]>()
     for (const perm of allPermissions) {
       const list = map.get(perm.module) ?? []
       list.push(perm)
       map.set(perm.module, list)
     }
-    return map
+    return Array.from(map.entries()).map(([module, perms]) => ({
+      module,
+      perms,
+      permIds: perms.map(p => p.id),
+    }))
   }, [allPermissions])
 
-  const handleToggle = (permId: string, checked: boolean) => {
+  const handleToggle = useCallback((permId: string, checked: boolean) => {
     setLocalChecked((prev) => {
       const next = new Set(prev)
       if (checked)
@@ -87,15 +91,76 @@ export default function RolePermissionDetail({
       else next.delete(permId)
       return next
     })
-  }
+  }, [])
 
-  const handleModuleToggleAll = (permIds: string[], allChecked: boolean) => {
+  const handleModuleToggleAll = useCallback((permIds: string[], allChecked: boolean) => {
     setLocalChecked((prev) => {
       const next = new Set(prev)
       permIds.forEach(id => (allChecked ? next.delete(id) : next.add(id)))
       return next
     })
-  }
+  }, [])
+
+  const collapseItems = useMemo(
+    () =>
+      groupedModules.map(({ module, perms, permIds }) => {
+        let checkedCount = 0
+        for (const id of permIds) {
+          if (localChecked.has(id)) {
+            checkedCount += 1
+          }
+        }
+        const allChecked = checkedCount === permIds.length
+        const indeterminate = checkedCount > 0 && !allChecked
+
+        return {
+          key: module,
+          label: (
+            <div className="flex items-center gap-3">
+              <Checkbox
+                checked={allChecked}
+                indeterminate={indeterminate}
+                onChange={() => handleModuleToggleAll(permIds, allChecked)}
+                onClick={e => e.stopPropagation()}
+              />
+              <span className="font-medium">{module}</span>
+              <span className="text-xs text-slate-400 dark:text-slate-500">
+                {checkedCount}/{permIds.length}
+              </span>
+            </div>
+          ),
+          children: (
+            <div className="grid gap-2 pl-6">
+              {perms.map(perm => (
+                <div
+                  key={perm.id}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <Checkbox
+                    checked={localChecked.has(perm.id)}
+                    onChange={e => handleToggle(perm.id, e.target.checked)}
+                  >
+                    <span className="text-sm">{perm.label}</span>
+                    <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">
+                      ({perm.key})
+                    </span>
+                  </Checkbox>
+                  <div className="flex gap-1.5">
+                    <StatusPill tone="neutral">
+                      {SCOPE_LABELS[perm.scope] ?? perm.scope}
+                    </StatusPill>
+                    <StatusPill tone={SURFACE_TONES[perm.surface] ?? 'neutral'}>
+                      {perm.surface}
+                    </StatusPill>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ),
+        }
+      }),
+    [groupedModules, handleModuleToggleAll, handleToggle, localChecked],
+  )
 
   const handleSave = () => {
     modal.confirm({
@@ -115,59 +180,6 @@ export default function RolePermissionDetail({
     return <Empty description="暂无权限数据" />
   }
 
-  const collapseItems = Array.from(grouped.entries()).map(([module, perms]) => {
-    const permIds = perms.map(p => p.id)
-    const checkedCount = permIds.filter(id => localChecked.has(id)).length
-    const allChecked = checkedCount === permIds.length
-    const indeterminate = checkedCount > 0 && !allChecked
-
-    return {
-      key: module,
-      label: (
-        <div className="flex items-center gap-3">
-          <Checkbox
-            checked={allChecked}
-            indeterminate={indeterminate}
-            onChange={() => handleModuleToggleAll(permIds, allChecked)}
-            onClick={e => e.stopPropagation()}
-          />
-          <span className="font-medium">{module}</span>
-          <span className="text-xs text-slate-400 dark:text-slate-500">
-            {checkedCount}/{permIds.length}
-          </span>
-        </div>
-      ),
-      children: (
-        <div className="grid gap-2 pl-6">
-          {perms.map(perm => (
-            <div
-              key={perm.id}
-              className="flex items-center justify-between gap-2"
-            >
-              <Checkbox
-                checked={localChecked.has(perm.id)}
-                onChange={e => handleToggle(perm.id, e.target.checked)}
-              >
-                <span className="text-sm">{perm.label}</span>
-                <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">
-                  ({perm.key})
-                </span>
-              </Checkbox>
-              <div className="flex gap-1.5">
-                <StatusPill tone="neutral">
-                  {SCOPE_LABELS[perm.scope] ?? perm.scope}
-                </StatusPill>
-                <StatusPill tone={SURFACE_TONES[perm.surface] ?? 'neutral'}>
-                  {perm.surface}
-                </StatusPill>
-              </div>
-            </div>
-          ))}
-        </div>
-      ),
-    }
-  })
-
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
@@ -176,11 +188,11 @@ export default function RolePermissionDetail({
             已选 {localChecked.size} / {allPermissions.length} 项权限
           </span>
           <span className="text-xs text-slate-400 dark:text-slate-500">
-            {grouped.size} 个模块，展开 {activeKeys.length}
+            {groupedModules.length} 个模块，展开 {activeKeys.length}
           </span>
           <Tooltip
             title={
-              activeKeys.length === grouped.size
+              activeKeys.length === groupedModules.length
                 ? '收起全部模块'
                 : '展开全部模块'
             }
@@ -189,7 +201,7 @@ export default function RolePermissionDetail({
               type="link"
               size="small"
               icon={
-                activeKeys.length === grouped.size
+                activeKeys.length === groupedModules.length
                   ? (
                       <ChevronDownIcon className="size-4" />
                     )
@@ -199,12 +211,12 @@ export default function RolePermissionDetail({
               }
               onClick={() =>
                 setActiveKeys(
-                  activeKeys.length === grouped.size
+                  activeKeys.length === groupedModules.length
                     ? []
-                    : Array.from(grouped.keys()),
+                    : groupedModules.map(group => group.module),
                 )}
             >
-              {activeKeys.length === grouped.size ? '收起全部' : '展开全部'}
+              {activeKeys.length === groupedModules.length ? '收起全部' : '展开全部'}
             </Button>
           </Tooltip>
         </div>

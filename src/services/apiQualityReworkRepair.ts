@@ -1,4 +1,6 @@
+import type { SalesOrderProjectOptionQueryInput } from './salesOrderProjectOptions'
 import { handleApiError } from '@/utils/errorHandler'
+import { fetchRemoteSalesOrderProjectOptions } from './salesOrderProjectOptions'
 import supabase from './supabase'
 
 export const QUALITY_REWORK_REPAIR_CATEGORIES = [
@@ -252,61 +254,32 @@ export async function getQualityReworkRepairList({
   }
 }
 
-// PostgREST 默认 db-max-rows 为 1000，选项查询必须按此大小分页循环拉取
-const QUALITY_ORDER_OPTIONS_PAGE_SIZE = 1000
-
 export async function getQualityReworkRepairOrderOptions(
-  signal?: AbortSignal,
+  input?: SalesOrderProjectOptionQueryInput,
 ) {
-  const optionMap = new Map<string, QualityReworkRepairOrderOption>()
-  let from = 0
-
-  while (true) {
-    const to = from + QUALITY_ORDER_OPTIONS_PAGE_SIZE - 1
-    let query = supabase
+  return fetchRemoteSalesOrderProjectOptions({
+    initialQuery: supabase
       .from('v_sales_order_project_options')
       .select(
         'project_no, product_model, length_mm, material_code, customer, customer_model',
-      )
-      .order('created_at', { ascending: false })
-      .order('project_no', { ascending: true })
-      .range(from, to)
-
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error) {
-      throw handleApiError(error, '获取订单项目号选项失败')
-    }
-
-    for (const item of data || []) {
-      const projectNo = item.project_no?.trim()
-
-      if (!projectNo || optionMap.has(projectNo)) {
-        continue
-      }
-
-      optionMap.set(projectNo, {
-        project_no: projectNo,
-        product_model: item.product_model,
-        length_mm: item.length_mm,
-        material_code: item.material_code,
-        customer: item.customer,
-        customer_model: item.customer_model,
-      })
-    }
-
-    if ((data || []).length < QUALITY_ORDER_OPTIONS_PAGE_SIZE)
-      break
-    from += QUALITY_ORDER_OPTIONS_PAGE_SIZE
-  }
-
-  return Array.from(optionMap.values()).sort((left, right) =>
-    left.project_no.localeCompare(right.project_no),
-  )
+      ),
+    input,
+    searchColumns: [
+      'project_no',
+      'product_model',
+      'customer_model',
+      'customer',
+      'material_code',
+    ],
+    mapRow: (item, projectNo): QualityReworkRepairOrderOption => ({
+      project_no: projectNo,
+      product_model: item.product_model,
+      length_mm: item.length_mm,
+      material_code: item.material_code,
+      customer: item.customer,
+      customer_model: item.customer_model,
+    }),
+  })
 }
 
 export async function getNextQualityReworkRepairDocumentNo() {

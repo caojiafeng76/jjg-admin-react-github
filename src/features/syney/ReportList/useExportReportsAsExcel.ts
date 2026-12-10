@@ -3,9 +3,11 @@ import {
   centerAllCells,
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
+  toUniqueExcelSheetName,
 } from '@utils/excelStyleUtils'
 import dayjs from 'dayjs'
 import { useState } from 'react'
+import { sumScaled } from '@/utils/numberPrecision'
 
 import { useTableSelection } from '../useTableSelection'
 import { useFetchSelectedReports } from './useFetchSelectedReports'
@@ -42,6 +44,7 @@ export function useExportReportsAsExcel() {
 
       const wb = utils.book_new()
       const totalData: { 序号: string, 入库单号: string, 金额: number }[] = []
+      const usedSheetNames = new Set<string>()
 
       selectedMap.forEach((data, No) => {
         totalData.push({
@@ -65,46 +68,54 @@ export function useExportReportsAsExcel() {
         // 创建二维数组用于样式设置
         if (excelData.length > 0) {
           const headers = Object.keys(excelData[0])
-          const data = [
+          const sheetRows = [
             headers,
             ...excelData.map(row =>
               headers.map(h => row[h as keyof (typeof excelData)[0]]),
             ),
           ]
-          const ws = utils.aoa_to_sheet(data)
+          const ws = utils.aoa_to_sheet(sheetRows)
           // 自动调整列宽
-          autoFitColumnWidths(ws, data)
+          autoFitColumnWidths(ws, sheetRows)
           // 设置行高
-          setRowHeight(ws, 20, data.length)
+          setRowHeight(ws, 20, sheetRows.length)
           // 居中显示
-          centerAllCells(ws, data)
-          utils.book_append_sheet(wb, ws, No)
+          centerAllCells(ws, sheetRows)
+          utils.book_append_sheet(
+            wb,
+            ws,
+            toUniqueExcelSheetName(No, usedSheetNames),
+          )
         }
       })
 
       totalData.push({
         序号: '*',
         入库单号: '合计',
-        金额: totalData.reduce((acc, cur) => acc + cur.金额, 0),
+        金额: sumScaled(totalData.map(item => item.金额), 100),
       })
 
       // 创建二维数组用于样式设置
       if (totalData.length > 0) {
         const headers = Object.keys(totalData[0])
-        const data = [
+        const sheetRows = [
           headers,
           ...totalData.map(row =>
             headers.map(h => row[h as keyof (typeof totalData)[0]]),
           ),
         ]
-        const summaryWs = utils.aoa_to_sheet(data)
+        const summaryWs = utils.aoa_to_sheet(sheetRows)
         // 自动调整列宽
-        autoFitColumnWidths(summaryWs, data)
+        autoFitColumnWidths(summaryWs, sheetRows)
         // 设置行高
-        setRowHeight(summaryWs, 20, data.length)
+        setRowHeight(summaryWs, 20, sheetRows.length)
         // 居中显示
-        centerAllCells(summaryWs, data)
-        utils.book_append_sheet(wb, summaryWs, '汇总')
+        centerAllCells(summaryWs, sheetRows)
+        utils.book_append_sheet(
+          wb,
+          summaryWs,
+          toUniqueExcelSheetName('汇总', usedSheetNames),
+        )
       }
 
       writeFile(

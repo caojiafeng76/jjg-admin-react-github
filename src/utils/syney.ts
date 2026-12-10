@@ -1,10 +1,10 @@
 import type { ISyneyItem, ISyneySpec } from '@/types'
+import { roundDecimal } from './numberPrecision'
+import { SYNEY_MODEL_REGEX } from './syneyOrderDefaults'
 
-// 正则表达式常量,避免重复创建
-const LENGTH_PATTERN = /(?:L1=|L=)(\d+)/g
-const L_PATTERN = /L=(\d+)/i // 匹配 L=数字
-const L1_PATTERN = /L1=(\d+)/i // 匹配 L1=数字
-const MODEL_PATTERN = /(1000型?|800型?|600型?)/ // 允许没有"型"的写法
+// 正则表达式常量,避免重复创建（带边界与小数支持）
+const L_PATTERN = /(?<![A-Z0-9])L=(\d+(?:\.\d+)?)/i
+const L1_PATTERN = /(?<![A-Z0-9])L1=(\d+(?:\.\d+)?)/i
 const MM_NUMBER_PATTERN = /(\d+(?:\.\d+)?)\s*mm/i
 
 // 基于型号的默认规格宽度映射
@@ -16,6 +16,7 @@ const MODEL_BASE_WIDTH_MAP: Record<string, number> = {
 
 // 备注中提取宽度的正则
 const WIDTH_PATTERN = /宽[=：:\s]*(\d+(?:\.\d+)?)/
+const ORDER_CODE_PREFIX_PATTERN = /[A-Z]{2}[A-Z0-9-]*/gi
 const NUMBER_FALLBACK_PATTERN = /(\d+(?:\.\d+)?)/ // 兜底提取数字
 
 /**
@@ -73,12 +74,12 @@ export function inferParamSpecFromRemark(item: ISyneyItem): {
   }
 
   const combined = `${item.Spec || ''} ${item.Remark || ''}`
-  const modelMatch = combined.match(MODEL_PATTERN)
+  const modelMatch = combined.match(SYNEY_MODEL_REGEX)
   if (!modelMatch) {
     return { paramSpec: null, inferred: false }
   }
 
-  const model = modelMatch[1].includes('型') ? modelMatch[1] : `${modelMatch[1]}型`
+  const model = `${modelMatch[1]}型`
   const baseWidth = MODEL_BASE_WIDTH_MAP[model]
   if (!baseWidth) {
     return { paramSpec: null, inferred: false }
@@ -103,23 +104,18 @@ export function inferParamSpecFromRemark(item: ISyneyItem): {
   const mmMatch = !widthMatch ? remark.match(MM_NUMBER_PATTERN) : null
 
   // 再尝试 L1 / L（单个值）
-  let lengthMatchValue: string | undefined
-  if (!widthMatch && !mmMatch) {
-    if (lengths) {
-      lengthMatchValue = lengths.L || lengths.L1
-    }
-    else {
-      LENGTH_PATTERN.lastIndex = 0
-      const lengthMatch = LENGTH_PATTERN.exec(remark)
-      lengthMatchValue = lengthMatch?.[1]
-    }
-  }
+  const lengthMatchValue
+    = !widthMatch && !mmMatch && lengths
+      ? (lengths.L || lengths.L1)
+      : undefined
 
-  // 最后兜底数字匹配（避免过早匹配订单号中的小数字）
-  const fallbackMatch
-    = !widthMatch && !mmMatch && !lengthMatchValue
-      ? remark.match(NUMBER_FALLBACK_PATTERN)
-      : null
+  // 最后兜底数字匹配：先剥离单号/字母前缀编号，避免从 XNJD-FZ26-... 提取出 26
+  const strippedRemark = !widthMatch && !mmMatch && !lengthMatchValue
+    ? remark.replace(ORDER_CODE_PREFIX_PATTERN, ' ')
+    : ''
+  const fallbackMatch = strippedRemark
+    ? strippedRemark.match(NUMBER_FALLBACK_PATTERN)
+    : null
 
   const remarkWidth
     = widthMatch?.[1] || mmMatch?.[1] || lengthMatchValue || fallbackMatch?.[1]
@@ -143,18 +139,38 @@ export function inferParamSpecFromRemark(item: ISyneyItem): {
  * @param specs - 规格列表,包含物品的零件号和参数规格。
  * @returns 返回一个包含参数规格的物品列表,每个物品都包含计算后的总价和其他详细信息。
  */
+const specMapCache = new WeakMap<
+  ISyneySpec[],
+  { sourceLength: number, map: Map<string, string | null> }
+>()
+
+function getSpecLookupMap(specs: ISyneySpec[]): Map<string, string | null> {
+  const cached = specMapCache.get(specs)
+  if (cached && cached.sourceLength === specs.length) {
+    return cached.map
+  }
+
+  const map = new Map<string, string | null>()
+  for (const spec of specs) {
+    const trimmedPartNo = spec.PartNo?.trim()
+    if (trimmedPartNo) {
+      map.set(trimmedPartNo, spec.ParamSpec)
+    }
+  }
+  specMapCache.set(specs, { sourceLength: specs.length, map })
+  return map
+}
+
 export function getItemsWithParamSpec(
   items: ISyneyItem[],
   specs: ISyneySpec[],
 ) {
-  // 创建规格映射,用于 O(1) 查找零件号对应的参数规格
-  const specMap = new Map<string | null, string | null>(
-    specs.map(spec => [spec.PartNo, spec.ParamSpec]),
-  )
+  // 缓存并在构建时 trim 件号，避免同一份 specs 跨组重复构建 O(G*S) Map
+  const specMap = getSpecLookupMap(specs)
 
-  // 遍历物品列表,生成带有参数规格的物品列表
   return items.map((item) => {
-    const baseParamSpec = specMap.get(item.PartNo)
+    const trimmedPartNo = item.PartNo?.trim() || ''
+    const baseParamSpec = trimmedPartNo ? specMap.get(trimmedPartNo) : undefined
     let paramSpec = baseParamSpec || ''
     let paramSpecInferred = false
 
@@ -173,13 +189,7 @@ export function getItemsWithParamSpec(
         paramSpec = `${lengths.L}*${lengths.L1}`
       }
       else {
-        // 保持原有占位符替换逻辑（仅单个长度值场景）
-        const singleLength
-          = lengths?.L || lengths?.L1 || (() => {
-            LENGTH_PATTERN.lastIndex = 0
-            const match = LENGTH_PATTERN.exec(item.Remark)
-            return match?.[1]
-          })()
+        const singleLength = lengths?.L || lengths?.L1
 
         if (singleLength) {
           paramSpec = baseParamSpec
@@ -189,23 +199,28 @@ export function getItemsWithParamSpec(
       }
     }
 
-    // 如果无法从规格库解析到参数规格,尝试根据备注推测
+    // 若前一步已推导出参数规格则直接沿用，不再重复正则推断；否则尝试从备注推断
     if (!paramSpec) {
-      const { paramSpec: inferredParamSpec, inferred }
-        = inferParamSpecFromRemark(item)
+      if (item.ParamSpecInferred && item.ParamSpec) {
+        paramSpec = item.ParamSpec
+        paramSpecInferred = true
+      }
+      else {
+        const { paramSpec: inferredParamSpec, inferred }
+          = inferParamSpecFromRemark(item)
 
-      if (inferredParamSpec) {
-        paramSpec = inferredParamSpec
-        paramSpecInferred = inferred
+        if (inferredParamSpec) {
+          paramSpec = inferredParamSpec
+          paramSpecInferred = inferred
+        }
       }
     }
 
     // 计算单价和总价
     const taxUnitPrice = item.TaxUnitPrice || 0
     const qty = item.Qty || 0
-    const roundedUnitPrice = Math.round(taxUnitPrice * 100) / 100
+    const roundedUnitPrice = roundDecimal(taxUnitPrice, 2)
 
-    // 返回带有参数规格的物品对象
     return {
       No: item.No,
       ParamSpec: paramSpec,
@@ -217,7 +232,7 @@ export function getItemsWithParamSpec(
       SONo: item.SONo,
       Spec: item.Spec,
       TaxUnitPrice: roundedUnitPrice,
-      TaxTotalPrice: qty * taxUnitPrice, // 使用原始单价计算总价以保持精度
+      TaxTotalPrice: roundDecimal(qty * taxUnitPrice, 2),
       Unit: item.Unit,
       PartCode: item.PartCode,
       PartModel: item.PartModel,
@@ -227,44 +242,40 @@ export function getItemsWithParamSpec(
 }
 
 /**
- * 对物品列表进行去重操作,合并相同 PartNo 和 TaxUnitPrice 的物品数量(Qty),并重新计算总价。
+ * 对物品列表进行去重操作,合并相同 PartNo 和 TaxUnitPrice 的物品数量(Qty),并重计算总价。
  * 返回去重后的物品列表。
  *
  * @param items - 物品列表,包含需要去重的物品信息。
  * @returns 返回去重后的物品列表,相同 PartNo 和 TaxUnitPrice 的物品数量会累加。
  */
 export function distinctItems(items: ISyneyItem[]): ISyneyItem[] {
-  // 使用 Map 来存储去重后的物品,key 为 PartNo 和 TaxUnitPrice 的组合
+  // 使用 \u0000 归一化键，避免连字符碰撞与浮点尾差导致错误拆分或合并
   const itemMap = new Map<string, ISyneyItem>()
 
   items.forEach((item) => {
-    // 生成唯一键,用于判断是否为相同物品
-    const key = `${item.PartNo}-${item.TaxUnitPrice}`
+    const unitPrice = item.TaxUnitPrice || 0
+    const normalizedPriceKey = roundDecimal(unitPrice, 4)
+    const key = `${(item.PartNo || '').trim()}\u0000${normalizedPriceKey}`
     const existingItem = itemMap.get(key)
 
     if (existingItem) {
-      // 合并相同物品的数量并重新计算总价
       const newQty = (existingItem.Qty || 0) + (item.Qty || 0)
-      const unitPrice = item.TaxUnitPrice || 0
 
       existingItem.Qty = newQty
-      existingItem.TaxTotalPrice = newQty * unitPrice
+      existingItem.TaxTotalPrice = roundDecimal(newQty * unitPrice, 2)
     }
     else {
-      // 添加新物品条目
       const qty = item.Qty || 0
-      const unitPrice = item.TaxUnitPrice || 0
 
       itemMap.set(key, {
         ...item,
         Qty: qty,
         TaxUnitPrice: unitPrice,
-        TaxTotalPrice: qty * unitPrice,
+        TaxTotalPrice: roundDecimal(qty * unitPrice, 2),
       })
     }
   })
 
-  // 将 Map 中的值转换为数组并返回
   return Array.from(itemMap.values())
 }
 
@@ -282,32 +293,11 @@ function extractArrayFromParsedJson(parsed: unknown): unknown[] | null {
 }
 
 function extractDataArray(jsonString: string) {
-  // 找到"data"键的起始位置
-  const dataKeyStart = jsonString.indexOf('data')
-  if (dataKeyStart === -1)
-    return ''
-
-  // 找到冒号:
-  const colonIndex = jsonString.indexOf(':', dataKeyStart)
-  if (colonIndex === -1)
-    return ''
-
-  // 跳过空白字符
-  let startIndex = colonIndex + 1
-  while (startIndex < jsonString.length && /\s/.test(jsonString[startIndex])) {
-    startIndex++
-  }
-
-  // 检查是否以[开始
-  if (jsonString[startIndex] !== '[')
-    return ''
-
-  // 跳过字符串字面量内的括号，避免备注中包含 "[" / "]" 时提前截断数组
-  let depth = 1
   let inString = false
+  let quoteChar = ''
   let escaped = false
 
-  for (let i = startIndex + 1; i < jsonString.length; i++) {
+  for (let i = 0; i < jsonString.length; i++) {
     const ch = jsonString[i]
 
     if (inString) {
@@ -317,25 +307,97 @@ function extractDataArray(jsonString: string) {
       else if (ch === '\\') {
         escaped = true
       }
-      else if (ch === '"') {
+      else if (ch === quoteChar) {
         inString = false
       }
       continue
     }
 
-    if (ch === '"') {
+    if (ch === '"' || ch === '\'') {
       inString = true
+      quoteChar = ch
+      continue
     }
-    else if (ch === '[') {
-      depth++
+
+    if (ch !== '{' && ch !== ',') {
+      continue
     }
-    else if (ch === ']') {
-      depth--
-      if (depth === 0) {
-        return jsonString.substring(startIndex, i + 1)
+
+    // 跳过属性分隔符后的空白字符，精确匹配属性键 data（而非 metadata/updateDate 前缀）
+    let keyPos = i + 1
+    while (keyPos < jsonString.length && /\s/.test(jsonString[keyPos])) {
+      keyPos++
+    }
+
+    let keyEnd = -1
+    const keyChar = jsonString[keyPos]
+    if ((keyChar === '"' || keyChar === '\'') && jsonString.startsWith(`data${keyChar}`, keyPos + 1)) {
+      keyEnd = keyPos + 6
+    }
+    else if (jsonString.startsWith('data', keyPos)) {
+      const afterKey = jsonString[keyPos + 4]
+      if (afterKey && /[\s:]/.test(afterKey)) {
+        keyEnd = keyPos + 4
       }
     }
+
+    if (keyEnd === -1) {
+      continue
+    }
+
+    while (keyEnd < jsonString.length && /\s/.test(jsonString[keyEnd])) {
+      keyEnd++
+    }
+    if (jsonString[keyEnd] !== ':') {
+      continue
+    }
+
+    let startIndex = keyEnd + 1
+    while (startIndex < jsonString.length && /\s/.test(jsonString[startIndex])) {
+      startIndex++
+    }
+    if (jsonString[startIndex] !== '[') {
+      continue
+    }
+
+    // 跳过字符串字面量内的括号，避免备注中包含 "[" / "]" 时提前截断数组
+    let depth = 1
+    let innerInString = false
+    let innerEscaped = false
+
+    for (let j = startIndex + 1; j < jsonString.length; j++) {
+      const innerChar = jsonString[j]
+
+      if (innerInString) {
+        if (innerEscaped) {
+          innerEscaped = false
+        }
+        else if (innerChar === '\\') {
+          innerEscaped = true
+        }
+        else if (innerChar === '"') {
+          innerInString = false
+        }
+        continue
+      }
+
+      if (innerChar === '"') {
+        innerInString = true
+      }
+      else if (innerChar === '[') {
+        depth++
+      }
+      else if (innerChar === ']') {
+        depth--
+        if (depth === 0) {
+          return jsonString.substring(startIndex, j + 1)
+        }
+      }
+    }
+
+    return ''
   }
+
   return ''
 }
 

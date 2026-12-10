@@ -17,15 +17,16 @@ interface Props {
   onReset: () => void
 }
 
+function createDefaultDateRange(): [dayjs.Dayjs, dayjs.Dayjs] {
+  return [dayjs().subtract(30, 'day'), dayjs()]
+}
+
 export default function MachineRuntimeSearch({ onSearch, onReset }: Props) {
   const [form] = Form.useForm()
 
   const initialValues = useMemo(
     () => ({
-      dateRange: [dayjs().subtract(30, 'day'), dayjs()] as [
-        dayjs.Dayjs,
-        dayjs.Dayjs,
-      ],
+      dateRange: createDefaultDateRange(),
     }),
     [],
   )
@@ -50,6 +51,7 @@ export default function MachineRuntimeSearch({ onSearch, onReset }: Props) {
 
   const handleReset = () => {
     form.resetFields()
+    form.setFieldValue('dateRange', createDefaultDateRange())
     onReset()
   }
 

@@ -282,16 +282,22 @@ async function registerChineseFont(doc: jsPDF): Promise<void> {
 }
 
 async function loadLogoDataUrl(): Promise<string | null> {
-  logoDataUrlPromise ??= fetch(LAYOUT.logoPath)
-    .then(async (response) => {
-      if (!response.ok) {
-        return null
-      }
+  if (!logoDataUrlPromise) {
+    logoDataUrlPromise = fetch(LAYOUT.logoPath)
+      .then(async (response) => {
+        if (!response.ok) {
+          logoDataUrlPromise = null
+          return null
+        }
 
-      const buffer = await response.arrayBuffer()
-      return `data:image/png;base64,${arrayBufferToBase64(buffer)}`
-    })
-    .catch(() => null)
+        const buffer = await response.arrayBuffer()
+        return `data:image/png;base64,${arrayBufferToBase64(buffer)}`
+      })
+      .catch(() => {
+        logoDataUrlPromise = null
+        return null
+      })
+  }
 
   return logoDataUrlPromise
 }
@@ -582,11 +588,24 @@ function fitLines(
 
 function trimTextToWidth(doc: jsPDF, text: string, maxWidth: number): string {
   const suffix = '...'
-  let value = text
-
-  while (value && doc.getTextWidth(`${value}${suffix}`) > maxWidth) {
-    value = value.slice(0, -1)
+  if (!text) {
+    return suffix
   }
 
-  return value ? `${value}${suffix}` : suffix
+  let low = 0
+  let high = text.length
+  let best = 0
+
+  while (low <= high) {
+    const mid = (low + high) >> 1
+    if (doc.getTextWidth(`${text.slice(0, mid)}${suffix}`) <= maxWidth) {
+      best = mid
+      low = mid + 1
+    }
+    else {
+      high = mid - 1
+    }
+  }
+
+  return best > 0 ? `${text.slice(0, best)}${suffix}` : suffix
 }

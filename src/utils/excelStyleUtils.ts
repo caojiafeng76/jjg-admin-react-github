@@ -235,3 +235,32 @@ export function applyRegisterSheetStyles(
 
   ws['!freeze'] = { xSplit: 0, ySplit: freezeYSplit }
 }
+
+const INVALID_EXCEL_SHEET_NAME_CHARS = /[:\\/?*[\]]/g
+const MAX_EXCEL_SHEET_NAME_LENGTH = 31
+
+/**
+ * 将原始工作表名称清理为符合 Excel 规范且在当前工作簿内唯一的名称（<= 31 字符、剔除非法符号、去重）。
+ */
+export function toUniqueExcelSheetName(
+  rawName: string | null | undefined,
+  usedNames: Set<string>,
+  fallback = 'Sheet',
+): string {
+  const sanitized = String(rawName ?? '')
+    .replace(INVALID_EXCEL_SHEET_NAME_CHARS, '_')
+    .replace(/^'+|'+$/g, '')
+    .trim()
+  const baseName = sanitized || fallback
+  let candidate = baseName.slice(0, MAX_EXCEL_SHEET_NAME_LENGTH)
+  let suffixIndex = 2
+
+  while (usedNames.has(candidate.toLowerCase())) {
+    const suffix = `_${suffixIndex}`
+    candidate = `${baseName.slice(0, MAX_EXCEL_SHEET_NAME_LENGTH - suffix.length)}${suffix}`
+    suffixIndex += 1
+  }
+
+  usedNames.add(candidate.toLowerCase())
+  return candidate
+}

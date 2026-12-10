@@ -61,3 +61,31 @@ export function mergeToolingOptions<T extends RemoteToolingOption>(
 
   return [...merged.values()]
 }
+
+export function mergeToolingOptionPool<T extends RemoteToolingOption>(
+  incomingOptions: readonly T[],
+  previousPool: readonly T[],
+  maxSize = 200,
+): T[] {
+  if (incomingOptions.length === 0) {
+    return previousPool.slice(0, maxSize)
+  }
+
+  const merged = new Map<string, T>()
+
+  for (const option of incomingOptions) {
+    merged.set(option.id, option)
+  }
+
+  for (const option of previousPool) {
+    if (merged.size >= maxSize) {
+      break
+    }
+
+    if (!merged.has(option.id)) {
+      merged.set(option.id, option)
+    }
+  }
+
+  return [...merged.values()]
+}

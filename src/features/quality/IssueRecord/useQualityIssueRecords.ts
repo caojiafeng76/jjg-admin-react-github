@@ -48,11 +48,19 @@ export function useQualityIssueRecord(id: string | undefined) {
   })
 }
 
-export function useQualityIssueRecordOrderOptions(enabled = true) {
+export function useQualityIssueRecordOrderOptions(
+  options?: boolean | { enabled?: boolean, keyword?: string },
+) {
+  const enabled = typeof options === 'boolean' ? options : (options?.enabled ?? true)
+  const keyword
+    = typeof options === 'boolean' ? '' : (options?.keyword?.trim() || '')
+
   return useQuery({
-    queryKey: [...SALES_ORDER_PROJECT_NOS_KEY, 'quality-issue'],
-    queryFn: ({ signal }) => getQualityIssueRecordOrderOptions(signal),
+    queryKey: [...SALES_ORDER_PROJECT_NOS_KEY, 'quality-issue', keyword],
+    queryFn: ({ signal }) =>
+      getQualityIssueRecordOrderOptions({ keyword, signal }),
     enabled,
+    placeholderData: keepPreviousData,
     // 订单项目号选项低变更，长 TTL 缓存；仅在弹窗开启时加载，常驻不轮询
     ...queryConfig.static,
   })

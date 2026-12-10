@@ -90,4 +90,15 @@ describe('西尼安全件规则缓存与方向正则匹配', () => {
     expect(cells.frontPlate).toEqual({ spec: '1325*400', qty: 1 })
     expect(cells.rearLower).toEqual({ spec: '1325*648', qty: 1 })
   })
+
+  it('按归一化后件号长度降序排序并忽略仅含符号的空规则', () => {
+    const settings: SyneySafePartRule[] = [
+      { part_no: ' *  ', name: '空通配', is_safe_part: true },
+      { part_no: ' **XN28 ', name: '带前缀星号短规则', is_safe_part: true },
+      { part_no: 'XN2808', name: '长归一化规则', is_safe_part: true },
+    ]
+
+    expect(findSafePartRule('OTHER999', settings)).toBeNull()
+    expect(findSafePartRule('XN2808AF', settings)?.name).toBe('长归一化规则')
+  })
 })

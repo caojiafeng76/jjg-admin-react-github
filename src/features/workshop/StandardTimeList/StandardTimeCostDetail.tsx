@@ -122,10 +122,10 @@ export default function StandardTimeCostDetail({ selectedRecord }: Props) {
             人工成本
           </div>
           <div className="text-lg font-bold text-slate-800 tabular-nums dark:text-slate-100">
-            {formatNumber(labor_cost)}
+            {formatNumber(labor_cost, 4)}
           </div>
           <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-            费率 {formatNumber(labor_rate)} × 系数 {formatNumber(labor_cost_coefficient)}
+            费率 {formatNumber(labor_rate, 4)} × 系数 {formatNumber(labor_cost_coefficient, 4)}
           </div>
         </div>
 
@@ -135,10 +135,10 @@ export default function StandardTimeCostDetail({ selectedRecord }: Props) {
             设备成本
           </div>
           <div className="text-lg font-bold text-slate-800 tabular-nums dark:text-slate-100">
-            {formatNumber(equipment_cost)}
+            {formatNumber(equipment_cost, 4)}
           </div>
           <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-            费率 {formatNumber(equipment_rate)}
+            费率 {formatNumber(equipment_rate, 4)}
           </div>
         </div>
 
@@ -148,10 +148,10 @@ export default function StandardTimeCostDetail({ selectedRecord }: Props) {
             刀具辅料
           </div>
           <div className="text-lg font-bold text-slate-800 tabular-nums dark:text-slate-100">
-            {formatNumber(tooling_consumable_cost)}
+            {formatNumber(tooling_consumable_cost, 4)}
           </div>
           <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-            刀具 {formatNumber(tool_rate)} + 切削液 {formatNumber(cutting_fluid_rate)} + 工装 {formatNumber(fixture_rate)}
+            刀具 {formatNumber(tool_rate, 4)} + 切削液 {formatNumber(cutting_fluid_rate, 4)} + 工装 {formatNumber(fixture_rate, 4)}
           </div>
         </div>
 
@@ -161,7 +161,7 @@ export default function StandardTimeCostDetail({ selectedRecord }: Props) {
             检验成本
           </div>
           <div className="text-lg font-bold text-slate-800 tabular-nums dark:text-slate-100">
-            {formatNumber(inspection_cost)}
+            {formatNumber(inspection_cost, 4)}
           </div>
           <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">
             检验工时 {inspection_seconds}s
@@ -177,7 +177,7 @@ export default function StandardTimeCostDetail({ selectedRecord }: Props) {
             单品分摊额
           </div>
           <div className="text-lg font-bold text-amber-700 tabular-nums dark:text-amber-300">
-            {formatNumber(overhead_cost)}
+            {formatNumber(overhead_cost, 4)}
           </div>
         </div>
 
@@ -187,7 +187,7 @@ export default function StandardTimeCostDetail({ selectedRecord }: Props) {
             合计成本
           </div>
           <div className="text-2xl font-bold text-indigo-700 tabular-nums dark:text-indigo-300">
-            {formatNumber(total_cost)}
+            {formatNumber(total_cost, 4)}
           </div>
         </div>
       </div>

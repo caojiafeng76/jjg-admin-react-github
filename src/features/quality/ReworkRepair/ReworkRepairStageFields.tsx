@@ -14,11 +14,13 @@ export const WorkshopFields = memo(({
   isLoadingOrderOptions,
   projectNoOptions,
   onProjectNoChange,
+  onProjectNoSearch,
 }: {
   isFetchingDocumentNo: boolean
   isLoadingOrderOptions: boolean
   projectNoOptions: ProjectNoSelectOption[]
   onProjectNoChange: (projectNo: string) => void
+  onProjectNoSearch?: (keyword: string) => void
 }) => {
   return (
     <>
@@ -44,7 +46,11 @@ export const WorkshopFields = memo(({
           rules={[{ required: true, message: '请选择项目号' }]}
         >
           <Select
-            showSearch={{ filterOption: filterProjectNoOption }}
+            showSearch={
+              onProjectNoSearch
+                ? { filterOption: false, onSearch: onProjectNoSearch }
+                : { filterOption: filterProjectNoOption }
+            }
             placeholder="请选择订单项目号"
             loading={isLoadingOrderOptions}
             options={projectNoOptions}

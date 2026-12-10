@@ -136,5 +136,12 @@ describe('exportShippingListAsExcel', () => {
       '',
       '厚度2~3mm~注意不要出现西尼',
     ])
+    const sheet = wb.Sheets['发货清单']
+    expect(sheet['!cols']).toHaveLength(8)
+    expect(sheet['!rows']).toEqual([
+      { hpt: 30, hpx: 30 },
+      { hpt: 28, hpx: 28 },
+      { hpt: 22, hpx: 22 },
+    ])
   })
 })

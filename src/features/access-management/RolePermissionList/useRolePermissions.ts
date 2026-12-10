@@ -13,10 +13,13 @@ export function useAllPermissions() {
   })
 }
 
-export function useRolePermissionIds(role: string) {
+export function useRolePermissionIds(role?: string | null) {
+  const normalizedRole = role?.trim() || ''
+
   return useQuery({
-    queryKey: ['role-permissions', role],
-    queryFn: () => getRolePermissionIds(role),
+    queryKey: ['role-permissions', normalizedRole],
+    queryFn: () => getRolePermissionIds(normalizedRole),
+    enabled: Boolean(normalizedRole),
     ...queryConfig.detail,
   })
 }

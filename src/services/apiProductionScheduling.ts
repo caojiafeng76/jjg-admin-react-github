@@ -10,14 +10,15 @@ import type { WorkshopOrder } from '@/features/workshop/OrderList'
 import dayjs from 'dayjs'
 import { normalizeWorkshopOrderStatus } from '@/features/workshop/OrderList/orderStatus'
 import { handleApiError } from '@/utils/errorHandler'
+import { escapeLikeLiteral } from '@/utils/postgrestFilters'
 import {
   buildOrIlikeFilter,
   normalizeSearchKeywords,
 } from '@/utils/searchKeywords'
 import {
   getMatchedDailyStandardCapacity,
-  getOrderScheduledQuantity,
   getOrderScheduleRows,
+  getScheduledQuantityFromRows,
   normalizeCapacityMatchText,
   normalizeDateText,
   normalizeNullableNumber,
@@ -28,6 +29,7 @@ import {
   roundQuantity,
   toQuantity,
 } from './apiProductionSchedulingCalculations'
+import { fetchAllByInChunks } from './chunkedQuery'
 import {
   isProductionSchedulingMaterialCode,
   PRODUCTION_SCHEDULING_MATERIAL_CODE_OR_FILTER,
@@ -169,10 +171,10 @@ async function fetchProcessStandardCapacityRows(
   orders: WorkshopOrder[],
   signal?: AbortSignal,
 ) {
-  const rows: ProcessStandardCapacityRow[] = []
   const models = Array.from(
     new Set(
       orders
+        .filter(order => toQuantity(order.capacity_per_day) <= 0)
         .map(order => normalizeCapacityMatchText(order.product_model))
         .filter(Boolean),
     ),
@@ -182,43 +184,36 @@ async function fetchProcessStandardCapacityRows(
     return []
   }
 
-  let from = 0
+  return fetchAllByInChunks<string, ProcessStandardCapacityRow>({
+    values: models,
+    pageSize: METRIC_PAGE_SIZE,
+    fetchChunkPage: async (chunk, from, to) => {
+      let query = supabase
+        .from('process_standards')
+        .select(
+          'record_type, model, length, part_no, operation, standard_seconds',
+        )
+        .in('model', chunk)
+        .in('record_type', ['A', 'B'])
+        .gt('standard_seconds', 0)
+        .order('record_type', { ascending: true })
+        .order('operation', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
 
-  while (true) {
-    const to = from + METRIC_PAGE_SIZE - 1
-    let query = supabase
-      .from('process_standards')
-      .select(
-        'record_type, model, length, part_no, operation, standard_seconds',
-      )
-      .in('model', models)
-      .in('record_type', ['A', 'B'])
-      .gt('standard_seconds', 0)
-      .order('record_type', { ascending: true })
-      .order('operation', { ascending: true })
-      .range(from, to)
+      if (signal) {
+        query = query.abortSignal(signal)
+      }
 
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
+      const { data, error } = await query
 
-    const { data, error } = await query
+      if (error) {
+        throw handleApiError(error, '获取成本核算标准产能失败')
+      }
 
-    if (error) {
-      throw handleApiError(error, '获取成本核算标准产能失败')
-    }
-
-    const pageRows = (data || []) as ProcessStandardCapacityRow[]
-    rows.push(...pageRows)
-
-    if (pageRows.length < METRIC_PAGE_SIZE) {
-      break
-    }
-
-    from += METRIC_PAGE_SIZE
-  }
-
-  return rows
+      return (data || []) as ProcessStandardCapacityRow[]
+    },
+  })
 }
 
 export async function getProductionSchedulingOrderStandardCapacity({
@@ -280,7 +275,7 @@ function applySchedulingFilters(
   }
 
   if (customer) {
-    query = query.ilike('customer', `%${customer}%`)
+    query = query.ilike('customer', `%${escapeLikeLiteral(customer)}%`)
   }
 
   if (lengthMm.length) {
@@ -334,6 +329,7 @@ export async function getProductionSchedulingOrders({
   let query = applySchedulingFilters(filters)
     .order('order_date', { ascending: false, nullsFirst: false })
     .order('project_no', { ascending: true })
+    .order('id', { ascending: true })
     .range(from, to)
 
   if (signal) {
@@ -369,11 +365,17 @@ export async function getProductionSchedulingOrders({
       const projectNo = order.project_no?.trim() || ''
       const orderQuantity = toQuantity(order.order_quantity)
       const processSchedules = getOrderScheduleRows(order)
-      const scheduledQuantity = getOrderScheduledQuantity(order)
-      const matchedDailyStandardCapacity = getMatchedDailyStandardCapacity({
-        order,
-        standardRows: standardCapacityRows,
-      })
+      const scheduledQuantity = getScheduledQuantityFromRows(
+        orderQuantity,
+        processSchedules,
+      )
+      const existingCapacity = toQuantity(order.capacity_per_day)
+      const matchedDailyStandardCapacity = existingCapacity > 0
+        ? null
+        : getMatchedDailyStandardCapacity({
+            order,
+            standardRows: standardCapacityRows,
+          })
       const remainingScheduleQuantity = Math.max(
         orderQuantity - scheduledQuantity,
         0,
@@ -389,7 +391,7 @@ export async function getProductionSchedulingOrders({
       return {
         ...order,
         capacity_per_day:
-          toQuantity(order.capacity_per_day) || matchedDailyStandardCapacity,
+          existingCapacity || matchedDailyStandardCapacity,
         process_schedules: processSchedules,
         total_pending_quantity: orderQuantity,
         scheduled_quantity: scheduledQuantity,
@@ -440,6 +442,7 @@ export async function getProductionSchedulingLengthOptions(
       .not('length_mm', 'is', null)
       .or(PRODUCTION_SCHEDULING_MATERIAL_CODE_OR_FILTER)
       .order('length_mm', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (signal) {

@@ -33,6 +33,7 @@ import SelectedSummaryBar from '@/ui/SelectedSummaryBar'
 import { TableState } from '@/ui/TableState'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
+import { sumScaled } from '@/utils/numberPrecision'
 import { jsonToArray } from '@/utils/syney'
 import { syneyKeys } from '../queryKeys'
 import TableSelectionProvider from '../TableSelectionProvider'
@@ -237,17 +238,21 @@ function ReportListContent() {
 
   const selectedCount = tableSelectedKeys.length
   const records = useMemo(() => reports || [], [reports])
-  const selectedAmount = useMemo(() => {
-    if (selectedCount === 0)
-      return 0
+  const { selectedAmount, matchedCount } = useMemo(() => {
+    if (selectedCount === 0) {
+      return { selectedAmount: 0, matchedCount: 0 }
+    }
     const keySet = new Set(tableSelectedKeys.map(k => String(k)))
-    let total = 0
+    const amounts: number[] = []
     for (const item of records) {
       if (keySet.has(String(item.No))) {
-        total += Number(item.TotalAmount || 0)
+        amounts.push(Number(item.TotalAmount || 0))
       }
     }
-    return total
+    return {
+      selectedAmount: sumScaled(amounts, 100),
+      matchedCount: amounts.length,
+    }
   }, [records, selectedCount, tableSelectedKeys])
 
   const { tableContainerRef, paginationRef, scrollY } = useTableHeight({
@@ -320,7 +325,7 @@ function ReportListContent() {
         ? (
             <SelectedSummaryBar
               selectedCount={selectedCount}
-              matchedCount={selectedCount}
+              matchedCount={matchedCount}
               stats={[
                 {
                   label: '选中金额合计',

@@ -50,7 +50,7 @@ export function toQuantity(value: unknown) {
 }
 
 export function roundQuantity(value: number) {
-  return Math.round(value * 1000) / 1000
+  return roundDecimal(value, 3)
 }
 
 export function percent(part: number, total: number) {
@@ -58,7 +58,7 @@ export function percent(part: number, total: number) {
     return 0
   }
 
-  return Math.round((part / total) * 1000) / 10
+  return roundDecimal((part / total) * 100, 1)
 }
 
 function createScheduleId() {
@@ -90,10 +90,24 @@ function isSameLength(
   left: number | null | undefined,
   right: number | null | undefined,
 ) {
+  if (
+    left === null
+    || left === undefined
+    || right === null
+    || right === undefined
+  ) {
+    return false
+  }
+
   const leftValue = Number(left)
   const rightValue = Number(right)
 
-  if (!Number.isFinite(leftValue) || !Number.isFinite(rightValue)) {
+  if (
+    !Number.isFinite(leftValue)
+    || !Number.isFinite(rightValue)
+    || leftValue <= 0
+    || rightValue <= 0
+  ) {
     return false
   }
 
@@ -260,34 +274,127 @@ function getLastScheduledDate(schedules: WorkshopOrderProcessSchedule[]) {
   return scheduledDates.at(-1) ?? null
 }
 
-export function reconcileProcessSchedulesWithFlow(
-  order: Pick<WorkshopOrder, 'order_quantity' | 'process_flow'> & {
-    process_schedules?: WorkshopOrderProcessSchedule[] | null
-  },
+function collectMatchedIndices(
+  process: SchedulingProcessDefinition,
+  byCode: Map<string, number[]>,
+  byName: Map<string, number[]>,
+  consumed: Uint8Array,
+): number[] {
+  const codeIndices = byCode.get(process.code)
+  const nameIndices = byName.get(process.name)
+
+  if (!codeIndices?.length && !nameIndices?.length) {
+    return []
+  }
+
+  if (!nameIndices?.length) {
+    const matched: number[] = []
+    for (const idx of codeIndices!) {
+      if (!consumed[idx]) {
+        consumed[idx] = 1
+        matched.push(idx)
+      }
+    }
+    return matched
+  }
+
+  if (!codeIndices?.length) {
+    const matched: number[] = []
+    for (const idx of nameIndices) {
+      if (!consumed[idx]) {
+        consumed[idx] = 1
+        matched.push(idx)
+      }
+    }
+    return matched
+  }
+
+  // 两路有序索引双指针归并，保持 schedules 原有相对顺序且 O(1) 判定去重
+  const matched: number[] = []
+  let i = 0
+  let j = 0
+  while (i < codeIndices.length && j < nameIndices.length) {
+    const a = codeIndices[i]
+    const b = nameIndices[j]
+    let nextIdx: number
+    if (a < b) {
+      nextIdx = a
+      i += 1
+    }
+    else if (b < a) {
+      nextIdx = b
+      j += 1
+    }
+    else {
+      nextIdx = a
+      i += 1
+      j += 1
+    }
+    if (!consumed[nextIdx]) {
+      consumed[nextIdx] = 1
+      matched.push(nextIdx)
+    }
+  }
+  while (i < codeIndices.length) {
+    const idx = codeIndices[i++]
+    if (!consumed[idx]) {
+      consumed[idx] = 1
+      matched.push(idx)
+    }
+  }
+  while (j < nameIndices.length) {
+    const idx = nameIndices[j++]
+    if (!consumed[idx]) {
+      consumed[idx] = 1
+      matched.push(idx)
+    }
+  }
+  return matched
+}
+
+function reconcileNormalizedProcessSchedules(
+  orderQuantityRaw: unknown,
+  processFlow: string | null | undefined,
+  schedules: WorkshopOrderProcessSchedule[],
 ): WorkshopOrderProcessSchedule[] {
-  const schedules = normalizeProcessSchedules(order.process_schedules)
-  const processes = parseSchedulingProcesses(order.process_flow)
+  const processes = parseSchedulingProcesses(processFlow)
 
   if (processes.length === 0) {
     return schedules
   }
 
   if (schedules.length === 0) {
-    return buildInitialProcessSchedules(order)
+    return buildInitialProcessSchedules({
+      order_quantity: typeof orderQuantityRaw === 'number' ? orderQuantityRaw : Number(orderQuantityRaw || 0),
+      process_flow: processFlow ?? null,
+    })
   }
 
-  const remainingSchedules = [...schedules]
-  const orderQuantity = toQuantity(order.order_quantity)
+  const byCode = new Map<string, number[]>()
+  const byName = new Map<string, number[]>()
+  for (let idx = 0; idx < schedules.length; idx += 1) {
+    const schedule = schedules[idx]
+    if (schedule.process_code) {
+      const list = byCode.get(schedule.process_code) ?? []
+      list.push(idx)
+      byCode.set(schedule.process_code, list)
+    }
+    const normalizedName = normalizeProcessName(schedule.process_name)
+    if (normalizedName) {
+      const list = byName.get(normalizedName) ?? []
+      list.push(idx)
+      byName.set(normalizedName, list)
+    }
+  }
+
+  const consumed = new Uint8Array(schedules.length)
+  const orderQuantity = toQuantity(orderQuantityRaw)
   const reconciledSchedules: WorkshopOrderProcessSchedule[] = []
 
   for (const process of processes) {
-    const matchedSchedules = remainingSchedules.filter(
-      schedule =>
-        schedule.process_code === process.code
-        || normalizeProcessName(schedule.process_name) === process.name,
-    )
+    const matchedIndices = collectMatchedIndices(process, byCode, byName, consumed)
 
-    if (matchedSchedules.length === 0) {
+    if (matchedIndices.length === 0) {
       reconciledSchedules.push({
         id: createScheduleId(),
         process_code: process.code,
@@ -304,19 +411,15 @@ export function reconcileProcessSchedulesWithFlow(
       continue
     }
 
-    for (const schedule of matchedSchedules) {
+    const matchedSchedules: WorkshopOrderProcessSchedule[] = []
+    for (const idx of matchedIndices) {
+      const schedule = schedules[idx]
+      matchedSchedules.push(schedule)
       reconciledSchedules.push({
         ...schedule,
         process_code: process.code,
         process_name: process.name,
       })
-
-      const scheduleIndex = remainingSchedules.findIndex(
-        item => item.id === schedule.id,
-      )
-      if (scheduleIndex !== -1) {
-        remainingSchedules.splice(scheduleIndex, 1)
-      }
     }
 
     const scheduledQuantity = sumScheduledQuantity(matchedSchedules)
@@ -347,16 +450,34 @@ export function reconcileProcessSchedulesWithFlow(
   return reconciledSchedules
 }
 
-export function getOrderScheduleRows(order: WorkshopOrder) {
+export function reconcileProcessSchedulesWithFlow(
+  order: Pick<WorkshopOrder, 'order_quantity' | 'process_flow'> & {
+    process_schedules?: WorkshopOrderProcessSchedule[] | null
+  },
+): WorkshopOrderProcessSchedule[] {
   const schedules = normalizeProcessSchedules(order.process_schedules)
-  return schedules.length > 0 ? reconcileProcessSchedulesWithFlow(order) : []
+  return reconcileNormalizedProcessSchedules(
+    order.order_quantity,
+    order.process_flow,
+    schedules,
+  )
 }
 
-export function getOrderScheduledQuantity(order: WorkshopOrder) {
-  const orderQuantity = toQuantity(order.order_quantity)
+export function getOrderScheduleRows(order: WorkshopOrder) {
+  const schedules = normalizeProcessSchedules(order.process_schedules)
+  return schedules.length > 0
+    ? reconcileNormalizedProcessSchedules(order.order_quantity, order.process_flow, schedules)
+    : []
+}
+
+export function getScheduledQuantityFromRows(
+  orderQuantityRaw: unknown,
+  schedules: WorkshopOrderProcessSchedule[],
+) {
+  const orderQuantity = toQuantity(orderQuantityRaw)
   const scheduledQuantityByProcess = new Map<string, number>()
 
-  for (const schedule of getOrderScheduleRows(order)) {
+  for (const schedule of schedules) {
     if (schedule.status !== '已排') {
       continue
     }
@@ -378,6 +499,67 @@ export function getOrderScheduledQuantity(order: WorkshopOrder) {
   return roundQuantity(Math.min(orderQuantity, scheduledQuantity))
 }
 
+export function getOrderScheduledQuantity(order: WorkshopOrder) {
+  return getScheduledQuantityFromRows(order.order_quantity, getOrderScheduleRows(order))
+}
+
+interface CapacityStandardIndex {
+  typeAByModelPartNo: Map<string, ProcessStandardCapacityRow[]>
+  typeBByModel: Map<string, ProcessStandardCapacityRow[]>
+}
+
+const capacityStandardIndexCache = new WeakMap<
+  ProcessStandardCapacityRow[],
+  CapacityStandardIndex
+>()
+
+function buildCapacityStandardIndex(
+  standardRows: ProcessStandardCapacityRow[],
+): CapacityStandardIndex {
+  const cached = capacityStandardIndexCache.get(standardRows)
+  if (cached) {
+    return cached
+  }
+
+  const typeAByModelPartNo = new Map<string, ProcessStandardCapacityRow[]>()
+  const typeBByModel = new Map<string, ProcessStandardCapacityRow[]>()
+
+  for (const row of standardRows) {
+    const model = normalizeCapacityMatchText(row.model)
+    if (!model) {
+      continue
+    }
+
+    if (row.record_type === 'A') {
+      const partNo = normalizeCapacityMatchText(row.part_no)
+      if (!partNo) {
+        continue
+      }
+      const key = `${model}\u0000${partNo}`
+      const list = typeAByModelPartNo.get(key)
+      if (list) {
+        list.push(row)
+      }
+      else {
+        typeAByModelPartNo.set(key, [row])
+      }
+    }
+    else if (row.record_type === 'B') {
+      const list = typeBByModel.get(model)
+      if (list) {
+        list.push(row)
+      }
+      else {
+        typeBByModel.set(model, [row])
+      }
+    }
+  }
+
+  const index = { typeAByModelPartNo, typeBByModel }
+  capacityStandardIndexCache.set(standardRows, index)
+  return index
+}
+
 function getMatchedCapacityRows({
   order,
   standardRows,
@@ -386,23 +568,22 @@ function getMatchedCapacityRows({
   standardRows: ProcessStandardCapacityRow[]
 }) {
   const model = normalizeCapacityMatchText(order.product_model)
+  if (!model) {
+    return []
+  }
+
+  const index = buildCapacityStandardIndex(standardRows)
   const partNo = normalizeCapacityMatchText(order.material_code)
   const length = Number(order.length_mm)
-  const exactRows = standardRows.filter(
-    row =>
-      row.record_type === 'A'
-      && normalizeCapacityMatchText(row.model) === model
-      && normalizeCapacityMatchText(row.part_no) === partNo
-      && isSameLength(row.length, length),
-  )
+  const exactRows = partNo && Number.isFinite(length) && length > 0
+    ? (index.typeAByModelPartNo.get(`${model}\u0000${partNo}`) ?? []).filter(row =>
+        isSameLength(row.length, length),
+      )
+    : []
   const matchedRows
     = exactRows.length > 0
       ? exactRows
-      : standardRows.filter(
-          row =>
-            row.record_type === 'B'
-            && normalizeCapacityMatchText(row.model) === model,
-        )
+      : (index.typeBByModel.get(model) ?? [])
   const processNames = getOrderProcessNames(order)
 
   if (processNames.size === 0) {

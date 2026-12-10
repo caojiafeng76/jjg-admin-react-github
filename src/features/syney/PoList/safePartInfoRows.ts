@@ -5,7 +5,6 @@ import dayjs from 'dayjs'
 
 import {
   getLabelInfoBySettings,
-  getLabelInfoFromStoredItem,
   isSafePartBySettings,
 } from '@/utils/syneySafePartRules'
 
@@ -37,25 +36,30 @@ export function buildSafePartInfoRows(
   po: SafePartPoSource,
   settings: SyneySafePartRule[] | undefined,
 ): SafePartInfoRow[] {
-  return po.items
-    .filter(item => isSafePartBySettings(item.PartNo, settings))
-    .map((item) => {
-      const labelInfo
-        = item.PartCode && item.PartModel && item.PartName2
-          ? null
-          : (getLabelInfoBySettings(item.PartNo, po.SerialNo ?? '', settings)
-            ?? getLabelInfoFromStoredItem(item, settings))
+  const rows: SafePartInfoRow[] = []
 
-      return {
-        采购单号: po.No,
-        日期: po.EndDate,
-        编号: item.PartCode || labelInfo?.partCode,
-        型号: item.PartModel || labelInfo?.partModel,
-        名称: item.PartName2 || labelInfo?.partName2,
-        件号: item.PartNo,
-        生产号: po.SONo,
-      }
+  for (const item of po.items) {
+    if (!isSafePartBySettings(item.PartNo, settings)) {
+      continue
+    }
+
+    const hasStoredFields = Boolean(item.PartCode && item.PartModel && item.PartName2)
+    const labelInfo = hasStoredFields
+      ? null
+      : getLabelInfoBySettings(item.PartNo, po.SerialNo ?? '', settings)
+
+    rows.push({
+      采购单号: po.No,
+      日期: po.EndDate,
+      编号: item.PartCode || labelInfo?.partCode,
+      型号: item.PartModel || labelInfo?.partModel,
+      名称: item.PartName2 || labelInfo?.partName2,
+      件号: item.PartNo,
+      生产号: po.SONo,
     })
+  }
+
+  return rows
 }
 
 /** 转为送货单代理需要的字段：日期（订单交货日期）用作 SCM「制造日期」 */
@@ -87,9 +91,18 @@ export function filterPosBySafePartCheck<
   const noSafePartPoNos = new Set(
     results.filter(result => result.found && !result.hasSafeParts).map(result => result.poNo),
   )
-  const kept = posList.filter(entry => !noSafePartPoNos.has(readPoNo(entry)))
-  const skippedPoNos = Array.from(noSafePartPoNos).filter(poNo =>
-    posList.some(entry => readPoNo(entry) === poNo),
-  )
-  return { kept, skippedPoNos }
+  const kept: T[] = []
+  const skippedSet = new Set<string>()
+
+  for (const entry of posList) {
+    const poNo = readPoNo(entry)
+    if (noSafePartPoNos.has(poNo)) {
+      skippedSet.add(poNo)
+    }
+    else {
+      kept.push(entry)
+    }
+  }
+
+  return { kept, skippedPoNos: Array.from(skippedSet) }
 }

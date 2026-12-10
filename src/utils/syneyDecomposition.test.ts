@@ -311,4 +311,39 @@ describe('buildDecompositionCells', () => {
     expect(cells.sideFrameUpper).toEqual({ spec: 'L=1100', qty: 1 })
     expect(cells.sideFrameLower).toEqual({ spec: 'L=1200', qty: 1 })
   })
+
+  it('skips Qty <= 0 without phantom 1+1, splits Qty > 2 evenly, fills empty half-slot, and distributes >= 3 items without dropping', () => {
+    expect(
+      buildDecompositionCells([
+        item({ PartNo: 'XN2808AF1', ParamSpec: '1525*540', Qty: 0 }),
+      ]),
+    ).toEqual({})
+
+    const splitFive = buildDecompositionCells([
+      item({ PartNo: 'XN2808AF1', ParamSpec: '1525*540', Qty: 5 }),
+    ])
+    expect(splitFive.rearUpper).toEqual({ spec: '1525*540', qty: 3 })
+    expect(splitFive.rearLower).toEqual({ spec: '1525*540', qty: 2 })
+
+    const fillEmptyLower = buildDecompositionCells([
+      item({ PartNo: 'XN2808AF1', ParamSpec: '1525*540', Qty: 1, Remark: '上头部' }),
+      item({ PartNo: 'XN2808AF2', ParamSpec: '1525*600', Qty: 2, Remark: '后板' }),
+    ])
+    expect(fillEmptyLower.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
+    expect(fillEmptyLower.rearLower).toEqual({ spec: '1525*600', qty: 2 })
+
+    const threeUnassigned = buildDecompositionCells([
+      item({ PartNo: 'XN2808AF1', ParamSpec: '1525*540', Qty: 1 }),
+      item({ PartNo: 'XN2808AF2', ParamSpec: '1525*540', Qty: 1 }),
+      item({ PartNo: 'XN2808AF3', ParamSpec: '1525*540', Qty: 2 }),
+    ])
+    expect(threeUnassigned.rearUpper).toEqual({ spec: '1525*540', qty: 3 })
+    expect(threeUnassigned.rearLower).toEqual({ spec: '1525*540', qty: 1 })
+
+    const sideFrameZeroFirst = buildDecompositionCells([
+      item({ PartNo: 'XN2808ED1', ParamSpec: '', Qty: 0 }),
+      item({ PartNo: 'XN2808ED1', ParamSpec: 'L=1300', Qty: 2 }),
+    ])
+    expect(sideFrameZeroFirst.sideFrameUpper).toEqual({ spec: 'L=1300', qty: 2 })
+  })
 })

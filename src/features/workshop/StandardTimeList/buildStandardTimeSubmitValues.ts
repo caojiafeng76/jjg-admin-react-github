@@ -33,7 +33,10 @@ export function buildStandardTimeSubmitValues({
   return {
     customer: editingRecord?.customer ?? values.customer,
     job_name: editingRecord?.job_name ?? values.job_name,
-    equipment_no: editingRecord?.equipment_no ?? values.equipment_no,
+    equipment_no:
+      'equipment_no' in values
+        ? (values.equipment_no ?? null)
+        : (editingRecord?.equipment_no ?? null),
     operation: values.operation,
     model: isEdit
       ? editingRecord?.model || values.model
@@ -70,20 +73,30 @@ export function buildStandardTimeSubmitValues({
       ?? 0,
     uploaded_by_name: uploadedByName,
     remark: editingRecord?.remark ?? values.remark ?? null,
-    length: values.length ?? editingRecord?.length ?? 0,
-    part_no: values.part_no ?? editingRecord?.part_no ?? null,
+    length:
+      'length' in values
+        ? (values.length ?? 0)
+        : (editingRecord?.length ?? 0),
+    part_no:
+      'part_no' in values
+        ? (values.part_no || null)
+        : (editingRecord?.part_no ?? null),
     tooling_fixture:
-      values.tooling_fixture
-      ?? editingRecord?.tooling_fixture
-      ?? null,
+      'tooling_fixture' in values
+        ? (values.tooling_fixture || null)
+        : (editingRecord?.tooling_fixture ?? null),
     clamping_count:
-      values.clamping_count ?? editingRecord?.clamping_count ?? null,
+      'clamping_count' in values
+        ? (values.clamping_count ?? null)
+        : (editingRecord?.clamping_count ?? null),
     clamping_quantity:
-      values.clamping_quantity
-      ?? editingRecord?.clamping_quantity
-      ?? null,
+      'clamping_quantity' in values
+        ? (values.clamping_quantity ?? null)
+        : (editingRecord?.clamping_quantity ?? null),
     operator_count:
-      values.operator_count ?? editingRecord?.operator_count ?? null,
+      'operator_count' in values
+        ? (values.operator_count ?? null)
+        : (editingRecord?.operator_count ?? null),
     process_image_path: editingRecord?.process_image_path ?? null,
     process_image_name: editingRecord?.process_image_name ?? null,
     process_image_mime_type:
@@ -92,7 +105,9 @@ export function buildStandardTimeSubmitValues({
     process_image_uploaded_at:
       editingRecord?.process_image_uploaded_at ?? null,
     process_note:
-      values.process_note ?? editingRecord?.process_note ?? null,
+      'process_note' in values
+        ? (values.process_note || null)
+        : (editingRecord?.process_note ?? null),
     record_type:
       editingRecord?.record_type ?? values.record_type ?? 'B',
   }

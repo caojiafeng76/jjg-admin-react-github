@@ -63,6 +63,36 @@ describe('西尼 Excel 订单推断规则', () => {
       ]),
     ).toEqual({ spec: '800型-室外-扶梯', hasMixedSpecs: false })
   })
+
+  it('按子句隔离否定词、识别全角括号品牌、支持 2800mm 边界与 12 类中板前缀', () => {
+    // 前一个逗号分句的"不带雷达孔"不会误杀后面的"不剪角"
+    expect(
+      extractTechnique([
+        { 物料名称: '上中板', 备注: '不带雷达孔，不剪角' },
+        { 物料名称: '前沿板', 备注: '' },
+        { 物料名称: '前沿板', 备注: '带支撑角钢' },
+      ]),
+    ).toBe('前：角钢,中：不剪角')
+
+    // 全角括号商标与首个后板行无备注时的兜底扫描
+    expect(
+      extractBrandFromBackPlate([
+        { 物料名称: '后板', 备注: '' },
+        { 物料名称: '前沿后板', 备注: '品牌：现代电梯（中国）有限公司 备注' },
+      ]),
+    ).toBe('现代电梯（中国）有限公司')
+
+    // 2800mm 不应误识别为 800 型；新增中板前缀 XN2808JY 可正常参与规格推断
+    expect(
+      extractSpecFromAllRows([{ 物料件号: 'XN2808JY1', 规格: '2800mm 室内' }]),
+    ).toBeNull()
+    expect(
+      inferConsistentSpecFromRows([
+        { 生产编号: 'S3', 物料件号: 'XN2808EB1', 物料名称: '前沿板' },
+        { 生产编号: 'S3', 物料件号: 'XN2808JY1', 规格: '1000型 室外' },
+      ]),
+    ).toEqual({ spec: '1000型-室外-扶梯', hasMixedSpecs: false })
+  })
 })
 
 describe('normalizeZip64ExcelBuffer', () => {

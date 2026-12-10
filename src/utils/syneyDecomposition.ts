@@ -2,7 +2,7 @@ import type { DecompositionRole, SyneySafePartRule } from './syneySafePartRules'
 import type { ISyneyItem } from '@/services/types'
 import { normalizeSyneyPartNo } from './syneyOrderDefaults'
 import {
-  findSafePartRule,
+  findSafePartRuleByCategory,
   hasDownFlag,
   hasUpFlag,
 } from './syneySafePartRules'
@@ -43,13 +43,13 @@ function startsWithAny(value: string, prefixes: string[]) {
 }
 
 function getConfiguredDecompositionRule(
-  item: ISyneyItem,
+  normalizedPartNo: string,
   settings: SyneySafePartRule[] | undefined,
 ) {
-  return findSafePartRule(
-    item.PartNo,
+  return findSafePartRuleByCategory(
+    normalizedPartNo,
     settings,
-    candidate => Boolean(candidate.decomposition_role),
+    'decomposition_role',
   )
 }
 
@@ -59,10 +59,12 @@ function getConfiguredCellKey(rule: SyneySafePartRule | null) {
   return role ? ROLE_TO_CELL_KEY[role] : undefined
 }
 
-function getLegacyCellKey(item: ISyneyItem): CellKey | undefined {
-  const partNo = normalizeSyneyPartNo(item.PartNo)
-  const remark = item.Remark || ''
-
+function getLegacyCellKey(
+  partNo: string,
+  remark: string,
+  isUp: boolean,
+  isDown: boolean,
+): CellKey | undefined {
   if (startsWithAny(partNo, ['XN2808EB', 'XN3024BR'])) {
     return 'frontPlate'
   }
@@ -91,25 +93,16 @@ function getLegacyCellKey(item: ISyneyItem): CellKey | undefined {
     return 'lowerMiddle'
   }
 
-  if (partNo.startsWith('XN3024BX')) {
-    return 'rearUpper'
-  }
-
-  if (partNo.startsWith('XN3024BY')) {
-    return 'rearLower'
-  }
-
   if (
     (partNo.startsWith('XN2808AL') && remark.includes('上头部'))
-    || (partNo.startsWith('XN3024X997')
-      && (hasUpFlag(remark) || !hasDownFlag(remark)))
+    || (partNo.startsWith('XN3024X997') && (isUp || !isDown))
   ) {
     return 'extensionUpper'
   }
 
   if (
     (partNo.startsWith('XN2808AL') && remark.includes('下头部'))
-    || (partNo.startsWith('XN3024X997') && hasDownFlag(remark))
+    || (partNo.startsWith('XN3024X997') && isDown)
   ) {
     return 'extensionLower'
   }
@@ -121,8 +114,7 @@ function getLegacyCellKey(item: ISyneyItem): CellKey | undefined {
   return undefined
 }
 
-function isLegacyRearPlateCandidate(item: ISyneyItem) {
-  const partNo = normalizeSyneyPartNo(item.PartNo)
+function isLegacyRearPlateCandidate(partNo: string) {
   return (
     partNo.startsWith('XN2808AF')
     || partNo.startsWith('XN2808FN')
@@ -132,34 +124,20 @@ function isLegacyRearPlateCandidate(item: ISyneyItem) {
   )
 }
 
-function isLegacyMiddlePlateCandidate(item: ISyneyItem) {
-  const partNo = normalizeSyneyPartNo(item.PartNo)
+function isLegacyMiddlePlateCandidate(partNo: string) {
   return partNo.startsWith('XN3024DA') || partNo.startsWith('XN2808DA')
 }
 
-function getLegacyMiddleCellKey(item: ISyneyItem): CellKey | undefined {
-  const remark = item.Remark || ''
-  const isUp = hasUpFlag(remark)
-  const isDown = hasDownFlag(remark)
-
+function resolveDirectionCellKey<U extends CellKey, L extends CellKey>(
+  isUp: boolean,
+  isDown: boolean,
+  upperKey: U,
+  lowerKey: L,
+): U | L | undefined {
   if (isUp && !isDown)
-    return 'upperMiddle'
+    return upperKey
   if (isDown && !isUp)
-    return 'lowerMiddle'
-
-  return undefined
-}
-
-function getLegacyRearCellKey(item: ISyneyItem): CellKey | undefined {
-  const remark = item.Remark || ''
-  const isUp = hasUpFlag(remark)
-  const isDown = hasDownFlag(remark)
-
-  if (isUp && !isDown)
-    return 'rearUpper'
-  if (isDown && !isUp)
-    return 'rearLower'
-
+    return lowerKey
   return undefined
 }
 
@@ -190,29 +168,37 @@ function addCell(
 }
 
 function isSideFrameCandidate(
-  item: ISyneyItem,
+  normalizedPartNo: string,
   configuredRule: SyneySafePartRule | null,
 ): boolean {
   if (configuredRule) {
     return configuredRule.decomposition_role === 'side_frame'
   }
 
-  const partNo = normalizeSyneyPartNo(item.PartNo)
-  return partNo.includes('XN2808ED') || partNo.includes('XN2838CQ')
+  return (
+    normalizedPartNo.includes('XN2808ED')
+    || normalizedPartNo.includes('XN2838CQ')
+  )
+}
+
+interface NormalizedSideFrameItem {
+  item: ISyneyItem
+  isUp: boolean
+  isDown: boolean
 }
 
 function assignSideFrameCells(
   cells: DecompositionCells,
-  sideFrameItems: ISyneyItem[],
+  sideFrameItems: NormalizedSideFrameItem[],
 ) {
   let genericSideFrameIndex = 0
   const upperItems: ISyneyItem[] = []
   const lowerItems: ISyneyItem[] = []
 
-  for (const item of sideFrameItems) {
-    const remark = item.Remark || ''
-    const isUp = hasUpFlag(remark)
-    const isDown = hasDownFlag(remark)
+  for (const { item, isUp, isDown } of sideFrameItems) {
+    if (!item.ParamSpec || (item.Qty ?? 0) <= 0) {
+      continue
+    }
 
     if (isUp && !isDown) {
       upperItems.push(item)
@@ -232,8 +218,18 @@ function assignSideFrameCells(
   }
 
   const toSideFrameCell = (groupItems: ISyneyItem[]): DecompositionCell | undefined => {
-    const qty = groupItems.reduce((sum, item) => sum + (item.Qty || 0), 0)
-    const spec = groupItems[0]?.ParamSpec || ''
+    let qty = 0
+    let spec = ''
+    for (const item of groupItems) {
+      const itemQty = item.Qty ?? 0
+      const itemSpec = item.ParamSpec || ''
+      if (itemQty > 0 && itemSpec) {
+        if (!spec) {
+          spec = itemSpec
+        }
+        qty += itemQty
+      }
+    }
     return qty > 0 && spec ? { spec, qty } : undefined
   }
 
@@ -248,6 +244,61 @@ function assignSideFrameCells(
   }
 }
 
+function assignPairPlateCells(
+  cells: DecompositionCells,
+  upperKey: 'rearUpper' | 'upperMiddle',
+  lowerKey: 'rearLower' | 'lowerMiddle',
+  unassignedItems: ISyneyItem[],
+) {
+  const validItems = unassignedItems.filter(
+    item => Boolean(item.ParamSpec) && (item.Qty ?? 0) > 0,
+  )
+
+  if (validItems.length === 0) {
+    return
+  }
+
+  if (validItems.length === 1) {
+    const item = validItems[0]
+    const qty = item.Qty ?? 0
+    const hasUpper = Boolean(cells[upperKey])
+    const hasLower = Boolean(cells[lowerKey])
+
+    if (hasUpper && !hasLower) {
+      addCell(cells, lowerKey, item, qty)
+      return
+    }
+    if (!hasUpper && hasLower) {
+      addCell(cells, upperKey, item, qty)
+      return
+    }
+
+    // 保持既有 Qty = 1 或 Qty = 2 → 1+1 门板对称拆单契约，Qty > 2 均分（ceil + floor）
+    const upperQty = qty <= 2 ? 1 : Math.ceil(qty / 2)
+    const lowerQty = qty <= 2 ? 1 : Math.floor(qty / 2)
+    addCell(cells, upperKey, item, upperQty)
+    addCell(cells, lowerKey, item, lowerQty)
+    return
+  }
+
+  // 多条未标注项：优先填补未占用半侧，再按上/下交替分配，避免 >= 2 条记录被静默丢弃
+  let fallbackIndex = 0
+  for (const item of validItems) {
+    let targetKey: CellKey
+    if (!cells[upperKey]) {
+      targetKey = upperKey
+    }
+    else if (!cells[lowerKey]) {
+      targetKey = lowerKey
+    }
+    else {
+      targetKey = fallbackIndex % 2 === 0 ? upperKey : lowerKey
+      fallbackIndex += 1
+    }
+    addCell(cells, targetKey, item)
+  }
+}
+
 export function buildDecompositionCells(
   items: ISyneyItem[],
   settings?: SyneySafePartRule[],
@@ -255,86 +306,76 @@ export function buildDecompositionCells(
   const cells: DecompositionCells = {}
   const unassignedRearItems: ISyneyItem[] = []
   const unassignedMiddleItems: ISyneyItem[] = []
-  const sideFrameItems: ISyneyItem[] = []
+  const sideFrameItems: NormalizedSideFrameItem[] = []
 
-  items.forEach((item) => {
-    const configuredRule = getConfiguredDecompositionRule(item, settings)
+  for (const item of items) {
+    const normalizedPartNo = normalizeSyneyPartNo(item.PartNo)
+    const remark = item.Remark || ''
+    const isUp = hasUpFlag(remark)
+    const isDown = hasDownFlag(remark)
+    const configuredRule = getConfiguredDecompositionRule(
+      normalizedPartNo,
+      settings,
+    )
 
-    if (isSideFrameCandidate(item, configuredRule)) {
-      sideFrameItems.push(item)
-      return
+    if (isSideFrameCandidate(normalizedPartNo, configuredRule)) {
+      sideFrameItems.push({ item, isUp, isDown })
+      continue
     }
 
-    if (isLegacyRearPlateCandidate(item)) {
-      const rearKey = getLegacyRearCellKey(item)
+    if (isLegacyRearPlateCandidate(normalizedPartNo)) {
+      const rearKey = resolveDirectionCellKey(isUp, isDown, 'rearUpper', 'rearLower')
       if (rearKey) {
         addCell(cells, rearKey, item)
-        return
+        continue
       }
       // 无旗标的后板候选直接进入均分队列，跳过单一 rear_upper 配置，避免 XN2808FN 下头部被固化到上格
       unassignedRearItems.push(item)
-      return
+      continue
     }
 
-    if (isLegacyMiddlePlateCandidate(item)) {
-      const middleKey = getLegacyMiddleCellKey(item)
+    if (isLegacyMiddlePlateCandidate(normalizedPartNo)) {
+      const middleKey = resolveDirectionCellKey(isUp, isDown, 'upperMiddle', 'lowerMiddle')
       if (middleKey) {
         addCell(cells, middleKey, item)
-        return
+        continue
       }
       // 无旗标的中板候选直接进入均分队列，跳过单一 upper_middle 配置，避免 XN3024DA 单条只进上格
       unassignedMiddleItems.push(item)
-      return
+      continue
     }
 
     const configuredKey = getConfiguredCellKey(configuredRule)
     if (configuredKey) {
       const rearKey = isRearCellKey(configuredKey)
-        ? getLegacyRearCellKey(item)
+        ? resolveDirectionCellKey(isUp, isDown, 'rearUpper', 'rearLower')
         : undefined
       if (rearKey) {
         addCell(cells, rearKey, item)
-        return
+        continue
       }
 
       if (isRearCellKey(configuredKey)) {
         unassignedRearItems.push(item)
-        return
+        continue
       }
 
       addCell(cells, configuredKey, item)
-      return
+      continue
     }
 
-    const legacyKey = getLegacyCellKey(item)
+    const legacyKey = getLegacyCellKey(normalizedPartNo, remark, isUp, isDown)
     if (legacyKey) {
       addCell(cells, legacyKey, item)
     }
-  })
+  }
 
   if (sideFrameItems.length > 0) {
     assignSideFrameCells(cells, sideFrameItems)
   }
 
-  if (unassignedRearItems.length === 1) {
-    const item = unassignedRearItems[0]
-    addCell(cells, 'rearUpper', item, 1)
-    addCell(cells, 'rearLower', item, 1)
-  }
-  else if (unassignedRearItems.length >= 2) {
-    addCell(cells, 'rearUpper', unassignedRearItems[0])
-    addCell(cells, 'rearLower', unassignedRearItems[1])
-  }
-
-  if (unassignedMiddleItems.length === 1) {
-    const item = unassignedMiddleItems[0]
-    addCell(cells, 'upperMiddle', item, 1)
-    addCell(cells, 'lowerMiddle', item, 1)
-  }
-  else if (unassignedMiddleItems.length >= 2) {
-    addCell(cells, 'upperMiddle', unassignedMiddleItems[0])
-    addCell(cells, 'lowerMiddle', unassignedMiddleItems[1])
-  }
+  assignPairPlateCells(cells, 'rearUpper', 'rearLower', unassignedRearItems)
+  assignPairPlateCells(cells, 'upperMiddle', 'lowerMiddle', unassignedMiddleItems)
 
   return cells
 }

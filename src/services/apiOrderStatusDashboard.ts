@@ -18,12 +18,12 @@ import {
   calculateInventoryQuantity,
   getAutoCutQuantity,
   groupPackagingRowsByProjectNo,
-  isLastProcessProductionRow,
   normalizeStringArray,
   normalizeText,
   PACKAGING_JOB_NAME,
-  resolveProductionJobName,
+  resolveProductionRowProcess,
 } from './apiOrderStatusDashboardCalculations'
+import { chunkUniqueValues } from './chunkedQuery'
 import supabase from './supabase'
 
 export {
@@ -50,6 +50,7 @@ export async function getAllProcessStandardJobRows(signal?: AbortSignal) {
       .order('job_name', { ascending: true })
       .order('model', { ascending: true })
       .order('operation', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (signal) {
@@ -84,8 +85,7 @@ async function getPackagingWorkOrderRowsByProjectNos({
 }) {
   const rows: PackagingDashboardWorkOrderRow[] = []
 
-  for (let index = 0; index < projectNos.length; index += LOOKUP_PAGE_SIZE) {
-    const projectNoChunk = projectNos.slice(index, index + LOOKUP_PAGE_SIZE)
+  for (const projectNoChunk of chunkUniqueValues(projectNos)) {
     let from = 0
 
     while (true) {
@@ -123,6 +123,7 @@ async function getPackagingWorkOrderRowsByProjectNos({
         )
         .in('project_no', projectNoChunk)
         .order('work_date', { ascending: false })
+        .order('id', { ascending: true })
         .range(from, to)
 
       if (signal) {
@@ -239,6 +240,47 @@ export async function getOrderStatusDashboardRaw({
   }
 }
 
+function compareDashboardDetailDesc(
+  left: OrderStatusProductionDetail,
+  right: OrderStatusProductionDetail,
+) {
+  const leftDate = left.orderDate || left.createdAt
+  const rightDate = right.orderDate || right.createdAt
+  return rightDate.localeCompare(leftDate)
+}
+
+function mergeDescendingDetails(
+  productionDetails: OrderStatusProductionDetail[],
+  packagingDetails: OrderStatusProductionDetail[],
+): OrderStatusProductionDetail[] {
+  const merged: OrderStatusProductionDetail[] = []
+  let i = 0
+  let j = 0
+
+  while (i < productionDetails.length && j < packagingDetails.length) {
+    if (compareDashboardDetailDesc(productionDetails[i], packagingDetails[j]) <= 0) {
+      merged.push(productionDetails[i])
+      i += 1
+    }
+    else {
+      merged.push(packagingDetails[j])
+      j += 1
+    }
+  }
+
+  while (i < productionDetails.length) {
+    merged.push(productionDetails[i])
+    i += 1
+  }
+
+  while (j < packagingDetails.length) {
+    merged.push(packagingDetails[j])
+    j += 1
+  }
+
+  return merged
+}
+
 export function mergeOrderStatusDashboardData({
   rawData,
   processRows,
@@ -264,11 +306,13 @@ export function mergeOrderStatusDashboardData({
       jobColumns.map(column => [column.key, 0]),
     ) as Record<string, number>
     const jobDetailCounts: Record<string, number> = {}
-    const productionDetails: OrderStatusProductionDetail[] = []
+    let productionDetails: OrderStatusProductionDetail[] = []
+    let isDescending = true
+    let previousDateKey = ''
 
     for (const row of relatedRows) {
       const operation = normalizeText(row.operation)
-      const jobName = resolveProductionJobName({
+      const { jobName, isLastProcess } = resolveProductionRowProcess({
         order,
         processJobIndex,
         row,
@@ -276,20 +320,27 @@ export function mergeOrderStatusDashboardData({
       const qualifiedQuantity = Number(row.qualified_quantity || 0)
 
       if (operation) {
-        if (
-          isLastProcessProductionRow({
-            order,
-            processJobIndex,
-            row,
-          })
-          && Object.hasOwn(jobOutputs, jobName)
-        ) {
+        if (isLastProcess && Object.hasOwn(jobOutputs, jobName)) {
           jobOutputs[jobName] = (jobOutputs[jobName] || 0) + qualifiedQuantity
         }
 
         jobDetailCounts[jobName] = (jobDetailCounts[jobName] || 0) + 1
-        productionDetails.push(buildProductionDetail(row, jobName))
+        const detail = buildProductionDetail(row, jobName)
+        const currentDateKey = detail.orderDate || detail.createdAt
+        if (
+          isDescending
+          && productionDetails.length > 0
+          && previousDateKey.localeCompare(currentDateKey) < 0
+        ) {
+          isDescending = false
+        }
+        previousDateKey = currentDateKey
+        productionDetails.push(detail)
       }
+    }
+
+    if (!isDescending) {
+      productionDetails.sort(compareDashboardDetailDesc)
     }
 
     if (packagingDetails.length > 0) {
@@ -299,15 +350,10 @@ export function mergeOrderStatusDashboardData({
       )
       jobDetailCounts[PACKAGING_JOB_NAME]
         = (jobDetailCounts[PACKAGING_JOB_NAME] || 0) + packagingDetails.length
-      productionDetails.push(...packagingDetails)
+      productionDetails = productionDetails.length > 0
+        ? mergeDescendingDetails(productionDetails, packagingDetails)
+        : packagingDetails
     }
-
-    productionDetails.sort((left, right) => {
-      const leftDate = left.orderDate || left.createdAt
-      const rightDate = right.orderDate || right.createdAt
-
-      return rightDate.localeCompare(leftDate)
-    })
 
     const precisionCuttingQuantity = Number(order.precisionCuttingQuantity || 0)
     const totalDefectQuantity = Number(order.totalDefectQuantity || 0)

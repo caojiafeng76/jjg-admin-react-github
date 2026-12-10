@@ -28,6 +28,7 @@ export interface ReworkRepairFormModalProps {
   isLoadingOrderOptions: boolean
   projectNoOptions: ProjectNoSelectOption[]
   onProjectNoChange: (projectNo: string) => void
+  onProjectNoSearch?: (keyword: string) => void
   onFinish: () => void | Promise<void>
   onCancel: () => void
 }
@@ -45,6 +46,7 @@ export default function ReworkRepairFormModal({
   isLoadingOrderOptions,
   projectNoOptions,
   onProjectNoChange,
+  onProjectNoSearch,
   onFinish,
   onCancel,
 }: ReworkRepairFormModalProps) {
@@ -89,6 +91,7 @@ export default function ReworkRepairFormModal({
                           isLoadingOrderOptions={isLoadingOrderOptions}
                           projectNoOptions={projectNoOptions}
                           onProjectNoChange={onProjectNoChange}
+                          onProjectNoSearch={onProjectNoSearch}
                         />
                         <ProductionFields />
                         <TechnicalFields />
@@ -101,6 +104,7 @@ export default function ReworkRepairFormModal({
                         isLoadingOrderOptions={isLoadingOrderOptions}
                         projectNoOptions={projectNoOptions}
                         onProjectNoChange={onProjectNoChange}
+                        onProjectNoSearch={onProjectNoSearch}
                       />
                     )}
         </Form>

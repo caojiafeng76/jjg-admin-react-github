@@ -7,6 +7,7 @@ import type {
   OrderStatusProductionDetail,
   ReworkRepairInfo,
 } from '@/services/apiOrderStatusDashboard'
+import type { StatusTone } from '@/ui/StatusPill'
 
 import { Button, Space, Tooltip, Typography } from 'antd'
 import StatusPill from '@/ui/StatusPill'
@@ -265,6 +266,19 @@ const REWORK_REPAIR_STATUS_KEYS = [
   'completedCount',
 ] as const
 
+const REWORK_REPAIR_COLOR_TO_TONE: Record<string, StatusTone> = {
+  success: 'success',
+  green: 'success',
+  processing: 'info',
+  blue: 'info',
+  warning: 'warning',
+  orange: 'warning',
+  danger: 'danger',
+  error: 'danger',
+  red: 'danger',
+  default: 'neutral',
+}
+
 export function renderReworkRepairStatus(reworkRepairInfo: ReworkRepairInfo) {
   const total
     = reworkRepairInfo.pendingProductionCount
@@ -285,17 +299,14 @@ export function renderReworkRepairStatus(reworkRepairInfo: ReworkRepairInfo) {
           return null
         }
 
+        const colorKey = REWORK_REPAIR_STATUS_COLORS[key]
+        const tone: StatusTone = REWORK_REPAIR_COLOR_TO_TONE[colorKey] ?? 'warning'
+
         return (
           <StatusPill
             key={key}
             dot={false}
-            tone={
-              REWORK_REPAIR_STATUS_COLORS[key] === 'green'
-                ? 'success'
-                : REWORK_REPAIR_STATUS_COLORS[key] === 'red'
-                  ? 'danger'
-                  : 'warning'
-            }
+            tone={tone}
           >
             {REWORK_REPAIR_STATUS_LABELS[key]} {count}
           </StatusPill>

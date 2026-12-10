@@ -15,7 +15,7 @@ import {
   Typography,
 } from 'antd'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { calculateDailyStandardCapacity } from '@/utils/costAccounting'
+import { calculateStandardCostBreakdown } from '@/utils/costAccounting'
 import {
   useJobBaseSettingOptions,
   useMachineEquipmentMaintenanceOptions,
@@ -83,44 +83,7 @@ const DEFAULT_VALUES: Omit<StandardTimeFormValues, 'operation' | 'model'> = {
 }
 
 function calculateCostPreview(values?: Partial<StandardTimeFormValues>) {
-  const standardSeconds = Number(values?.standard_seconds || 0)
-  const theoreticalSeconds = Number(values?.theoretical_seconds || 0)
-  const laborRate = Number(values?.labor_rate || 0)
-  const laborCostCoefficient = Number(values?.labor_cost_coefficient ?? 1)
-  const equipmentRate = Number(values?.equipment_rate || 0)
-  const toolRate = Number(values?.tool_rate || 0)
-  const cuttingFluidRate = Number(values?.cutting_fluid_rate || 0)
-  const fixtureRate = Number(values?.fixture_rate || 0)
-  const inspectionSeconds = Number(values?.inspection_seconds || 0)
-  const dailyManagementCost = Number(values?.daily_management_cost || 0)
-  const dailyTotalHours = Number(values?.daily_total_hours || 0)
-
-  const laborCost
-    = ((standardSeconds * laborRate) / 3600) * laborCostCoefficient
-  const equipmentCost = (theoreticalSeconds * equipmentRate) / 3600
-  const toolingConsumableCost = toolRate + cuttingFluidRate + fixtureRate
-  const inspectionCost = (inspectionSeconds * laborRate) / 3600
-  const overheadCost
-    = dailyTotalHours > 0
-      ? (dailyManagementCost * standardSeconds) / 3600 / dailyTotalHours
-      : 0
-  const totalCost
-    = laborCost
-      + equipmentCost
-      + toolingConsumableCost
-      + inspectionCost
-      + overheadCost
-  const dailyStandardCapacity = calculateDailyStandardCapacity(standardSeconds)
-
-  return {
-    dailyStandardCapacity,
-    laborCost,
-    equipmentCost,
-    toolingConsumableCost,
-    inspectionCost,
-    overheadCost,
-    totalCost,
-  }
+  return calculateStandardCostBreakdown(values)
 }
 
 function formatMoney(value: number) {

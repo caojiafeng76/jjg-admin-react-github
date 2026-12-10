@@ -9,6 +9,7 @@ export {
   isLastProcessProductionRow,
   resolveLastProcessStatus,
   resolveProductionJobName,
+  resolveProductionRowProcess,
   setLastProcessMapValue,
   setUniqueJobMapValue,
 } from './orderStatusDashboard/jobMatching'

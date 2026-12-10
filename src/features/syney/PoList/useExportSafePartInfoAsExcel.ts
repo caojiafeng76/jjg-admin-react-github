@@ -3,12 +3,14 @@ import {
   centerAllCells,
   EXCEL_WRITE_OPTIONS,
   setRowHeight,
+  toUniqueExcelSheetName,
 } from '@utils/excelStyleUtils'
 import { App } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
 
 import { checkSyneySafeParts } from '@/services/apiSyneyDeliveryOrder'
+import { chunkUniqueValues } from '@/services/chunkedQuery'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
 import { isSyneyLoosePartsSpec } from '@/utils/syneyOrderDefaults'
@@ -76,14 +78,17 @@ export function useExportSafePartInfoAsExcel() {
         return
       }
 
-      // 先按 SCM 明细的 IsSafePart 排除无安全部件的订单；查询失败时照常导出
+      // 先按 SCM 明细的 IsSafePart 排除无安全部件的订单（每批 50 单）；查询失败时照常导出
       let posToExport = nonLoosePos
       let skippedPoNos: string[] = []
       let checkFailed = false
       try {
-        const results = await checkSyneySafeParts(
-          uniquePoNos(nonLoosePos.map(({ po }) => po.No)),
-        )
+        const targetPoNos = uniquePoNos(nonLoosePos.map(({ po }) => po.No))
+        const results = []
+        for (const chunk of chunkUniqueValues(targetPoNos, 50)) {
+          const batchResults = await checkSyneySafeParts(chunk)
+          results.push(...batchResults)
+        }
         ;({ kept: posToExport, skippedPoNos } = filterPosBySafePartCheck(nonLoosePos, results))
       }
       catch (error) {
@@ -101,6 +106,7 @@ export function useExportSafePartInfoAsExcel() {
       // 创建新的工作簿
       const wb = utils.book_new()
       const allSafeParts: ExcelRow[] = []
+      const usedSheetNames = new Set<string>()
       let globalIndex = 0
 
       // 处理每个订单的数据
@@ -139,9 +145,12 @@ export function useExportSafePartInfoAsExcel() {
           setRowHeight(ws, 20, data.length)
           // 居中显示
           centerAllCells(ws, data)
-          // 工作表名称限制在31个字符以内（Excel限制）
-          const rawSheetName = SONo || No || String(po.id)
-          const sheetName = rawSheetName.length > 31 ? rawSheetName.substring(0, 31) : rawSheetName
+          // 工作表名称清理、限长（<= 31 字符）并去重
+          const sheetName = toUniqueExcelSheetName(
+            SONo || No || String(po.id),
+            usedSheetNames,
+            `订单_${po.id}`,
+          )
           utils.book_append_sheet(wb, ws, sheetName)
 
           // 收集所有安全件用于汇总表
@@ -176,7 +185,11 @@ export function useExportSafePartInfoAsExcel() {
         setRowHeight(summaryWs, 20, data.length)
         // 居中显示
         centerAllCells(summaryWs, data)
-        utils.book_append_sheet(wb, summaryWs, '汇总')
+        utils.book_append_sheet(
+          wb,
+          summaryWs,
+          toUniqueExcelSheetName('汇总', usedSheetNames),
+        )
       }
 
       // 生成文件名（包含日期和时间戳，避免覆盖）

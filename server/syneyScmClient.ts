@@ -222,60 +222,110 @@ export async function openScmSession(env: SyneyServerEnv) {
 }
 
 export function extractDataArray(responseText: string) {
-  const dataKeyStart = responseText.indexOf('data')
-  if (dataKeyStart === -1) {
-    return ''
-  }
-
-  const colonIndex = responseText.indexOf(':', dataKeyStart)
-  if (colonIndex === -1) {
-    return ''
-  }
-
-  let startIndex = colonIndex + 1
-  while (startIndex < responseText.length && /\s/.test(responseText[startIndex])) {
-    startIndex++
-  }
-
-  if (responseText[startIndex] !== '[') {
-    return ''
-  }
-
-  let depth = 1
   let inString = false
+  let quoteChar = ''
   let escaped = false
 
-  for (let i = startIndex + 1; i < responseText.length; i++) {
-    const char = responseText[i]
-
-    if (escaped) {
-      escaped = false
-      continue
-    }
-
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-
-    if (char === '"') {
-      inString = !inString
-      continue
-    }
+  for (let i = 0; i < responseText.length; i++) {
+    const ch = responseText[i]
 
     if (inString) {
+      if (escaped) {
+        escaped = false
+      }
+      else if (ch === '\\') {
+        escaped = true
+      }
+      else if (ch === quoteChar) {
+        inString = false
+      }
       continue
     }
 
-    if (char === '[') {
-      depth++
+    if (ch === '"' || ch === '\'') {
+      inString = true
+      quoteChar = ch
+      continue
     }
-    else if (char === ']') {
-      depth--
-      if (depth === 0) {
-        return responseText.substring(startIndex, i + 1)
+
+    if (ch !== '{' && ch !== ',') {
+      continue
+    }
+
+    let keyPos = i + 1
+    while (keyPos < responseText.length && /\s/.test(responseText[keyPos])) {
+      keyPos++
+    }
+
+    let keyEnd = -1
+    const keyChar = responseText[keyPos]
+    if ((keyChar === '"' || keyChar === '\'') && responseText.startsWith(`data${keyChar}`, keyPos + 1)) {
+      keyEnd = keyPos + 6
+    }
+    else if (responseText.startsWith('data', keyPos)) {
+      const afterKey = responseText[keyPos + 4]
+      if (afterKey && /[\s:]/.test(afterKey)) {
+        keyEnd = keyPos + 4
       }
     }
+
+    if (keyEnd === -1) {
+      continue
+    }
+
+    while (keyEnd < responseText.length && /\s/.test(responseText[keyEnd])) {
+      keyEnd++
+    }
+    if (responseText[keyEnd] !== ':') {
+      continue
+    }
+
+    let startIndex = keyEnd + 1
+    while (startIndex < responseText.length && /\s/.test(responseText[startIndex])) {
+      startIndex++
+    }
+    if (responseText[startIndex] !== '[') {
+      continue
+    }
+
+    let depth = 1
+    let innerInString = false
+    let innerEscaped = false
+
+    for (let j = startIndex + 1; j < responseText.length; j++) {
+      const char = responseText[j]
+
+      if (innerEscaped) {
+        innerEscaped = false
+        continue
+      }
+
+      if (char === '\\') {
+        innerEscaped = true
+        continue
+      }
+
+      if (char === '"') {
+        innerInString = !innerInString
+        continue
+      }
+
+      if (innerInString) {
+        continue
+      }
+
+      if (char === '[') {
+        depth++
+      }
+      else if (char === ']') {
+        depth--
+        if (depth === 0) {
+          return responseText.substring(startIndex, j + 1)
+        }
+      }
+    }
+
+    return ''
   }
 
   return ''

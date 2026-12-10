@@ -221,6 +221,79 @@ async function diagnoseScmAccess() {
   }
 }
 
+const STORE_REPORT_PAGE_SIZE = 200
+const MAX_STORE_REPORT_PAGES = 20
+
+const MD5_SHIFTS = [
+  7,
+  12,
+  17,
+  22,
+  7,
+  12,
+  17,
+  22,
+  7,
+  12,
+  17,
+  22,
+  7,
+  12,
+  17,
+  22,
+  5,
+  9,
+  14,
+  20,
+  5,
+  9,
+  14,
+  20,
+  5,
+  9,
+  14,
+  20,
+  5,
+  9,
+  14,
+  20,
+  4,
+  11,
+  16,
+  23,
+  4,
+  11,
+  16,
+  23,
+  4,
+  11,
+  16,
+  23,
+  4,
+  11,
+  16,
+  23,
+  6,
+  10,
+  15,
+  21,
+  6,
+  10,
+  15,
+  21,
+  6,
+  10,
+  15,
+  21,
+  6,
+  10,
+  15,
+  21,
+]
+
+const MD5_CONSTANTS = Array.from({ length: 64 }, (_, i) =>
+  Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000))
+
 function add32(a: number, b: number) {
   return (a + b) & 0xFFFFFFFF
 }
@@ -249,75 +322,6 @@ function md5(input: string) {
   let b0 = 0xEFCDAB89
   let c0 = 0x98BADCFE
   let d0 = 0x10325476
-
-  const shifts = [
-    7,
-    12,
-    17,
-    22,
-    7,
-    12,
-    17,
-    22,
-    7,
-    12,
-    17,
-    22,
-    7,
-    12,
-    17,
-    22,
-    5,
-    9,
-    14,
-    20,
-    5,
-    9,
-    14,
-    20,
-    5,
-    9,
-    14,
-    20,
-    5,
-    9,
-    14,
-    20,
-    4,
-    11,
-    16,
-    23,
-    4,
-    11,
-    16,
-    23,
-    4,
-    11,
-    16,
-    23,
-    4,
-    11,
-    16,
-    23,
-    6,
-    10,
-    15,
-    21,
-    6,
-    10,
-    15,
-    21,
-    6,
-    10,
-    15,
-    21,
-    6,
-    10,
-    15,
-    21,
-  ]
-  const constants = Array.from({ length: 64 }, (_, i) =>
-    Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000))
 
   for (let offset = 0; offset < paddedLength; offset += 64) {
     let a = a0
@@ -354,8 +358,8 @@ function md5(input: string) {
       b = add32(
         b,
         rotateLeft(
-          add32(add32(a, f), add32(constants[i], words[g])),
-          shifts[i],
+          add32(add32(a, f), add32(MD5_CONSTANTS[i], words[g])),
+          MD5_SHIFTS[i],
         ),
       )
       a = temp
@@ -425,76 +429,143 @@ async function loginToScm() {
 }
 
 function extractDataArray(responseText: string) {
-  const dataKeyStart = responseText.indexOf('data')
-  if (dataKeyStart === -1) {
-    return ''
-  }
-
-  const colonIndex = responseText.indexOf(':', dataKeyStart)
-  if (colonIndex === -1) {
-    return ''
-  }
-
-  let startIndex = colonIndex + 1
-  while (
-    startIndex < responseText.length
-    && /\s/.test(responseText[startIndex])
-  ) {
-    startIndex++
-  }
-
-  if (responseText[startIndex] !== '[') {
-    return ''
-  }
-
-  let depth = 1
   let inString = false
+  let quoteChar = ''
   let escaped = false
 
-  for (let i = startIndex + 1; i < responseText.length; i++) {
-    const char = responseText[i]
-
-    if (escaped) {
-      escaped = false
-      continue
-    }
-
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-
-    if (char === '"') {
-      inString = !inString
-      continue
-    }
+  for (let i = 0; i < responseText.length; i++) {
+    const ch = responseText[i]
 
     if (inString) {
+      if (escaped) {
+        escaped = false
+      }
+      else if (ch === '\\') {
+        escaped = true
+      }
+      else if (ch === quoteChar) {
+        inString = false
+      }
       continue
     }
 
-    if (char === '[') {
-      depth++
+    if (ch === '"' || ch === '\'') {
+      inString = true
+      quoteChar = ch
+      continue
     }
-    else if (char === ']') {
-      depth--
-      if (depth === 0) {
-        return responseText.substring(startIndex, i + 1)
+
+    if (ch !== '{' && ch !== ',') {
+      continue
+    }
+
+    let keyPos = i + 1
+    while (keyPos < responseText.length && /\s/.test(responseText[keyPos])) {
+      keyPos++
+    }
+
+    let keyEnd = -1
+    const keyChar = responseText[keyPos]
+    if ((keyChar === '"' || keyChar === '\'') && responseText.startsWith(`data${keyChar}`, keyPos + 1)) {
+      keyEnd = keyPos + 6
+    }
+    else if (responseText.startsWith('data', keyPos)) {
+      const afterKey = responseText[keyPos + 4]
+      if (afterKey && /[\s:]/.test(afterKey)) {
+        keyEnd = keyPos + 4
       }
     }
+
+    if (keyEnd === -1) {
+      continue
+    }
+
+    while (keyEnd < responseText.length && /\s/.test(responseText[keyEnd])) {
+      keyEnd++
+    }
+    if (responseText[keyEnd] !== ':') {
+      continue
+    }
+
+    let startIndex = keyEnd + 1
+    while (
+      startIndex < responseText.length
+      && /\s/.test(responseText[startIndex])
+    ) {
+      startIndex++
+    }
+
+    if (responseText[startIndex] !== '[') {
+      continue
+    }
+
+    let depth = 1
+    let innerInString = false
+    let innerEscaped = false
+
+    for (let j = startIndex + 1; j < responseText.length; j++) {
+      const char = responseText[j]
+
+      if (innerEscaped) {
+        innerEscaped = false
+        continue
+      }
+
+      if (char === '\\') {
+        innerEscaped = true
+        continue
+      }
+
+      if (char === '"') {
+        innerInString = !innerInString
+        continue
+      }
+
+      if (innerInString) {
+        continue
+      }
+
+      if (char === '[') {
+        depth++
+      }
+      else if (char === ']') {
+        depth--
+        if (depth === 0) {
+          return responseText.substring(startIndex, j + 1)
+        }
+      }
+    }
+
+    return ''
   }
 
   return ''
 }
 
+function parseGridTotal(responseText: string): number | null {
+  const match = /(?:^|[{,]\s*)(?:"total"|'total'|total)\s*:\s*(\d+)/.exec(responseText)
+  if (!match) {
+    return null
+  }
+  const parsed = Number(match[1])
+  return Number.isFinite(parsed) ? parsed : null
+}
+
 function parseStoreReportResponse(responseText: string) {
+  if (!responseText.trim()) {
+    return { total: 0, items: [] as SyneyStoreReportItem[] }
+  }
+
   const dataArrayText = extractDataArray(responseText)
 
   if (!dataArrayText) {
     throw new Error('西尼 SCM 返回数据格式不正确')
   }
 
-  return JSON.parse(dataArrayText) as SyneyStoreReportItem[]
+  return {
+    total: parseGridTotal(responseText),
+    items: JSON.parse(dataArrayText) as SyneyStoreReportItem[],
+  }
 }
 
 async function fetchStoreReport(storeInNo: string) {
@@ -510,38 +581,53 @@ async function fetchStoreReport(storeInNo: string) {
     '西尼 SCM 入库单页面请求超时',
   )
 
-  const body = new URLSearchParams({
-    BindFields: BIND_FIELDS,
-    SearchParams: `&QUERY_S_No=${storeInNo}`,
-    pageIndex: '0',
-    pageSize: '200',
-    sortField: 'CreateOn',
-    sortOrder: 'desc',
-  })
+  const allItems: SyneyStoreReportItem[] = []
 
-  const response = await fetchWithTimeout(
-    STORE_REPORT_URL,
-    {
-      method: 'POST',
-      headers: {
-        'Accept': 'text/plain, */*; q=0.01',
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Cookie': cookie,
-        'Origin': SCM_BASE_URL,
-        'Referer': REPORT_PAGE_URL,
-        'X-Requested-With': 'XMLHttpRequest',
+  for (let pageIndex = 0; pageIndex < MAX_STORE_REPORT_PAGES; pageIndex++) {
+    const body = new URLSearchParams({
+      BindFields: BIND_FIELDS,
+      SearchParams: `&QUERY_S_No=${storeInNo}`,
+      pageIndex: String(pageIndex),
+      pageSize: String(STORE_REPORT_PAGE_SIZE),
+      sortField: 'CreateOn',
+      sortOrder: 'desc',
+    })
+
+    const response = await fetchWithTimeout(
+      STORE_REPORT_URL,
+      {
+        method: 'POST',
+        headers: {
+          'Accept': 'text/plain, */*; q=0.01',
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Cookie': cookie,
+          'Origin': SCM_BASE_URL,
+          'Referer': REPORT_PAGE_URL,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body,
       },
-      body,
-    },
-    '西尼 SCM 入库单查询超时',
-  )
+      '西尼 SCM 入库单查询超时',
+    )
 
-  const responseText = await response.text()
-  if (!response.ok) {
-    throw new Error(responseText || '西尼 SCM 入库单获取失败')
+    const responseText = await response.text()
+    if (!response.ok) {
+      throw new Error(responseText || '西尼 SCM 入库单获取失败')
+    }
+
+    const { total, items } = parseStoreReportResponse(responseText)
+    allItems.push(...items)
+
+    const hasMore = total !== null
+      ? (pageIndex + 1) * STORE_REPORT_PAGE_SIZE < total && items.length > 0
+      : items.length >= STORE_REPORT_PAGE_SIZE
+
+    if (!hasMore) {
+      break
+    }
   }
 
-  return parseStoreReportResponse(responseText)
+  return allItems
 }
 
 serve(async (request: Request) => {

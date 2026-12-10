@@ -25,7 +25,29 @@ export const SYNEY_SPEC_OPTIONS = [
 
 const STANDARD_SPEC_SET = new Set<string>(SYNEY_STANDARD_SPEC_OPTIONS)
 
-const BRAND_CAPTURE_SOURCE = '((?:[^\\s，,。()]|\\([^)]*\\))+)'
+export const SYNEY_MODEL_REGEX = /(?<!\d)(1000|800|600)型?/
+
+export const SYNEY_MIDDLE_PLATE_PREFIXES = [
+  'XN2808BP',
+  'XN2808BQ',
+  'XN2808JY',
+  'XN2808JZ',
+  'XN2808DA',
+  'XN3024BS',
+  'XN3024BT',
+  'XN3024DF',
+  'XN3024DG',
+  'XN3024AP',
+  'XN3024AQ',
+  'XN3024DA',
+] as const
+
+export function isSyneyMiddlePlatePartNo(partNo: string | null | undefined): boolean {
+  const normalized = normalizeSyneyPartNo(partNo)
+  return SYNEY_MIDDLE_PLATE_PREFIXES.some(prefix => normalized.startsWith(prefix))
+}
+
+const BRAND_CAPTURE_SOURCE = '((?:[^\\s，,。()（）]|\\([^)]*\\)|（[^）]*）)+)'
 const BRAND_PATTERNS = [
   new RegExp(`商标为\\s*${BRAND_CAPTURE_SOURCE}`),
   new RegExp(`商标[:：]\\s*${BRAND_CAPTURE_SOURCE}`),
@@ -114,12 +136,14 @@ export function extractBrandFromItems(items: ISyneyItem[]): string | null {
  */
 export function extractSpecFromItems(items: ISyneyItem[]): string | null {
   // 1. 查找前沿板组件
-  const frontPlateItem = items.find(
-    item =>
+  const frontPlateItem = items.find((item) => {
+    const partNo = normalizeSyneyPartNo(item.PartNo)
+    return (
       item.PartName?.includes('前沿板')
-      || item.PartNo?.startsWith('XN2808EB')
-      || item.PartNo?.startsWith('XN3024BR'),
-  )
+      || partNo.startsWith('XN2808EB')
+      || partNo.startsWith('XN3024BR')
+    )
+  })
 
   if (!frontPlateItem) {
     return null
@@ -128,9 +152,9 @@ export function extractSpecFromItems(items: ISyneyItem[]): string | null {
   // 2. 从 Spec 字段提取型号（1000型/800型/600型）
   let model = ''
   if (frontPlateItem.Spec) {
-    const specMatch = frontPlateItem.Spec.match(/(1000型?|800型?|600型?)/)
+    const specMatch = frontPlateItem.Spec.match(SYNEY_MODEL_REGEX)
     if (specMatch) {
-      model = specMatch[1].includes('型') ? specMatch[1] : `${specMatch[1]}型`
+      model = `${specMatch[1]}型`
     }
   }
 
@@ -149,15 +173,9 @@ export function extractSpecFromItems(items: ISyneyItem[]): string | null {
 
   // 查找中板组件（上前中板组件、下前中板组件）
   const middlePlateItem = items.find((item) => {
-    const partNo = normalizeSyneyPartNo(item.PartNo)
     return (
       item.PartName?.includes('中板')
-      || partNo.startsWith('XN2808BP')
-      || partNo.startsWith('XN2808BQ')
-      || partNo.startsWith('XN3024BS')
-      || partNo.startsWith('XN3024BT')
-      || partNo.startsWith('XN3024AP')
-      || partNo.startsWith('XN3024AQ')
+      || isSyneyMiddlePlatePartNo(item.PartNo)
     )
   })
 

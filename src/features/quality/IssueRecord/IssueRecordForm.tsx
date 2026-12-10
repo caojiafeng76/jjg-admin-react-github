@@ -12,7 +12,7 @@ import {
 } from 'antd'
 import dayjs from 'dayjs'
 
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   calculateQualityIssueDefectRate,
   QUALITY_ISSUE_AUDIT_STATUSES,
@@ -64,6 +64,7 @@ interface Props {
   initialValues?: QualityIssueRecord | null
   loadingOrders?: boolean
   onCancel: () => void
+  onOrderSearch?: (keyword: string) => void
   onSubmit: (values: QualityIssueRecordFormValues) => Promise<void>
   open: boolean
   orderOptions: QualityIssueOrderOption[]
@@ -209,12 +210,15 @@ export default function IssueRecordForm({
   initialValues,
   loadingOrders,
   onCancel,
+  onOrderSearch,
   onSubmit,
   open,
   orderOptions,
   submitting,
 }: Props) {
   const [form] = Form.useForm<QualityIssueRecordFormFields>()
+  const [selectedOrderSnapshot, setSelectedOrderSnapshot]
+    = useState<QualityIssueOrderOption | null>(null)
   const processedQuantity = Form.useWatch('processed_quantity', form)
   const defectiveQuantity = Form.useWatch('defective_quantity', form)
   const employeeNameMap = useMemo(
@@ -225,18 +229,18 @@ export default function IssueRecordForm({
   const mergedOrderOptions = useMemo(() => {
     const map = new Map<string, QualityIssueOrderOption>()
 
-    if (initialValues?.project_no) {
-      map.set(initialValues.project_no, buildOrderSnapshot(initialValues))
-    }
-
     orderOptions.forEach((order) => {
       if (!map.has(order.project_no)) {
         map.set(order.project_no, order)
       }
     })
 
+    if (selectedOrderSnapshot && !map.has(selectedOrderSnapshot.project_no)) {
+      map.set(selectedOrderSnapshot.project_no, selectedOrderSnapshot)
+    }
+
     return Array.from(map.values())
-  }, [initialValues, orderOptions])
+  }, [orderOptions, selectedOrderSnapshot])
 
   const projectOptions = useMemo(
     () => mergedOrderOptions.map(toProjectSelectOption),
@@ -256,14 +260,19 @@ export default function IssueRecordForm({
   useEffect(() => {
     if (open) {
       form.setFieldsValue(toFormFields(initialValues))
+      setSelectedOrderSnapshot(
+        initialValues?.project_no ? buildOrderSnapshot(initialValues) : null,
+      )
     }
     else {
       form.resetFields()
+      setSelectedOrderSnapshot(null)
     }
   }, [form, initialValues, open])
 
   const handleProjectChange = (projectNo: string) => {
     const order = orderMap.get(projectNo)
+    setSelectedOrderSnapshot(order ?? null)
 
     form.setFieldsValue({
       customer: order?.customer || undefined,
@@ -341,12 +350,16 @@ export default function IssueRecordForm({
               rules={[{ required: true, message: '请选择项目号' }]}
             >
               <Select
-                showSearch={{
-                  filterOption: (input, option) =>
-                    String(option?.searchText || '').includes(
-                      input.trim().toLowerCase(),
-                    ),
-                }}
+                showSearch={
+                  onOrderSearch
+                    ? { filterOption: false, onSearch: onOrderSearch }
+                    : {
+                        filterOption: (input, option) =>
+                          String(option?.searchText || '').includes(
+                            input.trim().toLowerCase(),
+                          ),
+                      }
+                }
                 placeholder="输入或选择项目号"
                 loading={loadingOrders}
                 getPopupContainer={getPopupContainer}

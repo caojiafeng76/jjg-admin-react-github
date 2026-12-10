@@ -178,6 +178,8 @@ describe('OrderStatusDashboard current-page export', () => {
   })
 
   it('counts only shown orders that can be closed and gates the count by permission', async () => {
+    mocks.pages[2][0].order_quantity = 100
+    mocks.pages[2][0].transferQuantity = 100
     mocks.pages[2][0].completionRate = 100
     const readOnly = renderPage(2)
     expect(screen.queryByText(/本页.*可结案/)).not.toBeInTheDocument()

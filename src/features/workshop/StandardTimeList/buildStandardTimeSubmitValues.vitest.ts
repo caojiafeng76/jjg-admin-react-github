@@ -101,4 +101,44 @@ describe('buildStandardTimeSubmitValues', () => {
       process_image_path: null,
     })
   })
+
+  it('班组长编辑时允许显式清空料号、设备与工装数量字段为 null', () => {
+    const richRecord = {
+      ...editingRecord,
+      equipment_no: 'EQ-01',
+      part_no: 'PART-99',
+      tooling_fixture: '夹具A',
+      clamping_count: 2,
+      clamping_quantity: 12,
+      operator_count: 3,
+      process_note: '旧说明',
+    } as unknown as StandardTime
+
+    const result = buildStandardTimeSubmitValues({
+      values: {
+        ...formValues,
+        equipment_no: null,
+        part_no: '',
+        tooling_fixture: null,
+        clamping_count: null,
+        clamping_quantity: null,
+        operator_count: null,
+        process_note: '',
+        length: 0,
+      } as unknown as StandardTimeFormValues,
+      editingRecord: richRecord,
+      isEdit: true,
+      isTeamLeaderMode: true,
+      currentUploader: '当前用户',
+    })
+
+    expect(result.equipment_no).toBeNull()
+    expect(result.part_no).toBeNull()
+    expect(result.tooling_fixture).toBeNull()
+    expect(result.clamping_count).toBeNull()
+    expect(result.clamping_quantity).toBeNull()
+    expect(result.operator_count).toBeNull()
+    expect(result.process_note).toBeNull()
+    expect(result.length).toBe(0)
+  })
 })

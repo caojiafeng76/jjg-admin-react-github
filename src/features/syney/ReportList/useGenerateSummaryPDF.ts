@@ -67,26 +67,26 @@ export function useGenerateSummaryPDF() {
       // 生成表格数据（使用优化后的函数）
       const tableData = generateSummaryTableData(summaryData)
 
-      // 生成表格
+      // 第一遍绘制表格，第二遍在已知总页数后统一盖章页码（避免页 1/1、页 2/2 错位）
       autoTable(doc, {
         head: [Array.from(SUMMARY_TABLE_COLUMNS)],
         body: tableData,
         ...createTableStyles(),
         startY: 30,
         willDrawPage: () => {
-          // 添加标题
           const date = formatDate(new Date())
           const title = `对账单【湖州银都铝业科技有限公司】-- ${date}`
 
           doc.setFontSize(16)
           doc.text(title, 105, 20, { align: 'center' })
         },
-        didDrawPage: (dataOfPage) => {
-          // 使用工具函数添加页码
-          const pageCount = doc.getNumberOfPages()
-          addPageNumber(doc, dataOfPage.pageNumber, pageCount)
-        },
       })
+
+      const totalPages = doc.getNumberOfPages()
+      for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
+        doc.setPage(pageNumber)
+        addPageNumber(doc, pageNumber, totalPages)
+      }
 
       // 生成智能文件名
       const filename = generateFilename('summary', selectedMap.size)

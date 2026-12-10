@@ -6,6 +6,7 @@ import type {
   OrderStatusDashboardItem,
   ReworkRepairInfo,
 } from '@/services/apiOrderStatusDashboard'
+import { roundDecimal } from '@/utils/numberPrecision'
 
 export const DEFAULT_PAGE_SIZE = 20
 export const MIN_RESIZABLE_COLUMN_WIDTH = 44
@@ -106,11 +107,15 @@ export function canCloseDashboardOrder({
   canManageStatus: boolean
   record: OrderStatusDashboardItem
 }) {
+  const orderQuantity = Number(record.order_quantity ?? 0)
+  const transferQuantity = Number(record.transferQuantity ?? 0)
+
   return (
     canManageStatus
     && Boolean(record.id)
     && normalizeStatusTab(record.status ?? null) !== '已结案'
-    && (record.completionRate ?? 0) >= 100
+    && orderQuantity > 0
+    && transferQuantity >= orderQuantity
   )
 }
 
@@ -150,27 +155,13 @@ export interface DashboardSummary {
   yieldRate: number | null
 }
 
-function averageOf(values: Array<number | null | undefined>) {
-  const valid = values.filter(
-    (value): value is number => typeof value === 'number' && Number.isFinite(value),
-  )
-
-  if (valid.length === 0) {
-    return null
-  }
-
-  const total = valid.reduce((sum, value) => sum + value, 0)
-
-  return Math.round((total / valid.length) * 10) / 10
-}
-
 /** 订单现状表格汇总行：只统计传入的行（当前页、经列头筛选后的行） */
 export function buildDashboardSummary(
   rows: readonly OrderStatusDashboardItem[],
   jobKeys: readonly string[],
 ): DashboardSummary {
   const summary: DashboardSummary = {
-    completionRate: averageOf(rows.map(row => row.completionRate)),
+    completionRate: null,
     extrusionQuantity: 0,
     inventoryQuantity: 0,
     jobOutputs: Object.fromEntries(jobKeys.map(key => [key, 0])),
@@ -186,8 +177,13 @@ export function buildDashboardSummary(
       completedCount: 0,
     },
     transferQuantity: 0,
-    yieldRate: averageOf(rows.map(row => row.yieldRate)),
+    yieldRate: null,
   }
+
+  let completionSum = 0
+  let completionCount = 0
+  let yieldSum = 0
+  let yieldCount = 0
 
   for (const row of rows) {
     summary.orderQuantity += Number(row.order_quantity || 0)
@@ -195,6 +191,16 @@ export function buildDashboardSummary(
     summary.precisionCuttingQuantity += Number(row.precisionCuttingQuantity || 0)
     summary.transferQuantity += Number(row.transferQuantity || 0)
     summary.inventoryQuantity += Number(row.inventoryQuantity || 0)
+
+    if (typeof row.completionRate === 'number' && Number.isFinite(row.completionRate)) {
+      completionSum += row.completionRate
+      completionCount += 1
+    }
+
+    if (typeof row.yieldRate === 'number' && Number.isFinite(row.yieldRate)) {
+      yieldSum += row.yieldRate
+      yieldCount += 1
+    }
 
     for (const key of jobKeys) {
       summary.jobOutputs[key] += Number(row.jobOutputs?.[key] || 0)
@@ -210,6 +216,14 @@ export function buildDashboardSummary(
       }
     }
   }
+
+  summary.completionRate = completionCount > 0
+    ? roundDecimal(completionSum / completionCount, 1)
+    : null
+  summary.yieldRate = yieldCount > 0
+    ? roundDecimal(yieldSum / yieldCount, 1)
+    : null
+  summary.inventoryQuantity = roundDecimal(summary.inventoryQuantity, 3)
 
   return summary
 }

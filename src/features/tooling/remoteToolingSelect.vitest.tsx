@@ -1,7 +1,7 @@
 import type { FormInstance } from 'antd'
 import type { ReactNode } from 'react'
 import type { ToolingStockIn } from '@/services/apiToolingStockIn'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ToolingInventoryForm from './ToolingInventory/ToolingInventoryForm'
@@ -377,5 +377,51 @@ describe('tooling remote selects', () => {
         }),
       ])
     })
+  })
+
+  it('移动端底部选择窗在远程拼音搜索返回空结果时保留本地拼音匹配池', async () => {
+    const onToolingSearch = vi.fn()
+    const onToolingSelect = vi.fn()
+    const commonProps = {
+      onFinish: vi.fn(),
+      setFormRef: vi.fn(),
+      isSubmitting: false,
+      isToolingOptionsLoading: false,
+      onToolingSearch,
+      onToolingSelect,
+      machineOptions: [],
+      isMachineOptionsLoading: false,
+      toolingInputMode: 'bottom-sheet' as const,
+    }
+
+    const { rerender } = render(
+      <ToolingStockOutForm {...commonProps} toolingOptions={[toolA, toolB]} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '关联刀具资料' }))
+
+    const searchInput = await screen.findByPlaceholderText(
+      '输入刀具编号、名称、规格或材质搜索',
+    )
+    fireEvent.change(searchInput, { target: { value: 'xd' } })
+    expect(onToolingSearch).toHaveBeenCalledWith('xd')
+
+    rerender(
+      <ToolingStockOutForm {...commonProps} toolingOptions={[]} />,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('T001 | 铣刀')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('T002 | 钻头')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /T001 \| 铣刀/ }))
+
+    await waitFor(() => {
+      expect(onToolingSelect).toHaveBeenLastCalledWith(toolA)
+    })
+    expect(screen.getByRole('button', { name: '关联刀具资料' })).toHaveTextContent(
+      'T001 | 铣刀',
+    )
   })
 })

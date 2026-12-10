@@ -10,6 +10,7 @@ import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { buildProjectNoSelectOptions } from '@/features/production-order/projectNoSelect'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
 import AppPagination from '@/ui/AppPagination'
@@ -71,6 +72,10 @@ export default function QualityReworkRepairPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isEdit, setIsEdit] = useState(false)
+  const [orderSearchKeyword, setOrderSearchKeyword] = useState('')
+  const debouncedOrderSearchKeyword = useDebouncedValue(orderSearchKeyword, 300)
+  const [selectedOrderSnapshot, setSelectedOrderSnapshot]
+    = useState<QualityReworkRepairOrderOption | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
   const [processingStageKey, setProcessingStageKey]
     = useState<WorkflowStageKey>('workshop')
@@ -82,8 +87,11 @@ export default function QualityReworkRepairPage() {
     searchParams: listSearchParams,
   })
 
-  const { data: orderOptions = [], isLoading: isLoadingOrderOptions }
-    = useQualityReworkRepairOrderOptions(isModalOpen)
+  const { data: orderOptions = [], isFetching: isLoadingOrderOptions }
+    = useQualityReworkRepairOrderOptions({
+      enabled: isModalOpen,
+      keyword: debouncedOrderSearchKeyword,
+    })
   const { data: nextDocumentNo, isFetching: isFetchingDocumentNo }
     = useNextQualityReworkRepairDocumentNo(isModalOpen && !isEdit)
 
@@ -97,24 +105,41 @@ export default function QualityReworkRepairPage() {
     })
 
   const processingStage = WORKFLOW_STAGE_BY_KEY[processingStageKey]
+  const mergedOrderOptions = useMemo(() => {
+    const map = new Map<string, QualityReworkRepairOrderOption>()
+
+    orderOptions.forEach((item) => {
+      if (!map.has(item.project_no)) {
+        map.set(item.project_no, item)
+      }
+    })
+
+    if (selectedOrderSnapshot && !map.has(selectedOrderSnapshot.project_no)) {
+      map.set(selectedOrderSnapshot.project_no, selectedOrderSnapshot)
+    }
+
+    return Array.from(map.values())
+  }, [orderOptions, selectedOrderSnapshot])
   const projectNoOptions = useMemo(
-    () => buildProjectNoSelectOptions(orderOptions),
-    [orderOptions],
+    () => buildProjectNoSelectOptions(mergedOrderOptions),
+    [mergedOrderOptions],
   )
   const orderInfoMap = useMemo(() => {
     const map = new Map<string, QualityReworkRepairOrderOption>()
 
-    orderOptions.forEach((item) => {
+    mergedOrderOptions.forEach((item) => {
       map.set(item.project_no, item)
     })
 
     return map
-  }, [orderOptions])
+  }, [mergedOrderOptions])
   const isSubmitting = createMutation.isPending || updateMutation.isPending
 
   const resetFormState = useCallback(() => {
     setIsModalOpen(false)
     setIsEdit(false)
+    setOrderSearchKeyword('')
+    setSelectedOrderSnapshot(null)
     setFormError(null)
     setProcessingStageKey('workshop')
     setSelectedRowKeys([])
@@ -128,6 +153,8 @@ export default function QualityReworkRepairPage() {
     }
 
     setIsEdit(false)
+    setOrderSearchKeyword('')
+    setSelectedOrderSnapshot(null)
     setFormError(null)
     setProcessingStageKey('workshop')
     setSelectedRowKeys([])
@@ -159,6 +186,19 @@ export default function QualityReworkRepairPage() {
     }
 
     setIsEdit(true)
+    setOrderSearchKeyword('')
+    setSelectedOrderSnapshot(
+      record.project_no
+        ? {
+            project_no: record.project_no,
+            product_model: record.product_name || null,
+            length_mm: null,
+            material_code: null,
+            customer: null,
+            customer_model: record.specification_model || null,
+          }
+        : null,
+    )
     setFormError(null)
     setProcessingStageKey(activeStage.key)
     form.resetFields()
@@ -306,6 +346,7 @@ export default function QualityReworkRepairPage() {
   const handleProjectNoChange = useCallback(
     (projectNo: string) => {
       const selectedOrder = orderInfoMap.get(projectNo)
+      setSelectedOrderSnapshot(selectedOrder ?? null)
       if (!selectedOrder) {
         return
       }
@@ -404,6 +445,7 @@ export default function QualityReworkRepairPage() {
         isLoadingOrderOptions={isLoadingOrderOptions}
         projectNoOptions={projectNoOptions}
         onProjectNoChange={handleProjectNoChange}
+        onProjectNoSearch={setOrderSearchKeyword}
         onFinish={handleFinish}
         onCancel={resetFormState}
       />

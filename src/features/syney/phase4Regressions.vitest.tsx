@@ -292,6 +292,39 @@ describe('Phase 4 PDF 懒加载模块与回归验证', () => {
     expect(enDoc.addPage).toHaveBeenCalledTimes(1)
   })
 
+  it('poLabelPdfDocument 已保存字段优先于规则表且 Qty === 0 不误打标签', async () => {
+    const order = createPoFixture()
+    order.items = [
+      {
+        ...order.items[0],
+        PartCode: 'SAVED-CODE-99',
+        PartModel: 'SAVED-MODEL',
+        PartName2: '手改梳齿板',
+        Qty: 1,
+      },
+      {
+        ...order.items[0],
+        id: 109,
+        PartCode: 'SKIP-ZERO-QTY',
+        PartModel: 'SKIP-MODEL',
+        PartName2: '零数量不打印',
+        Qty: 0,
+      },
+    ]
+
+    await generatePoLabelsPDF([order], safePartSettingsFixture, 'zh')
+
+    const doc = mocks.jsPdfInstances[0]
+    const texts = doc.textCalls.map(([txt]) => txt)
+    expect(texts).toContain('SAVED-CODE-99')
+    expect(texts).toContain('SAVED-MODEL')
+    expect(texts).toContain('手改梳齿板')
+    expect(texts).not.toContain('ZC005286')
+    expect(texts).not.toContain('SKIP-ZERO-QTY')
+    // 1 张明细标签 + 1 张围框标签 => 仅 addPage 1 次
+    expect(doc.addPage).toHaveBeenCalledTimes(1)
+  })
+
   it('decompositionPdfDocument 按生产编号排序绘制 side_frame 配置与含 ~ 备注订单', async () => {
     const orderB = createPoFixture({
       id: 2,

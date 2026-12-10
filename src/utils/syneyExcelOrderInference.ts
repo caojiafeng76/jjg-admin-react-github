@@ -2,9 +2,49 @@ import type { ExcelRow } from './excelUtilsTypes'
 import {
   extractBrandFromRemark,
   inferSyneySpecTypeFromPartNo,
+  isSyneyMiddlePlatePartNo,
   isValidStandardSyneySpec,
   normalizeSyneyPartNo,
+  SYNEY_MODEL_REGEX,
 } from './syneyOrderDefaults'
+
+const CLAUSE_NEGATION_PATTERN = /不带|没有|无需|不要|无|不/
+const CLAUSE_NEGATION_WITHOUT_SINGLE_BU_PATTERN = /不带|没有|无需|不要|(?<![\u4E00-\u9FA5])无|(?<!不)不/
+
+function getClausePrefixBeforeMatch(text: string, matchIndex: number): string {
+  const before = text.slice(0, matchIndex)
+  const sepIndex = Math.max(
+    before.lastIndexOf('，'),
+    before.lastIndexOf(','),
+    before.lastIndexOf('；'),
+    before.lastIndexOf(';'),
+    before.lastIndexOf('。'),
+    before.lastIndexOf('/'),
+    before.lastIndexOf('\n'),
+    before.lastIndexOf('\r'),
+  )
+  return sepIndex >= 0 ? before.slice(sepIndex + 1) : before
+}
+
+function isFrontPlateRow(row: ExcelRow): boolean {
+  const partName = String(row.物料名称 || '')
+  const partNo = normalizeSyneyPartNo(String(row.物料件号 || ''))
+  return (
+    partName.includes('前沿板')
+    || partNo.startsWith('XN2808EB')
+    || partNo.startsWith('XN3024BR')
+  )
+}
+
+function isBackPlateRow(row: ExcelRow): boolean {
+  const partName = String(row.物料名称 || '')
+  return partName.includes('后板')
+}
+
+function isMiddlePlateRow(row: ExcelRow): boolean {
+  const partName = String(row.物料名称 || '')
+  return partName.includes('中板') || isSyneyMiddlePlatePartNo(String(row.物料件号 || ''))
+}
 
 interface SpecInferenceResult {
   spec: string | null
@@ -52,148 +92,90 @@ export function inferConsistentSpecFromRows(
 }
 
 /**
- * 从后板备注中提取商标
+ * 从后板备注中提取商标（遍历全部后板行，避免首行后板无备注时提前返回）
  * @param rows Excel行数据
  * @returns 提取到的商标或null
  */
 export function extractBrandFromBackPlate(rows: ExcelRow[]): string | null {
-  // 1. 找到后板组件 (物料名称包含"后板")
-  const backPlateRow = rows.find(
-    row => row.物料名称 && String(row.物料名称).includes('后板'),
-  )
+  for (const row of rows) {
+    if (!isBackPlateRow(row) || !row.备注) {
+      continue
+    }
 
-  if (!backPlateRow || !backPlateRow.备注) {
-    return null
+    const brand = extractBrandFromRemark(String(row.备注))
+    if (brand) {
+      return brand
+    }
   }
 
-  // 2. 从备注中提取品牌（统一支持带括号商标名）
-  return extractBrandFromRemark(String(backPlateRow.备注))
+  return null
 }
 
 /**
- * 从订单明细中提取工艺要求
+ * 从订单明细中提取工艺要求（单遍扫描前/后/中板所有行，并按子句边界校验否定词）
  * @param rows Excel行数据
  * @returns 工艺要求字符串（用逗号分割，用于分解单；用空格分割用于订单列表）
  */
 export function extractTechnique(rows: ExcelRow[]): string | null {
+  let hasFrontAngleSteel = false
+  let hasFrontLogo = false
+  let hasMiddleRadarHole = false
+  let hasMiddleNoTrimCorner = false
+
+  for (const row of rows) {
+    const remark = row.备注 ? String(row.备注) : ''
+    if (!remark) {
+      continue
+    }
+
+    if (!hasFrontAngleSteel && isFrontPlateRow(row)) {
+      const angleIndex = remark.indexOf('角钢')
+      if (angleIndex !== -1) {
+        const clauseBefore = getClausePrefixBeforeMatch(remark, angleIndex)
+        if (!CLAUSE_NEGATION_PATTERN.test(clauseBefore)) {
+          hasFrontAngleSteel = true
+        }
+      }
+    }
+
+    if (!hasFrontLogo && isBackPlateRow(row)) {
+      if (remark.includes('前沿板中间')) {
+        hasFrontLogo = true
+      }
+    }
+
+    if ((!hasMiddleRadarHole || !hasMiddleNoTrimCorner) && isMiddlePlateRow(row)) {
+      if (!hasMiddleRadarHole) {
+        const radarMatch = /雷达.*?孔/.exec(remark)
+        if (radarMatch) {
+          const clauseBefore = getClausePrefixBeforeMatch(remark, radarMatch.index)
+          if (!CLAUSE_NEGATION_PATTERN.test(clauseBefore)) {
+            hasMiddleRadarHole = true
+          }
+        }
+      }
+
+      if (!hasMiddleNoTrimCorner) {
+        const noTrimIndex = remark.indexOf('不剪角')
+        if (noTrimIndex !== -1) {
+          const clauseBefore = getClausePrefixBeforeMatch(remark, noTrimIndex)
+          if (!CLAUSE_NEGATION_WITHOUT_SINGLE_BU_PATTERN.test(clauseBefore)) {
+            hasMiddleNoTrimCorner = true
+          }
+        }
+      }
+    }
+  }
+
   const techniqueList: string[] = []
-
-  // 1. 查找前板组件
-  const frontPlateRow = rows.find(
-    row =>
-      (row.物料名称 && String(row.物料名称).includes('前沿板'))
-      || (row.物料件号 && String(row.物料件号).includes('XN2808EB'))
-      || (row.物料件号 && String(row.物料件号).includes('XN3024BR')),
-  )
-
-  // 检查前板remark是否包含"角钢"
-  // 需要排除否定描述，如"不带支撑角钢"、"不带角钢"、"无角钢"等
-  if (frontPlateRow && frontPlateRow.备注) {
-    const frontPlateRemark = String(frontPlateRow.备注)
-    // 检查是否包含"角钢"，但排除否定描述
-    if (frontPlateRemark.includes('角钢')) {
-      // 检查"角钢"前面是否有否定词（"不带"、"不"、"无"、"没有"等）
-      const index = frontPlateRemark.indexOf('角钢')
-      // 检查"角钢"前面15个字符内是否有否定词（考虑"不带支撑角钢"这种情况）
-      const beforeText = frontPlateRemark.substring(
-        Math.max(0, index - 15),
-        index,
-      )
-      // 排除包含否定词的情况
-      const hasNegativeWord
-        = beforeText.includes('不带')
-          || beforeText.includes('不')
-          || beforeText.includes('无')
-          || beforeText.includes('没有')
-          || beforeText.includes('无需')
-
-      // 如果"角钢"前面没有否定词，则提取
-      if (!hasNegativeWord) {
-        techniqueList.push('前：角钢')
-      }
-    }
-  }
-
-  // 2. 查找后板组件
-  const backPlateRow = rows.find(
-    row =>
-      (row.物料名称 && String(row.物料名称).includes('后板'))
-      || (row.物料名称 && String(row.物料名称).includes('前沿后板')),
-  )
-
-  // 检查后板remark是否包含"前沿板中间"（必须是完整的连续字符串）
-  if (backPlateRow && backPlateRow.备注) {
-    const backPlateRemark = String(backPlateRow.备注)
-    if (backPlateRemark.includes('前沿板中间')) {
-      if (!techniqueList.includes('前：商标')) {
-        techniqueList.push('前：商标')
-      }
-    }
-  }
-
-  // 3. 查找中板组件（包括上中板和下中板）
-  const middlePlateRows = rows.filter(
-    row =>
-      (row.物料名称 && String(row.物料名称).includes('中板'))
-      || (row.物料件号 && String(row.物料件号).includes('XN2808BP'))
-      || (row.物料件号 && String(row.物料件号).includes('XN2808BQ'))
-      || (row.物料件号 && String(row.物料件号).includes('XN3024BS'))
-      || (row.物料件号 && String(row.物料件号).includes('XN3024BT'))
-      || (row.物料件号 && String(row.物料件号).includes('XN3024AP'))
-      || (row.物料件号 && String(row.物料件号).includes('XN3024AQ')),
-  )
-
-  // 检查中板remark是否包含"雷达孔"或"不剪角"
-  middlePlateRows.forEach((middlePlateRow) => {
-    if (middlePlateRow.备注) {
-      const middlePlateRemark = String(middlePlateRow.备注)
-
-      const leiDaKongRegex = /雷达.*?孔/
-      if (leiDaKongRegex.test(middlePlateRemark)) {
-        const index = middlePlateRemark.indexOf('雷达')
-        const beforeText = middlePlateRemark.substring(
-          Math.max(0, index - 10),
-          index,
-        )
-        const hasNegativeWord
-          = beforeText.includes('不带')
-            || (beforeText.includes('不')
-              && !beforeText.endsWith('不')
-              && !beforeText.includes('带'))
-            || beforeText.includes('无')
-            || beforeText.includes('没有')
-            || beforeText.includes('无需')
-
-        if (!hasNegativeWord) {
-          if (!techniqueList.includes('中：雷达孔')) {
-            techniqueList.push('中：雷达孔')
-          }
-        }
-      }
-
-      const buJianJiaoRegex = /不剪角/
-      if (buJianJiaoRegex.test(middlePlateRemark)) {
-        const index = middlePlateRemark.indexOf('不剪角')
-        const beforeText = middlePlateRemark.substring(
-          Math.max(0, index - 15),
-          index,
-        )
-        const hasNegativeWord
-          = (beforeText.trim() && beforeText.includes('不'))
-            || beforeText.includes('无')
-            || beforeText.includes('没有')
-            || beforeText.includes('无需')
-            || beforeText.includes('不要')
-            || beforeText.includes('不带')
-
-        if (!hasNegativeWord) {
-          if (!techniqueList.includes('中：不剪角')) {
-            techniqueList.push('中：不剪角')
-          }
-        }
-      }
-    }
-  })
+  if (hasFrontAngleSteel)
+    techniqueList.push('前：角钢')
+  if (hasFrontLogo)
+    techniqueList.push('前：商标')
+  if (hasMiddleRadarHole)
+    techniqueList.push('中：雷达孔')
+  if (hasMiddleNoTrimCorner)
+    techniqueList.push('中：不剪角')
 
   return techniqueList.length > 0 ? techniqueList.join(',') : null
 }
@@ -215,15 +197,11 @@ export function extractSpecFromAllRows(rows: ExcelRow[]): string | null {
     const remark = String(row.备注 || '')
     const combinedText = `${spec} ${remark}`
 
-    // 匹配型号（允许不带“型”）
+    // 匹配型号（带数字边界，避免误匹配 2800/1600 等长度数字）
     if (!model) {
-      const modelMatch = combinedText.match(
-        /(1000型?|800型?|600型?)/,
-      )
+      const modelMatch = combinedText.match(SYNEY_MODEL_REGEX)
       if (modelMatch) {
-        model = modelMatch[1].includes('型')
-          ? modelMatch[1]
-          : `${modelMatch[1]}型`
+        model = `${modelMatch[1]}型`
       }
     }
 
@@ -256,61 +234,38 @@ export function extractSpecFromAllRows(rows: ExcelRow[]): string | null {
  * @returns 推断的规格,如果无法推断则返回 null
  */
 function extractSpecFromRows(rows: ExcelRow[]): string | null {
-  // 1. 查找前沿板组件(用于判断扶梯/人行道)
-  const frontPlateRow = rows.find(
-    row =>
-      (row.物料名称 && String(row.物料名称).includes('前沿板'))
-      || (row.物料件号 && String(row.物料件号).includes('XN2808EB'))
-      || (row.物料件号 && String(row.物料件号).includes('XN3024BR')),
-  )
-
-  if (!frontPlateRow) {
-    return null
-  }
-
-  // 2. 从前板件号判断类型(扶梯/人行道)
-  const type = inferSyneySpecTypeFromPartNo(String(frontPlateRow.物料件号 || ''))
-  if (!type) {
-    return null
-  }
-
-  const middlePlateRow = rows.find((row) => {
-    const name = String(row.物料名称 || '')
-    const partNoRaw = String(row.物料件号 || '')
-    const partNo = normalizeSyneyPartNo(partNoRaw)
-    return (
-      name.includes('中板')
-      || partNo.startsWith('XN2808BP')
-      || partNo.startsWith('XN2808BQ')
-      || partNo.startsWith('XN3024BS')
-      || partNo.startsWith('XN3024BT')
-      || partNo.startsWith('XN3024AP')
-      || partNo.startsWith('XN3024AQ')
-    )
-  })
-
-  if (!middlePlateRow || !middlePlateRow.规格) {
-    return null
-  }
-
+  let type: '扶梯' | '人行道' | null = null
   let model = ''
-  const middlePlateSpec = String(middlePlateRow.规格)
-  const specMatch = middlePlateSpec.match(/(1000型?|800型?|600型?)/)
-  if (specMatch) {
-    model = specMatch[1].includes('型') ? specMatch[1] : `${specMatch[1]}型`
+  let environment: '室内' | '室外' = '室内'
+  let hasMiddleSpec = false
+
+  for (const row of rows) {
+    if (!type && isFrontPlateRow(row)) {
+      type = inferSyneySpecTypeFromPartNo(String(row.物料件号 || ''))
+    }
+
+    if (!hasMiddleSpec && row.规格 && isMiddlePlateRow(row)) {
+      const middlePlateSpec = String(row.规格)
+      const specMatch = middlePlateSpec.match(SYNEY_MODEL_REGEX)
+      if (specMatch) {
+        model = `${specMatch[1]}型`
+        if (middlePlateSpec.includes('室外')) {
+          environment = '室外'
+        }
+        else if (middlePlateSpec.includes('室内')) {
+          environment = '室内'
+        }
+        hasMiddleSpec = true
+      }
+    }
+
+    if (type && hasMiddleSpec) {
+      break
+    }
   }
 
-  if (!model) {
+  if (!type || !model) {
     return null
-  }
-
-  // 5. 从中板规格字段推断环境(室内/室外)
-  let environment = '室内' // 默认室内
-  if (middlePlateSpec.includes('室外')) {
-    environment = '室外'
-  }
-  else if (middlePlateSpec.includes('室内')) {
-    environment = '室内'
   }
 
   const spec = `${model}-${environment}-${type}`

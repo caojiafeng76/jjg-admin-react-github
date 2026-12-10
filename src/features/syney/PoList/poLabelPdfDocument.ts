@@ -215,6 +215,38 @@ async function yieldIfNeeded(pageCount: number) {
   }
 }
 
+function resolveItemLabelInfo(
+  item: ISyneyItem,
+  serialNo: string | number,
+  safePartSettings: SyneySafePartSetting[],
+): PrintableLabelInfo | null {
+  const storedInfo = getLabelInfoFromStoredItem(item, safePartSettings)
+  const settingsInfo = getLabelInfoBySettings(
+    item.PartNo,
+    serialNo,
+    safePartSettings,
+  )
+
+  if (storedInfo) {
+    return {
+      ...storedInfo,
+      englishPartName:
+        storedInfo.englishPartName || settingsInfo?.englishPartName || '',
+    }
+  }
+
+  if (!settingsInfo) {
+    return null
+  }
+
+  return {
+    partName2: item.PartName2 || settingsInfo.partName2,
+    partModel: item.PartModel || settingsInfo.partModel,
+    partCode: item.PartCode || settingsInfo.partCode,
+    englishPartName: settingsInfo.englishPartName,
+  }
+}
+
 export async function generatePoLabelsPDF(
   selectedPosList: SelectedSyneyPoWithItems[],
   safePartSettings: SyneySafePartSetting[],
@@ -241,17 +273,20 @@ export async function generatePoLabelsPDF(
     const endDate = po.EndDate ? dayjs(po.EndDate).format('YYYY-MM-DD') : ''
     const serialNo = po.SerialNo ?? ''
 
-    // 1. 打印物料标签
+    // 1. 打印物料标签（已保存字段优先，空值回退规则表；Qty === 0 不打印）
     for (const item of items) {
-      const labelInfo
-        = getLabelInfoBySettings(item.PartNo, serialNo, safePartSettings)
-          ?? getLabelInfoFromStoredItem(item, safePartSettings)
+      const labelInfo = resolveItemLabelInfo(item, serialNo, safePartSettings)
 
       if (!labelInfo) {
         continue
       }
 
-      for (let i = 0; i < (item.Qty || 1); i++) {
+      const repeatCount
+        = item.Qty === null || item.Qty === undefined
+          ? 1
+          : Math.max(0, Math.floor(Number(item.Qty) || 0))
+
+      for (let i = 0; i < repeatCount; i++) {
         if (!isFirstPage) {
           doc.addPage()
         }

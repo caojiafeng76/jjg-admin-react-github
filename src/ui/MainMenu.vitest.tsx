@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { preloadRouteByKey, registerRoutePreloader } from '@/routes/routePreloaders'
 import {
   allMenuItems,
+  ANCESTOR_KEYS_MAP,
   filterMenuByPermissions,
   findAncestorMenuKeys,
 } from './mainMenuItems'
@@ -205,6 +206,23 @@ describe('findAncestorMenuKeys', () => {
 
     expect(findAncestorMenuKeys('dashboard', items)).toEqual([])
     expect(findAncestorMenuKeys('not-exist', items)).toEqual([])
+    expect(ANCESTOR_KEYS_MAP.get('jintan-parts-data')).toEqual([
+      'jintan',
+      'jintan-parts',
+    ])
+  })
+
+  it('filterMenuByPermissions 对无权限父分组短路，不再递归检测子项权限', () => {
+    const queriedKeys: string[] = []
+    const can = (key: string) => {
+      queriedKeys.push(key)
+      return key === 'page:syney-po-list'
+    }
+
+    const items = filterMenuByPermissions(allMenuItems, can, false)
+    expect(items.find(node => node?.key === 'syney')).toBeUndefined()
+    expect(queriedKeys).toContain('nav:syney')
+    expect(queriedKeys).not.toContain('page:syney-po-list')
   })
 })
 

@@ -35,39 +35,34 @@ export default function UserPermissionDetail({
   onBack,
 }: Props) {
   const { modal } = App.useApp()
-  // 初始化：从 userOverrides 还原 map
-  const buildInitialMap = () => {
+  const rolePermissionIdSet = useMemo(
+    () => new Set(rolePermissionIds),
+    [rolePermissionIds],
+  )
+  const originalOverrideMap = useMemo(() => {
     const map = new Map<string, OverrideValue>()
     for (const ov of userOverrides) {
       map.set(ov.permission_id, ov.enabled ? 'allow' : 'deny')
     }
     return map
-  }
+  }, [userOverrides])
 
   const [overrideMap, setOverrideMap]
-    = useState<Map<string, OverrideValue>>(buildInitialMap)
+    = useState<Map<string, OverrideValue>>(() => new Map(originalOverrideMap))
 
   useEffect(() => {
-    setOverrideMap(buildInitialMap())
-    // eslint-disable-next-line react/exhaustive-deps
-  }, [userOverrides, employee.id])
+    setOverrideMap(new Map(originalOverrideMap))
+  }, [originalOverrideMap, employee.id])
 
   const isDirty = useMemo(() => {
-    // 比较 overrideMap 与原始 userOverrides
-    const originalMap = new Map(
-      userOverrides.map(ov => [
-        ov.permission_id,
-        ov.enabled ? 'allow' : 'deny',
-      ]),
-    )
-    if (overrideMap.size !== originalMap.size)
+    if (overrideMap.size !== originalOverrideMap.size)
       return true
     for (const [id, val] of overrideMap) {
-      if (originalMap.get(id) !== val)
+      if (originalOverrideMap.get(id) !== val)
         return true
     }
     return false
-  }, [overrideMap, userOverrides])
+  }, [overrideMap, originalOverrideMap])
 
   const columns = useMemo(
     () => [
@@ -95,7 +90,7 @@ export default function UserPermissionDetail({
         key: 'role',
         width: 90,
         render: (_: unknown, record: PermissionRow) => {
-          const hasRole = rolePermissionIds.includes(record.id)
+          const hasRole = rolePermissionIdSet.has(record.id)
           return (
             <StatusPill tone={hasRole ? 'success' : 'neutral'}>
               {hasRole ? '允许' : '无'}
@@ -134,7 +129,7 @@ export default function UserPermissionDetail({
         width: 100,
         render: (_: unknown, record: PermissionRow) => {
           const override = overrideMap.get(record.id)
-          const hasRole = rolePermissionIds.includes(record.id)
+          const hasRole = rolePermissionIdSet.has(record.id)
           const effective
             = override === 'allow' ? true : override === 'deny' ? false : hasRole
           return (
@@ -145,7 +140,7 @@ export default function UserPermissionDetail({
         },
       },
     ],
-    [rolePermissionIds, overrideMap],
+    [rolePermissionIdSet, overrideMap],
   )
 
   const handleSave = () => {
