@@ -1,3 +1,4 @@
+import type { YoumaiDelayApplicationFormInput } from './youmaiDelayApplicationConstants'
 import type {
   AttendanceLateEarlyStat,
   AttendanceMonthlyRow,
@@ -57,6 +58,11 @@ export type ExcelExportWorkerRequest
     | {
       kind: 'youmaiFinishedGoodsStockOut'
       items: YoumaiFinishedGoodsStockOut[]
+    }
+    | {
+      kind: 'youmaiDelayApplication'
+      items: YoumaiFinishedGoodsStockOut[]
+      input: YoumaiDelayApplicationFormInput
     }
 
 export interface ExcelExportWorkerResult {

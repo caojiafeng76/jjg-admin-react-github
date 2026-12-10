@@ -6,9 +6,11 @@ import type {
   YoumaiFinishedGoodsStockOutImportRow,
   YoumaiProductDataOption,
 } from '@/services/apiYoumaiFinishedGoodsStockOut'
+import type { YoumaiDelayApplicationFormInput } from '@/utils/youmaiDelayApplicationConstants'
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
+  ClockIcon,
   ScaleIcon,
   ShieldCheckIcon,
 } from '@heroicons/react/16/solid'
@@ -32,9 +34,11 @@ import DeleteButton from '@/ui/DeleteButton'
 import EditButton from '@/ui/EditButton'
 import FilterBar from '@/ui/FilterBar'
 import FormErrorAlert from '@/ui/FormErrorAlert'
+import PermissionButton from '@/ui/PermissionButton'
 import PrintButton from '@/ui/PrintButton'
 import SelectedSummaryBar from '@/ui/SelectedSummaryBar'
 import { TableState } from '@/ui/TableState'
+import { feedbackText } from '@/utils/feedbackText'
 import { calculateYoumaiWeightKg } from '@/utils/youmaiWeight'
 import { YOUMAI_MANAGE_PERMISSION_KEY } from '../permissions'
 import { usePrintYoumaiFinishedGoodsStockOut } from './usePrintYoumaiFinishedGoodsStockOut'
@@ -47,6 +51,7 @@ import {
   useUpdateYoumaiFinishedGoodsStockOut,
   useYoumaiFinishedGoodsStockOutList,
 } from './useYoumaiFinishedGoodsStockOut'
+import YoumaiDelayApplicationModal from './YoumaiDelayApplicationModal'
 import YoumaiFinishedGoodsStockDetailDrawer from './YoumaiFinishedGoodsStockDetailDrawer'
 import YoumaiFinishedGoodsStockOutExcelImport from './YoumaiFinishedGoodsStockOutExcelImport'
 import YoumaiFinishedGoodsStockOutForm from './YoumaiFinishedGoodsStockOutForm'
@@ -78,6 +83,10 @@ export default function YoumaiFinishedGoodsStockOutPage() {
   const [formError, setFormError] = useState<unknown>(null)
   const [detailProduct, setDetailProduct]
     = useState<YoumaiProductDataOption | null>(null)
+  const [isDelayModalOpen, setIsDelayModalOpen] = useState(false)
+  const [isExportingDelayApplication, setIsExportingDelayApplication]
+    = useState(false)
+  const [delayFormError, setDelayFormError] = useState<unknown>(null)
 
   const [searchParamsURL, setSearchParamsURL] = useSearchParams()
   const page = Number(searchParamsURL.get('page')) || 1
@@ -234,6 +243,85 @@ export default function YoumaiFinishedGoodsStockOutPage() {
     viewerDenied,
     viewerOperationTip,
   ])
+
+  const handleOpenDelayModal = useCallback(() => {
+    if (!canManageYoumai) {
+      message.warning('无优迈模块操作权限')
+      return
+    }
+
+    if (viewerDenied) {
+      message.warning(viewerOperationTip)
+      return
+    }
+
+    if (selectedRecords.length === 0) {
+      message.warning(feedbackText.selectRequired('生成延期申请表'))
+      return
+    }
+
+    setDelayFormError(null)
+    setIsDelayModalOpen(true)
+  }, [
+    canManageYoumai,
+    message,
+    selectedRecords.length,
+    viewerDenied,
+    viewerOperationTip,
+  ])
+
+  const handleCloseDelayModal = useCallback(() => {
+    if (isExportingDelayApplication) {
+      return
+    }
+    setIsDelayModalOpen(false)
+    setDelayFormError(null)
+  }, [isExportingDelayApplication])
+
+  const handleExportDelayApplication = useCallback(
+    async (input: YoumaiDelayApplicationFormInput) => {
+      if (!canManageYoumai) {
+        message.warning('无优迈模块操作权限')
+        return
+      }
+
+      if (viewerDenied) {
+        message.warning(viewerOperationTip)
+        return
+      }
+
+      if (selectedRecords.length === 0) {
+        message.warning(feedbackText.selectRequired('生成延期申请表'))
+        return
+      }
+
+      setDelayFormError(null)
+      setIsExportingDelayApplication(true)
+      try {
+        const { exportYoumaiDelayApplicationToExcel }
+          = await loadYoumaiFinishedGoodsStockOutExport()
+        await exportYoumaiDelayApplicationToExcel(selectedRecords, input)
+        message.success(
+          feedbackText.exported('延期申请表', selectedRecords.length),
+        )
+        setIsDelayModalOpen(false)
+      }
+      catch (error) {
+        console.error('生成优迈延期申请表失败:', error)
+        setDelayFormError(error)
+      }
+      finally {
+        setIsExportingDelayApplication(false)
+      }
+    },
+    [
+      canManageYoumai,
+      message,
+      selectedRecords,
+      viewerDenied,
+      viewerOperationTip,
+    ],
+  )
 
   const resetFormState = useCallback(() => {
     setIsModalOpen(false)
@@ -557,6 +645,21 @@ export default function YoumaiFinishedGoodsStockOutPage() {
             <span className="ml-1 text-xs">({selectedRowKeys.length})</span>
           )}
         </Button>
+        <PermissionButton
+          type="text"
+          icon={<ClockIcon className="size-4" />}
+          onClick={handleOpenDelayModal}
+          onMouseEnter={preloadYoumaiFinishedGoodsStockOutExport}
+          onFocus={preloadYoumaiFinishedGoodsStockOutExport}
+          disabled={selectedRowKeys.length === 0}
+          permissionKey={YOUMAI_MANAGE_PERMISSION_KEY}
+          noPermissionTip="无优迈模块操作权限"
+        >
+          生成延期申请表
+          {selectedRowKeys.length > 0 && (
+            <span className="ml-1 text-xs">({selectedRowKeys.length})</span>
+          )}
+        </PermissionButton>
         <YoumaiFinishedGoodsStockOutExcelImport
           onImport={handleImport}
           isImporting={importMutation.isPending}
@@ -670,6 +773,15 @@ export default function YoumaiFinishedGoodsStockOutPage() {
             />
           )
         : null}
+
+      <YoumaiDelayApplicationModal
+        open={isDelayModalOpen}
+        selectedCount={selectedRecords.length}
+        isExporting={isExportingDelayApplication}
+        error={delayFormError}
+        onCancel={handleCloseDelayModal}
+        onSubmit={handleExportDelayApplication}
+      />
     </div>
   )
 }

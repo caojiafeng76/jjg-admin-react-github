@@ -7,7 +7,10 @@ import * as excelExportWorkerModule from './excelExportWorker'
 import { exportMaterialTransfersToExcel } from './materialTransferExcel'
 import { exportOrderStatusDashboardToExcel } from './orderStatusDashboardExcel'
 import { exportProductionScheduledPlanToExcel } from './productionSchedulingPlanExcel'
-import { exportYoumaiFinishedGoodsStockOutToExcel } from './youmaiFinishedGoodsStockOutExport'
+import {
+  exportYoumaiDelayApplicationToExcel,
+  exportYoumaiFinishedGoodsStockOutToExcel,
+} from './youmaiFinishedGoodsStockOutExport'
 
 describe('excel export worker dispatch and fallback', () => {
   afterEach(() => {
@@ -32,6 +35,10 @@ describe('excel export worker dispatch and fallback', () => {
     await exportProductionScheduledPlanToExcel([])
     await exportMaterialTransfersToExcel([], new Map([['P-1', { transferTotal: 1, orderQuantity: 2, completionRate: 50, isCompleted: false }]]))
     await exportYoumaiFinishedGoodsStockOutToExcel([])
+    await exportYoumaiDelayApplicationToExcel([], {
+      expectedDeliveryDate: '2026-12-14',
+      abnormalReason: '库存不足，需加工',
+    })
 
     expect(buildSpy.mock.calls.map(([req]) => req.kind)).toEqual([
       'orderStatusDashboard',
@@ -41,8 +48,9 @@ describe('excel export worker dispatch and fallback', () => {
       'productionScheduledPlan',
       'materialTransfer',
       'youmaiFinishedGoodsStockOut',
+      'youmaiDelayApplication',
     ])
-    expect(downloadSpy).toHaveBeenCalledTimes(7)
+    expect(downloadSpy).toHaveBeenCalledTimes(8)
   })
 
   it('falls back cleanly to main-thread workbook builders when Worker fails', async () => {
@@ -58,8 +66,12 @@ describe('excel export worker dispatch and fallback', () => {
     await exportProductionScheduledPlanToExcel([])
     await exportMaterialTransfersToExcel([])
     await exportYoumaiFinishedGoodsStockOutToExcel([])
+    await exportYoumaiDelayApplicationToExcel([], {
+      expectedDeliveryDate: '2026-12-14',
+      abnormalReason: '库存不足，需加工',
+    })
 
-    expect(downloadSpy).toHaveBeenCalledTimes(5)
+    expect(downloadSpy).toHaveBeenCalledTimes(6)
     for (const [buffer, filename] of downloadSpy.mock.calls) {
       expect(buffer.byteLength).toBeGreaterThan(0)
       expect(filename).toMatch(/\.xlsx$/)

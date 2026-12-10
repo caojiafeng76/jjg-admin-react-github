@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx-js-style'
 
 import {
   applyExcelPrintSetup,
+  injectWorksheetFreezeRowsXml,
   injectWorksheetPrintSetupXml,
 } from './excelPrintSetup'
 
@@ -103,6 +104,32 @@ describe('injectWorksheetPrintSetupXml', () => {
     expect(twice.match(/<printOptions\b/g)).toHaveLength(1)
     expect(twice.match(/<pageMargins\b/g)).toHaveLength(1)
     expect(twice.match(/<pageSetup\b/g)).toHaveLength(1)
+  })
+})
+
+describe('injectWorksheetFreezeRowsXml', () => {
+  it('injects frozen top rows into self-closing or existing sheetView idempotently', () => {
+    const selfClosing
+      = '<worksheet><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData/></worksheet>'
+    const once = injectWorksheetFreezeRowsXml(selfClosing, 1)
+    expect(once).toBe(
+      '<worksheet><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData/></worksheet>',
+    )
+
+    const twice = injectWorksheetFreezeRowsXml(once, 1)
+    expect(twice).toBe(once)
+    expect(twice.match(/<pane\b/g)).toHaveLength(1)
+
+    const withSelection
+      = '<worksheet><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" state="frozen"/><selection activeCell="A3" sqref="A3"/></sheetView></sheetViews><sheetData/></worksheet>'
+    expect(injectWorksheetFreezeRowsXml(withSelection, 1)).toBe(
+      '<worksheet><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection activeCell="A3" sqref="A3"/></sheetView></sheetViews><sheetData/></worksheet>',
+    )
+
+    const withoutViews = '<worksheet><sheetData/></worksheet>'
+    expect(injectWorksheetFreezeRowsXml(withoutViews, 1)).toBe(
+      '<worksheet><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData/></worksheet>',
+    )
   })
 })
 

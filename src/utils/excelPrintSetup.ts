@@ -18,6 +18,8 @@ export interface ExcelPrintSetupOptions {
   margins?: ExcelPrintMargins
   horizontalCentered?: boolean
   verticalCentered?: boolean
+  /** 冻结前 N 行（例如 1 表示冻结首行表头） */
+  freezeRowCount?: number
   /** 目标工作表在 xlsx 压缩包内的路径，默认 xl/worksheets/sheet1.xml */
   sheetPath?: string
 }
@@ -37,6 +39,75 @@ const PAGE_SETUP_TAG_PATTERN
  */
 const TRAILING_WORKSHEET_TAG_PATTERN
   = /<(?:\w+:)?(?:headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|drawingHF|legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b|<\/(?:\w+:)?worksheet>/
+
+const PANE_TAG_PATTERN
+  = /<(?:\w+:)?pane\b[^>]*\/>|<(?:\w+:)?pane\b[^>]*>[\s\S]*?<\/(?:\w+:)?pane>/g
+
+function buildFreezePaneXml(freezeRowCount: number): string {
+  return `<pane ySplit="${freezeRowCount}" topLeftCell="A${freezeRowCount + 1}" activePane="bottomLeft" state="frozen"/>`
+}
+
+/**
+ * 向工作表 XML 注入冻结前 N 行的 <pane> 配置，并清理旧节点以保证幂等。
+ */
+export function injectWorksheetFreezeRowsXml(
+  worksheetXml: string,
+  freezeRowCount?: number,
+): string {
+  if (!freezeRowCount || !Number.isInteger(freezeRowCount) || freezeRowCount <= 0) {
+    return worksheetXml
+  }
+
+  const paneXml = buildFreezePaneXml(freezeRowCount)
+  const openMatch = /<(?:\w+:)?sheetView\b/.exec(worksheetXml)
+
+  if (openMatch) {
+    const tagEnd = worksheetXml.indexOf('>', openMatch.index)
+    if (tagEnd === -1) {
+      return worksheetXml
+    }
+
+    const prefix = openMatch[0].includes(':')
+      ? openMatch[0].slice(1, openMatch[0].indexOf(':') + 1)
+      : ''
+    const tagName = `${prefix}sheetView`
+
+    if (worksheetXml[tagEnd - 1] === '/') {
+      const openTagWithoutSlash = worksheetXml.slice(openMatch.index, tagEnd - 1).trimEnd()
+      return (
+        `${worksheetXml.slice(0, openMatch.index)
+        }${openTagWithoutSlash}>${paneXml}</${tagName}>${
+          worksheetXml.slice(tagEnd + 1)}`
+      )
+    }
+
+    const restXml = worksheetXml.slice(tagEnd + 1)
+    const closeMatch = /<\/(?:\w+:)?sheetView>/.exec(restXml)
+    if (!closeMatch) {
+      return worksheetXml
+    }
+
+    const innerXml = restXml.slice(0, closeMatch.index).replace(PANE_TAG_PATTERN, '')
+    return (
+      worksheetXml.slice(0, tagEnd + 1)
+      + paneXml
+      + innerXml
+      + restXml.slice(closeMatch.index)
+    )
+  }
+
+  const sheetDataMatch = /<(?:\w+:)?sheetData\b/.exec(worksheetXml)
+  if (!sheetDataMatch) {
+    return worksheetXml
+  }
+
+  const sheetViewsXml = `<sheetViews><sheetView workbookViewId="0">${paneXml}</sheetView></sheetViews>`
+  return (
+    worksheetXml.slice(0, sheetDataMatch.index)
+    + sheetViewsXml
+    + worksheetXml.slice(sheetDataMatch.index)
+  )
+}
 
 function serializeAttributes(
   attributes: Array<[string, string | number | undefined]>,
@@ -87,16 +158,20 @@ export function injectWorksheetPrintSetupXml(
   worksheetXml: string,
   options: ExcelPrintSetupOptions,
 ): string {
+  const withFreezeXml = injectWorksheetFreezeRowsXml(
+    worksheetXml,
+    options.freezeRowCount,
+  )
   const printOptionsXml = buildPrintOptionsXml(options)
   const pageMarginsXml = buildPageMarginsXml(options.margins)
   const pageSetupXml = buildPageSetupXml(options)
   const injectedXml = `${printOptionsXml}${pageMarginsXml}${pageSetupXml}`
 
   if (!injectedXml) {
-    return worksheetXml
+    return withFreezeXml
   }
 
-  const cleanedXml = worksheetXml
+  const cleanedXml = withFreezeXml
     .replace(PRINT_OPTIONS_TAG_PATTERN, '')
     .replace(PAGE_MARGINS_TAG_PATTERN, '')
     .replace(PAGE_SETUP_TAG_PATTERN, '')

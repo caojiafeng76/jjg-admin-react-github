@@ -17,6 +17,16 @@
 
 ## 2026-12-10
 
+- **类别**：新建
+- **范围**：`src/utils/youmaiDelayApplicationConstants.ts`、`src/utils/youmaiDelayApplicationWorkbook.ts`、`src/utils/excelPrintSetup.ts`、`src/utils/excelExportWorker.ts`、`src/utils/excelExport.worker.ts`、`src/utils/youmaiFinishedGoodsStockOutExport.ts`、`src/features/youmai/FinishedGoodsStockOut/YoumaiDelayApplicationModal.tsx`、`src/features/youmai/FinishedGoodsStockOut/index.tsx`、`src/pages/dashboardChangelog.ts`、`src/utils/youmaiDelayApplicationWorkbook.vitest.ts`、`src/utils/excelPrintSetup.vitest.ts`、`src/utils/excelExportWorkerDispatch.vitest.ts`、`src/features/youmai/FinishedGoodsStockOut/YoumaiDelayApplicationModal.vitest.tsx`、`src/features/youmai/FinishedGoodsStockOut/index.vitest.tsx`
+- **摘要**：在「优迈成品出库」新增「生成延期申请表」功能，支持勾选记录后统一填写「供应商反馈预计交期」和「异常原因」并导出 17 列《风险预警》Excel：
+  - 新增 `youmaiDelayApplicationConstants.ts` 存放固定字段常量（`横畈- 玻璃门装配`、`银都`、`横畈工厂`）与表单类型，保持主线程与弹窗零静态重型库依赖；新增 `youmaiDelayApplicationWorkbook.ts` 构建 17 列（A–Q）《风险预警》工作表：自动映射订单号/物料编码/物料名称/下单数量/要求交货日期/合同号，从标准采购订单号提取 8 位 `下单日期`（无法识别或日期非法时留空），空合同号及系统无对应数据的 M–Q 列留空，K/L 列统一填入用户输入并应用黄色高亮（`#FFC000`）及蓝底表头（`#00B0F0`）、细边框、`m/d/yyyy` 日期数字格式与自动筛选（`autoFilter`）。
+  - 扩展 `excelPrintSetup.ts`（`freezeRowCount` / `injectWorksheetFreezeRowsXml`）为导出的 `.xlsx` 注入首行冻结窗格 `<pane state="frozen"/>` 与 A4 横向打印配置；将工作簿构建接入共享 `excelExport.worker.ts` 并在 `youmaiFinishedGoodsStockOutExport.ts` 保留主线程动态回退导出。
+  - 新增 `YoumaiDelayApplicationModal.tsx`（`width={520}`、`destroyOnHidden`、`Form layout="vertical"`、暗色兼容摘要块与 `FormErrorAlert`），并在 `FinishedGoodsStockOut/index.tsx` 工具栏新增受 `feature:youmai.manage` 与查看员只读保护控制的 `PermissionButton`（「生成延期申请表」及选中计数、悬停/聚焦预加载），同步更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：终稿代码（含 `dashboardChangelog.ts`）后执行 `bun run lint:changed:fix`、`bun run lint:changed`（14 个 ESLint 管理文件 `0` error）、`bun run antd:lint:changed`（阻断 `0` 项、提示 `0` 项、跳过 `0` 项）、`bun run typecheck`（`tsc -b` 通过）、`bun run test:changed`（12 个 Vitest 单测文件 44 项用例 + 4 个静态守卫文件 1,237 项用例全部通过）、`bun run build`（`tsc -b && vite build` 成功）及 `bun run check:bundle`（`assets/index-B2urOcj9.js` gzip 23.1 KB，静态依赖图 325.5 KB）；内置浏览器于 `https://localhost:5173/youmai-finished-goods-stock-out`（管理员登录态）实测无勾选时按钮禁用、勾选 2 条记录后启用并显示 `(2)`、打开弹窗展示固定字段、空提交触发必填校验、填写 `2026-12-14` 与 `库存不足，需加工` 提交后触发下载 `优迈延期申请表_2条_2026-12-10_11-02-38.xlsx` 并提示 `已导出 2 条延期申请表`、切换暗色模式与取消勾选后页面恢复整洁且无控制台报错及 `>=400` 网络请求；补充本根日志后复跑 `bun run check:changed`、`bun run antd:lint:changed` 与 `git diff --check`。验证缺口：导出文件的样式、颜色、首行冻结与筛选由 Vitest 结合 JSZip 与 `xlsx-js-style` 解析验证，未在本地桌面 Excel 软件中双击打开验证，亦未在查看员/无权限账号登录态下实测浏览器禁用 Tooltip 交互。
+
+## 2026-12-10
+
 - **类别**：变更
 - **范围**：`src/services/apiMaterialTransfersTypes.ts`、`src/services/precisionFinishingCuttings/types.ts`、`src/services/apiPrecisionCuttingTransfersTypes.ts`、`src/services/apiMaterialTransfersCalculations.vitest.ts`、`src/features/material-transfer/MobileMaterialTransferScanPage.vitest.tsx`、`src/pages/dashboardChangelog.ts`
 - **摘要**：为三张流转/切割单的常用「接收人」名单补充「朱经理」「张宏」并同步手机扫码端：

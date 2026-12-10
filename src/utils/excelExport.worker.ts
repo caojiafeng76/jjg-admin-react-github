@@ -36,6 +36,10 @@ import {
   getProductionScheduledPlanExportFilename,
 } from './productionSchedulingPlanExcelWorkbook'
 import {
+  buildYoumaiDelayApplicationWorkbookBuffer,
+  getYoumaiDelayApplicationExportFilename,
+} from './youmaiDelayApplicationWorkbook'
+import {
   buildWorkbookBuffer as buildYoumaiFinishedGoodsStockOutExcelBuffer,
   getYoumaiFinishedGoodsStockOutExportFilename,
 } from './youmaiFinishedGoodsStockOutWorkbook'
@@ -117,6 +121,16 @@ async function buildExcel(
       return {
         buffer: await buildYoumaiFinishedGoodsStockOutExcelBuffer(request.items),
         filename: getYoumaiFinishedGoodsStockOutExportFilename(
+          request.items.length,
+        ),
+      }
+    case 'youmaiDelayApplication':
+      return {
+        buffer: await buildYoumaiDelayApplicationWorkbookBuffer(
+          request.items,
+          request.input,
+        ),
+        filename: getYoumaiDelayApplicationExportFilename(
           request.items.length,
         ),
       }
