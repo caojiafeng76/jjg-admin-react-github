@@ -9,10 +9,17 @@ import {
 } from './apiMaterialTransfersCalculations'
 import {
   isWarehouseWorkshop,
+  MATERIAL_TRANSFER_RECIPIENTS,
   MATERIAL_TRANSFER_WORKSHOPS,
 } from './apiMaterialTransfersTypes'
-import { PRECISION_CUTTING_TRANSFER_WORKSHOPS } from './apiPrecisionCuttingTransfersTypes'
-import { PRECISION_FINISHING_CUTTING_WORKSHOPS } from './precisionFinishingCuttings/types'
+import {
+  PRECISION_CUTTING_TRANSFER_RECIPIENTS,
+  PRECISION_CUTTING_TRANSFER_WORKSHOPS,
+} from './apiPrecisionCuttingTransfersTypes'
+import {
+  PRECISION_FINISHING_CUTTING_RECIPIENTS,
+  PRECISION_FINISHING_CUTTING_WORKSHOPS,
+} from './precisionFinishingCuttings/types'
 
 function createQueryRecorder() {
   const calls: Array<[string, ...unknown[]]> = []
@@ -178,5 +185,26 @@ describe('物料转移计算函数', () => {
     })
 
     expect(calls).toEqual([['eq', 'target_workshop', '凉亭仓库']])
+  })
+
+  it('三张流转/切割单的常用接收人常量均包含「朱经理」与「张宏」且无重复', () => {
+    for (const recipients of [
+      MATERIAL_TRANSFER_RECIPIENTS,
+      PRECISION_FINISHING_CUTTING_RECIPIENTS,
+      PRECISION_CUTTING_TRANSFER_RECIPIENTS,
+    ]) {
+      expect(recipients).toContain('朱经理')
+      expect(recipients).toContain('张宏')
+      expect(new Set(recipients).size).toBe(recipients.length)
+    }
+
+    for (const recipients of [
+      MATERIAL_TRANSFER_RECIPIENTS,
+      PRECISION_FINISHING_CUTTING_RECIPIENTS,
+    ]) {
+      const guIndex = recipients.indexOf('顾鉴申')
+      expect(guIndex).toBeGreaterThan(-1)
+      expect(recipients.slice(guIndex + 1)).toEqual(['朱经理', '张宏'])
+    }
   })
 })

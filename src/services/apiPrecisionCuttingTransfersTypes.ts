@@ -27,6 +27,7 @@ export const PRECISION_CUTTING_TRANSFER_RECIPIENTS = [
   '周弘凯',
   '沈佳伟',
   '张宏',
+  '朱经理',
 ] as const
 
 export const PRECISION_CUTTING_TRANSFER_OPERATORS = [

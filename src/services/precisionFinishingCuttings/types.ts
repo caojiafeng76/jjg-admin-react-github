@@ -24,6 +24,8 @@ export const PRECISION_FINISHING_CUTTING_RECIPIENTS = [
   '吴雯雯',
   '王建莉',
   '顾鉴申',
+  '朱经理',
+  '张宏',
 ] as const
 
 export type PrecisionFinishingCuttingWorkshop

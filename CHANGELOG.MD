@@ -15,6 +15,15 @@
 - **验证**：执行过的检查、测试或构建命令；未执行时说明原因
 ```
 
+## 2026-12-10
+
+- **类别**：变更
+- **范围**：`src/services/apiMaterialTransfersTypes.ts`、`src/services/precisionFinishingCuttings/types.ts`、`src/services/apiPrecisionCuttingTransfersTypes.ts`、`src/services/apiMaterialTransfersCalculations.vitest.ts`、`src/features/material-transfer/MobileMaterialTransferScanPage.vitest.tsx`、`src/pages/dashboardChangelog.ts`
+- **摘要**：为三张流转/切割单的常用「接收人」名单补充「朱经理」「张宏」并同步手机扫码端：
+  - `MATERIAL_TRANSFER_RECIPIENTS` 与 `PRECISION_FINISHING_CUTTING_RECIPIENTS` 在「顾鉴申」后追加 `'朱经理'`、`'张宏'`（共 8 项），PC 端表单 `AutoComplete` 与手机扫码页 `/material-transfer/scan`、`/precision-finishing-cutting/scan`「常用」底部抽屉 `MobileBottomSelectSheet` 共用同一常量实现同步；`PRECISION_CUTTING_TRANSFER_RECIPIENTS` 保留已有 `'张宏'` 并在末尾追加 `'朱经理'`（共 10 项，无重复）。数据库三表 `recipient_name` 字段均为无枚举约束 `text not null`，无需数据库迁移。
+  - 补充 `apiMaterialTransfersCalculations.vitest.ts` 三张单据接收人常量契约测试及 `MobileMaterialTransferScanPage.vitest.tsx` 员工手机扫码页「常用」抽屉选值回填单测，并同步更新 `src/pages/dashboardChangelog.ts`。
+- **验证**：源码与 `dashboardChangelog.ts` 终稿后执行 `bun run lint:changed:fix`、`bun run lint:changed`（`6` 个 ESLint 管理文件 `0` error）、`bun run typecheck`（`tsc -b` 通过）、`bun run test:changed`（`13` 个 Vitest 文件 `44` 项用例及 `1` 个静态守卫 `useAppStoreSelectors.vitest.ts` 全部通过）、`bun run build`（`tsc -b && vite build` 成功，耗时 `1.94s`）与 `git diff --check`；补记本根日志后复跑 `bun run check:changed`、`bun run antd:lint:changed` 与 `git diff --check`。内置浏览器（`https://localhost:5173`，管理员会话只读实测，未提交写入数据）：`/material-transfer`（8 项完整列出且搜索「朱」过滤出「朱经理」）、`/precision-finishing-cutting`（8 项含「朱经理」「张宏」）、`/precision-cutting-transfer`（滚动列表共 10 项含「朱经理」且「张宏」不重复），期间 0 控制台错误；管理员会话访问 `/material-transfer/scan` 显示「当前账号不可使用扫码录入」保护提示，手机扫码抽屉交互由 `MobileMaterialTransferScanPage.vitest.tsx` 组件单测覆盖（真实员工手机登录态扫码页未在真机/员工账号下现场操作，`/precision-finishing-cutting/scan` 未单独新建组件单测）。
+
 ## 2026-12-09
 
 - **类别**：性能
