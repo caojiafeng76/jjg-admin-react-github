@@ -4,7 +4,7 @@ import type {
 } from '@/services/apiAttendanceDetails'
 
 import * as XLSX from 'xlsx-js-style'
-import { EXCEL_WRITE_OPTIONS } from './excelStyleUtils'
+import { buildColumnLetters, EXCEL_WRITE_OPTIONS } from './excelStyleUtils'
 
 /** 返回指定年月的天数 */
 function daysInMonth(year: number, month: number): number {
@@ -60,17 +60,19 @@ function aggregateByEmployee(
   rows: AttendanceMonthlyRow[],
 ): Map<string, EmployeeMonthData> {
   const map = new Map<string, EmployeeMonthData>()
-  for (const row of rows) {
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]
     const day = getOrderDay(row.order_date)
     const specialRemark = getSpecialRemark(row)
 
-    if (!map.has(row.employee_name)) {
-      map.set(row.employee_name, {
+    let emp = map.get(row.employee_name)
+    if (!emp) {
+      emp = {
         job_name: row.job_name,
         days: {},
-      })
+      }
+      map.set(row.employee_name, emp)
     }
-    const emp = map.get(row.employee_name)!
 
     // 同一天可能有多条（多道工序），累加工时，夜班优先
     const existing = emp.days[day]
@@ -92,35 +94,114 @@ function aggregateByEmployee(
   return map
 }
 
-const BORDER_THIN = {
+const BORDER_THIN = Object.freeze({
   style: 'thin',
-  color: { rgb: '000000' },
-}
+  color: Object.freeze({ rgb: '000000' }),
+})
 
-const CELL_BORDER = {
+const CELL_BORDER = Object.freeze({
   top: BORDER_THIN,
   bottom: BORDER_THIN,
   left: BORDER_THIN,
   right: BORDER_THIN,
-}
+})
+
+const CENTER_WRAP_ALIGNMENT = Object.freeze({
+  horizontal: 'center',
+  vertical: 'center',
+  wrapText: true,
+})
+
+const CENTER_ALIGNMENT = Object.freeze({
+  horizontal: 'center',
+  vertical: 'center',
+})
+
+const LEFT_ALIGNMENT = Object.freeze({
+  horizontal: 'left',
+  vertical: 'center',
+  wrapText: false,
+})
+
+const LEFT_WRAP_ALIGNMENT = Object.freeze({
+  horizontal: 'left',
+  vertical: 'center',
+  wrapText: true,
+})
 
 /** 夜班单元格的黄色填充 */
-const NIGHT_SHIFT_FILL = {
+const NIGHT_SHIFT_FILL = Object.freeze({
   patternType: 'solid',
-  fgColor: { rgb: 'FFFF00' },
-}
+  fgColor: Object.freeze({ rgb: 'FFFF00' }),
+})
 
-/** 普通单元格样式（含边框、居中、宋体） */
-function baseStyle(opts: { bold?: boolean, bg?: string } = {}) {
-  return {
-    font: { name: '宋体', sz: 11, bold: opts.bold },
-    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
-    border: CELL_BORDER,
-    ...(opts.bg
-      ? { fill: { patternType: 'solid', fgColor: { rgb: opts.bg } } }
-      : {}),
-  }
-}
+const HEADER_FILL = Object.freeze({
+  patternType: 'solid',
+  fgColor: Object.freeze({ rgb: 'D9E1F2' }),
+})
+
+const REGULAR_FONT = Object.freeze({ name: '宋体', sz: 11 })
+const HEADER_FONT = Object.freeze({ name: '宋体', sz: 11, bold: true })
+
+const MONTHLY_TITLE_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 14, bold: true }),
+  alignment: CENTER_ALIGNMENT,
+  border: CELL_BORDER,
+})
+
+const MONTHLY_HEADER_STYLE = Object.freeze({
+  font: HEADER_FONT,
+  alignment: CENTER_WRAP_ALIGNMENT,
+  border: CELL_BORDER,
+  fill: HEADER_FILL,
+})
+
+const MONTHLY_BODY_STYLE = Object.freeze({
+  font: REGULAR_FONT,
+  alignment: CENTER_WRAP_ALIGNMENT,
+  border: CELL_BORDER,
+})
+
+const MONTHLY_NIGHT_STYLE = Object.freeze({
+  font: REGULAR_FONT,
+  alignment: CENTER_WRAP_ALIGNMENT,
+  border: CELL_BORDER,
+  fill: NIGHT_SHIFT_FILL,
+})
+
+const LATE_EARLY_TITLE_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 13, bold: true }),
+  alignment: CENTER_ALIGNMENT,
+  border: CELL_BORDER,
+})
+
+const LATE_EARLY_CENTER_STYLE = MONTHLY_BODY_STYLE
+
+const LATE_EARLY_LEFT_WRAP_STYLE = Object.freeze({
+  font: REGULAR_FONT,
+  alignment: LEFT_WRAP_ALIGNMENT,
+  border: CELL_BORDER,
+})
+
+const LATE_EARLY_LEFT_STYLE = Object.freeze({
+  font: REGULAR_FONT,
+  alignment: LEFT_ALIGNMENT,
+  border: CELL_BORDER,
+})
+
+const LATE_EARLY_COUNT_STYLE = Object.freeze({
+  font: REGULAR_FONT,
+  alignment: CENTER_WRAP_ALIGNMENT,
+  border: CELL_BORDER,
+  fill: Object.freeze({ patternType: 'solid', fgColor: Object.freeze({ rgb: 'FFE0B2' }) }),
+})
+
+const EARLY_LEAVE_COUNT_STYLE = Object.freeze({
+  font: REGULAR_FONT,
+  alignment: CENTER_WRAP_ALIGNMENT,
+  border: CELL_BORDER,
+  fill: Object.freeze({ patternType: 'solid', fgColor: Object.freeze({ rgb: 'FFCCBC' }) }),
+})
 
 function appendAttendanceMonthlyWorksheet(
   wb: XLSX.WorkBook,
@@ -141,19 +222,14 @@ function appendAttendanceMonthlyWorksheet(
   const daysCol = totalCol + 1
   const remarkCol = daysCol + 1
   const totalCols = remarkCol + 1
+  const colLetters = buildColumnLetters(totalCols)
 
-  // ── 构建二维数组（用于 autoFitColumnWidths 计算） ────────
-  // Row 0: 标题行（合并）
-  // Row 1: 表头行
-  // Row 2+: 数据行
   const sheetData: (string | number | null)[][] = []
 
-  // 标题行
   const titleRow: (string | number | null)[] = Array.from({ length: totalCols }, () => null)
   titleRow[0] = `精加工${year}-${month}月份出勤明细表${titleSuffix}`
   sheetData.push(titleRow)
 
-  // 表头行
   const headerRow: (string | number | null)[] = [
     '编号',
     '岗位',
@@ -165,7 +241,6 @@ function appendAttendanceMonthlyWorksheet(
   ]
   sheetData.push(headerRow)
 
-  // 数据行
   employeeNames.forEach((name, idx) => {
     const emp = employeeMap.get(name)!
     const row: (string | number | null)[] = [idx + 1, emp.job_name, name]
@@ -186,94 +261,76 @@ function appendAttendanceMonthlyWorksheet(
     }
     row.push(Number.parseFloat(totalHours.toFixed(2)))
     row.push(daysCount)
-    row.push(null) // 备注留空
+    row.push(null)
     sheetData.push(row)
   })
 
-  // ── 创建工作表 ────────────────────────────────────────
   const ws: XLSX.WorkSheet = {}
 
-  // 定义范围
   ws['!ref'] = XLSX.utils.encode_range({
     s: { r: 0, c: 0 },
     e: { r: sheetData.length - 1, c: totalCols - 1 },
   })
-
-  // 标题行合并
   ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } }]
 
-  // 写入每个单元格
-  sheetData.forEach((rowData, rowIdx) => {
-    rowData.forEach((cellVal, colIdx) => {
-      const cellRef = XLSX.utils.encode_cell({ r: rowIdx, c: colIdx })
+  for (let rowIdx = 0; rowIdx < sheetData.length; rowIdx += 1) {
+    const rowData = sheetData[rowIdx]
+    const rowSuffix = rowIdx + 1
 
-      if (rowIdx === 0) {
-        // 标题行
-        ws[cellRef] = {
-          v: cellVal ?? '',
+    if (rowIdx === 0) {
+      for (let colIdx = 0; colIdx < totalCols; colIdx += 1) {
+        ws[`${colLetters[colIdx]}1`] = {
+          v: rowData[colIdx] ?? '',
           t: 's',
-          s: {
-            font: { name: '宋体', sz: 14, bold: true },
-            alignment: { horizontal: 'center', vertical: 'center' },
-            border: CELL_BORDER,
-          },
+          s: MONTHLY_TITLE_STYLE,
         }
-        return
       }
+      continue
+    }
 
-      if (rowIdx === 1) {
-        // 表头行
-        ws[cellRef] = {
+    if (rowIdx === 1) {
+      for (let colIdx = 0; colIdx < totalCols; colIdx += 1) {
+        const cellVal = rowData[colIdx]
+        ws[`${colLetters[colIdx]}2`] = {
           v: cellVal ?? '',
           t: typeof cellVal === 'number' ? 'n' : 's',
-          s: baseStyle({ bold: true, bg: 'D9E1F2' }),
+          s: MONTHLY_HEADER_STYLE,
         }
-        return
       }
+      continue
+    }
 
-      // 数据行
-      const dataRowIdx = rowIdx - 2
+    const empDays = employeeMap.get(employeeNames[rowIdx - 2])?.days
+    for (let colIdx = 0; colIdx < totalCols; colIdx += 1) {
+      const cellVal = rowData[colIdx]
       const day = colIdx - dayColStart + 1
       const isNightShift
         = colIdx >= dayColStart
           && colIdx < totalCol
-          && employeeMap.get(employeeNames[dataRowIdx])?.days[day]?.shift === '夜班'
+          && empDays?.[day]?.shift === '夜班'
 
-      ws[cellRef] = {
+      ws[`${colLetters[colIdx]}${rowSuffix}`] = {
         v: cellVal ?? '',
         t: cellVal === null ? 's' : typeof cellVal === 'number' ? 'n' : 's',
-        s: {
-          ...baseStyle(),
-          ...(isNightShift ? { fill: NIGHT_SHIFT_FILL } : {}),
-          font: { name: '宋体', sz: 11 },
-          alignment: {
-            horizontal: 'center',
-            vertical: 'center',
-            wrapText: true,
-          },
-          border: CELL_BORDER,
-        },
+        s: isNightShift ? MONTHLY_NIGHT_STYLE : MONTHLY_BODY_STYLE,
       }
-    })
-  })
+    }
+  }
 
-  // ── 列宽 ──────────────────────────────────────────────
-  // 编号: 6, 岗位: 8, 姓名: 10, 日期列: 4, 合计: 7, 天数: 6, 备注: 12
   const colWidths: { wch: number }[] = [
-    { wch: 6 }, // 编号
-    { wch: 8 }, // 岗位
-    { wch: 10 }, // 姓名
+    { wch: 6 },
+    { wch: 8 },
+    { wch: 10 },
     ...Array.from({ length: totalDays }, () => ({ wch: 4.5 })),
-    { wch: 7 }, // 合计
-    { wch: 6 }, // 天数
-    { wch: 12 }, // 备注
+    { wch: 7 },
+    { wch: 6 },
+    { wch: 12 },
   ]
   ws['!cols'] = colWidths
 
-  // ── 行高 ──────────────────────────────────────────────
   const rowHeights: { hpt: number }[] = [
-    { hpt: 28 }, // 标题行
-    { hpt: 22 }, // 表头行
+    { hpt: 28 },
+    { hpt: 22 },
     ...Array.from({ length: employeeNames.length }, () => ({ hpt: 20 })),
   ]
   ws['!rows'] = rowHeights
@@ -288,10 +345,22 @@ export function createAttendanceMonthlyWorkbook(
 ): XLSX.WorkBook {
   const wb = XLSX.utils.book_new()
   const monthLabel = `${year}-${String(month).padStart(2, '0')}`
+  const internalRows: AttendanceMonthlyRow[] = []
+  const externalRows: AttendanceMonthlyRow[] = []
+
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]
+    if (row.is_external === true) {
+      externalRows.push(row)
+    }
+    else {
+      internalRows.push(row)
+    }
+  }
 
   appendAttendanceMonthlyWorksheet(
     wb,
-    rows.filter(row => row.is_external !== true),
+    internalRows,
     year,
     month,
     `${monthLabel}-非外来`,
@@ -299,7 +368,7 @@ export function createAttendanceMonthlyWorkbook(
   )
   appendAttendanceMonthlyWorksheet(
     wb,
-    rows.filter(row => row.is_external === true),
+    externalRows,
     year,
     month,
     `${monthLabel}-外来`,
@@ -348,7 +417,6 @@ export function createAttendanceLateEarlyWorkbook(
   const rangeStr = buildLateEarlyRangeSuffix(dateRange)
   const title = `迟到/早退统计表${rangeStr}`
 
-  // 表头
   const headers = [
     '编号',
     '姓名',
@@ -358,8 +426,8 @@ export function createAttendanceLateEarlyWorkbook(
     '早退日期',
   ]
   const colCount = headers.length
+  const colLetters = buildColumnLetters(colCount)
 
-  // 数据行
   const dataRows = data.map((row, idx) => [
     idx + 1,
     row.name,
@@ -376,37 +444,45 @@ export function createAttendanceLateEarlyWorkbook(
     s: { r: 0, c: 0 },
     e: { r: allRows.length - 1, c: colCount - 1 },
   })
-
-  // 标题行合并
   ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }]
 
-  allRows.forEach((rowData, rowIdx) => {
-    rowData.forEach((cellVal, colIdx) => {
-      const cellRef = XLSX.utils.encode_cell({ r: rowIdx, c: colIdx })
+  for (let rowIdx = 0; rowIdx < allRows.length; rowIdx += 1) {
+    const rowData = allRows[rowIdx]
+    const rowSuffix = rowIdx + 1
+
+    for (let colIdx = 0; colIdx < colCount; colIdx += 1) {
+      const cellVal = rowData[colIdx]
+      const cellRef = `${colLetters[colIdx]}${rowSuffix}`
+
       if (rowIdx === 0) {
         ws[cellRef] = {
           v: cellVal ?? '',
           t: 's',
-          s: {
-            font: { name: '宋体', sz: 13, bold: true },
-            alignment: { horizontal: 'center', vertical: 'center' },
-            border: CELL_BORDER,
-          },
+          s: LATE_EARLY_TITLE_STYLE,
         }
-        return
+        continue
       }
+
       if (rowIdx === 1) {
         ws[cellRef] = {
           v: cellVal ?? '',
           t: 's',
-          s: baseStyle({ bold: true, bg: 'D9E1F2' }),
+          s: MONTHLY_HEADER_STYLE,
         }
-        return
+        continue
       }
 
-      // 迟到/早退次数列橙色/红色高亮（有数据时）
       const isLateCount = colIdx === 2 && (cellVal as number) > 0
       const isEarlyCount = colIdx === 4 && (cellVal as number) > 0
+      const style = isLateCount
+        ? LATE_EARLY_COUNT_STYLE
+        : isEarlyCount
+          ? EARLY_LEAVE_COUNT_STYLE
+          : colIdx === 3 || colIdx === 5
+            ? LATE_EARLY_LEFT_WRAP_STYLE
+            : colIdx > 5
+              ? LATE_EARLY_LEFT_STYLE
+              : LATE_EARLY_CENTER_STYLE
 
       ws[cellRef] = {
         v: cellVal ?? '',
@@ -416,35 +492,20 @@ export function createAttendanceLateEarlyWorkbook(
             : typeof cellVal === 'number'
               ? 'n'
               : 's',
-        s: {
-          font: { name: '宋体', sz: 11 },
-          alignment: {
-            horizontal: colIdx >= 3 ? 'left' : 'center',
-            vertical: 'center',
-            wrapText: colIdx === 3 || colIdx === 5,
-          },
-          border: CELL_BORDER,
-          ...(isLateCount
-            ? { fill: { patternType: 'solid', fgColor: { rgb: 'FFE0B2' } } }
-            : isEarlyCount
-              ? { fill: { patternType: 'solid', fgColor: { rgb: 'FFCCBC' } } }
-              : {}),
-        },
+        s: style,
       }
-    })
-  })
+    }
+  }
 
-  // 列宽
   ws['!cols'] = [
-    { wch: 6 }, // 编号
-    { wch: 10 }, // 姓名
-    { wch: 10 }, // 迟到次数
-    { wch: 40 }, // 迟到日期
-    { wch: 10 }, // 早退次数
-    { wch: 40 }, // 早退日期
+    { wch: 6 },
+    { wch: 10 },
+    { wch: 10 },
+    { wch: 40 },
+    { wch: 10 },
+    { wch: 40 },
   ]
 
-  // 行高
   ws['!rows'] = [
     { hpt: 28 },
     { hpt: 22 },

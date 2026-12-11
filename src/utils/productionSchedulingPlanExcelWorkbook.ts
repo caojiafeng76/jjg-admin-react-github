@@ -2,7 +2,7 @@ import type { ProductionSchedulingOrder } from '@/services/apiProductionScheduli
 
 import XLSX from 'xlsx-js-style'
 import { resolveSchedulingProgressStatus } from '@/services/apiProductionSchedulingCalculations'
-import { EXCEL_WRITE_OPTIONS, setColumnWidths } from './excelStyleUtils'
+import { EXCEL_WRITE_OPTIONS, formatLocalDateYmd, setColumnWidths } from './excelStyleUtils'
 
 const BORDER_COLOR = '000000'
 const TITLE_FILL = 'D9EAF7'
@@ -355,7 +355,7 @@ export function createProductionScheduledPlanWorkbook(
 }
 
 export function getProductionScheduledPlanExportFilename(): string {
-  return `精加工车间订单排产计划表_${new Date().toISOString().slice(0, 10)}.xlsx`
+  return `精加工车间订单排产计划表_${formatLocalDateYmd()}.xlsx`
 }
 
 export function buildProductionScheduledPlanExcelBuffer(

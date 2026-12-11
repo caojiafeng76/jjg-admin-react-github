@@ -2,9 +2,9 @@ import type { WorksheetSketchPlacement } from './workshopOrderSketchXlsx'
 
 import type { StandardTime } from '@/services/apiStandardTimes'
 import * as XLSX from 'xlsx-js-style'
+import { formatLocalDateYmd } from './excelStyleUtils'
 import {
   embedSketchFilesIntoFirstWorksheet,
-
 } from './workshopOrderSketchXlsx'
 
 export const PROCESS_SHEET_HEADERS = [
@@ -150,30 +150,52 @@ export async function buildPrecisionFinishingProcessExcelBuffer(
   }
 
   const IMAGE_FETCH_CONCURRENCY = 5
-  const imageTasks = records
-    .map((record, index) => ({ record, index }))
-    .filter(({ record }) => Boolean(record.process_image_path))
+  const uniqueTasksByPath = new Map<
+    string,
+    { imagePath: string, sampleRecord: StandardTime, rowNumbers: number[] }
+  >()
 
-  const resolvedImages: Array<WorksheetSketchPlacement | null> = Array.from(
-    { length: imageTasks.length },
-    () => null,
+  records.forEach((record, index) => {
+    const imagePath = record.process_image_path?.trim()
+    if (!imagePath) {
+      return
+    }
+
+    const existingTask = uniqueTasksByPath.get(imagePath)
+    if (existingTask) {
+      existingTask.rowNumbers.push(index + 3)
+      return
+    }
+
+    uniqueTasksByPath.set(imagePath, {
+      imagePath,
+      sampleRecord: record,
+      rowNumbers: [index + 3],
+    })
+  })
+
+  const uniqueTasks = Array.from(uniqueTasksByPath.values())
+  const resolvedGroups: WorksheetSketchPlacement[][] = Array.from(
+    { length: uniqueTasks.length },
+    () => [],
   )
   let nextTaskIndex = 0
 
   async function runImageWorker() {
-    while (nextTaskIndex < imageTasks.length) {
+    while (nextTaskIndex < uniqueTasks.length) {
       const taskIndex = nextTaskIndex
       nextTaskIndex += 1
-      const { record, index } = imageTasks[taskIndex]
+      const { imagePath, sampleRecord, rowNumbers } = uniqueTasks[taskIndex]
 
       try {
-        const image = await resolveImage!(record)
+        const image = await resolveImage!(sampleRecord)
         if (image) {
-          resolvedImages[taskIndex] = {
+          resolvedGroups[taskIndex] = rowNumbers.map(rowNumber => ({
             ...image,
-            rowNumber: index + 3,
+            mediaKey: imagePath,
+            rowNumber,
             columnNumber: 12,
-          }
+          }))
         }
       }
       catch (error) {
@@ -182,14 +204,12 @@ export async function buildPrecisionFinishingProcessExcelBuffer(
     }
   }
 
-  if (imageTasks.length > 0) {
-    const workerCount = Math.min(IMAGE_FETCH_CONCURRENCY, imageTasks.length)
+  if (uniqueTasks.length > 0) {
+    const workerCount = Math.min(IMAGE_FETCH_CONCURRENCY, uniqueTasks.length)
     await Promise.all(Array.from({ length: workerCount }, () => runImageWorker()))
   }
 
-  const images = resolvedImages.filter(
-    (item): item is WorksheetSketchPlacement => item !== null,
-  )
+  const images = resolvedGroups.flat()
 
   if (images.length > 0) {
     workbookBuffer = await embedSketchFilesIntoFirstWorksheet(
@@ -215,7 +235,7 @@ export async function exportPrecisionFinishingProcessToExcel(
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `精加工产品工艺表_${new Date().toISOString().slice(0, 10)}.xlsx`
+  link.download = `精加工产品工艺表_${formatLocalDateYmd()}.xlsx`
   document.body.appendChild(link)
   link.click()
   link.remove()

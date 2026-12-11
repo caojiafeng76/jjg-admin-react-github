@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { exportWorkOrdersAsExcel } from '@/features/packaging-process/WorkOrderList/workOrdersExcelDocument'
+import * as apiPackagingWorkOrders from '@/services/apiPackagingWorkOrders'
 import { exportAttendanceLateEarlyExcel, exportAttendanceMonthlyExcel } from './attendanceMonthlyExcel'
 import { exportCostAccountingToExcel } from './costAccountingExcel'
 import * as excelExportWorkerModule from './excelExportWorker'
 import { exportMaterialTransfersToExcel } from './materialTransferExcel'
 import { exportOrderStatusDashboardToExcel } from './orderStatusDashboardExcel'
 import { exportProductionScheduledPlanToExcel } from './productionSchedulingPlanExcel'
+import { exportQualityIssueRecordsToExcel } from './qualityIssueRecordExcel'
 import {
   exportYoumaiDelayApplicationToExcel,
   exportYoumaiFinishedGoodsStockOutToExcel,
@@ -17,7 +20,7 @@ describe('excel export worker dispatch and fallback', () => {
     vi.restoreAllMocks()
   })
 
-  it('dispatches all 6 heavy exports through buildExcelInWorker when Worker succeeds', async () => {
+  it('dispatches all worker-enabled exports through buildExcelInWorker when Worker succeeds', async () => {
     const buildSpy = vi
       .spyOn(excelExportWorkerModule, 'buildExcelInWorker')
       .mockResolvedValue({
@@ -27,6 +30,17 @@ describe('excel export worker dispatch and fallback', () => {
     const downloadSpy = vi
       .spyOn(excelExportWorkerModule, 'downloadExcelBuffer')
       .mockImplementation(() => {})
+    vi.spyOn(apiPackagingWorkOrders, 'getAllPackagingWorkOrders').mockResolvedValue([
+      {
+        id: 'pack-1',
+        work_date: '2026-12-01',
+        employee_id: 'emp-1',
+        employee_name: '张三',
+        project_no: 'P-1',
+        product_model: 'M-1',
+        quantity: 10,
+      } as never,
+    ])
 
     await exportOrderStatusDashboardToExcel([{} as never], [])
     await exportAttendanceMonthlyExcel([], 2026, 12)
@@ -39,6 +53,8 @@ describe('excel export worker dispatch and fallback', () => {
       expectedDeliveryDate: '2026-12-14',
       abnormalReason: '库存不足，需加工',
     })
+    await exportWorkOrdersAsExcel({ searchParams: {} })
+    await exportQualityIssueRecordsToExcel([])
 
     expect(buildSpy.mock.calls.map(([req]) => req.kind)).toEqual([
       'orderStatusDashboard',
@@ -49,8 +65,10 @@ describe('excel export worker dispatch and fallback', () => {
       'materialTransfer',
       'youmaiFinishedGoodsStockOut',
       'youmaiDelayApplication',
+      'packagingWorkOrders',
+      'qualityIssueRecords',
     ])
-    expect(downloadSpy).toHaveBeenCalledTimes(8)
+    expect(downloadSpy).toHaveBeenCalledTimes(10)
   })
 
   it('falls back cleanly to main-thread workbook builders when Worker fails', async () => {
@@ -60,6 +78,17 @@ describe('excel export worker dispatch and fallback', () => {
     const downloadSpy = vi
       .spyOn(excelExportWorkerModule, 'downloadExcelBuffer')
       .mockImplementation(() => {})
+    vi.spyOn(apiPackagingWorkOrders, 'getAllPackagingWorkOrders').mockResolvedValue([
+      {
+        id: 'pack-1',
+        work_date: '2026-12-01',
+        employee_id: 'emp-1',
+        employee_name: '张三',
+        project_no: 'P-1',
+        product_model: 'M-1',
+        quantity: 10,
+      } as never,
+    ])
 
     await exportCostAccountingToExcel([])
     await exportAttendanceLateEarlyExcel([])
@@ -70,8 +99,10 @@ describe('excel export worker dispatch and fallback', () => {
       expectedDeliveryDate: '2026-12-14',
       abnormalReason: '库存不足，需加工',
     })
+    await exportWorkOrdersAsExcel({ searchParams: {} })
+    await exportQualityIssueRecordsToExcel([])
 
-    expect(downloadSpy).toHaveBeenCalledTimes(6)
+    expect(downloadSpy).toHaveBeenCalledTimes(8)
     for (const [buffer, filename] of downloadSpy.mock.calls) {
       expect(buffer.byteLength).toBeGreaterThan(0)
       expect(filename).toMatch(/\.xlsx$/)

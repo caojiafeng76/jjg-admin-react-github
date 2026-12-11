@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { calculateProductionOrderHourSummary } from './apiProductionOrderCalculations'
 import {
+  addProductionOrderItems,
   calculateQualifiedHours,
   resolveProductionOrderItemStandardSeconds,
 } from './apiProductionOrderItems'
 
 const mocks = vi.hoisted(() => ({
+  insertedPayloads: [] as Array<Record<string, unknown>[]>,
   resolveStandardSecondsBatch: vi.fn(),
   salesOrderChunks: [] as string[][],
   salesOrderRows: [] as Array<{
@@ -21,7 +23,29 @@ vi.mock('./apiProcessStandards', () => ({
 
 vi.mock('./supabase', () => ({
   default: {
-    from: () => {
+    from: (table: string) => {
+      if (table === 'production_order_items') {
+        let pendingPayloads: Record<string, unknown>[] = []
+        const insertChain: Record<string, unknown> = {
+          select: () => insertChain,
+          then: (resolve: (val: unknown) => unknown) =>
+            resolve({
+              data: pendingPayloads.map((payload, index) => ({
+                id: `item-${index + 1}`,
+                ...payload,
+              })),
+              error: null,
+            }),
+        }
+        return {
+          insert: (payloads: Record<string, unknown>[]) => {
+            pendingPayloads = payloads
+            mocks.insertedPayloads.push(payloads)
+            return insertChain
+          },
+        }
+      }
+
       let currentChunk: string[] = []
       let from = 0
       let to = 999
@@ -52,6 +76,7 @@ vi.mock('./supabase', () => ({
 
 describe('apiProductionOrderItems & apiProductionOrderCalculations', () => {
   beforeEach(() => {
+    mocks.insertedPayloads.length = 0
     mocks.resolveStandardSecondsBatch.mockReset()
     mocks.salesOrderChunks.length = 0
     mocks.salesOrderRows.length = 0
@@ -114,5 +139,43 @@ describe('apiProductionOrderItems & apiProductionOrderCalculations', () => {
     expect(summary.totalDefectHours).toBe(0.01)
     expect(summary.totalQualifiedHours).toBe(3.49)
     expect(summary.efficiency).toBeCloseTo(3.49 / 4, 10)
+  })
+
+  it('addProductionOrderItems 在单次批量请求中补齐 standard_seconds 并插入全部明细', async () => {
+    mocks.salesOrderRows.push({
+      project_no: 'P-9',
+      length_mm: 1500,
+      material_code: 'MAT-9',
+    })
+    mocks.resolveStandardSecondsBatch.mockResolvedValue([12.5])
+
+    const inserted = await addProductionOrderItems([
+      {
+        order_id: 'order-1',
+        project_no: 'P-9',
+        product_model: '800',
+        length_mm: 1500,
+        operation: '精切',
+        standard_seconds: 0,
+        incoming_qualified_quantity: 20,
+        qualified_quantity: 18,
+      },
+      {
+        order_id: 'order-1',
+        project_no: 'P-9',
+        product_model: '800',
+        length_mm: 1500,
+        operation: '包装',
+        standard_seconds: 6,
+        incoming_qualified_quantity: 18,
+        qualified_quantity: 18,
+      },
+    ])
+
+    expect(mocks.resolveStandardSecondsBatch).toHaveBeenCalledTimes(1)
+    expect(mocks.insertedPayloads).toHaveLength(1)
+    expect(mocks.insertedPayloads[0]).toHaveLength(2)
+    expect(inserted[0].standard_seconds).toBe(12.5)
+    expect(inserted[1].standard_seconds).toBe(6)
   })
 })

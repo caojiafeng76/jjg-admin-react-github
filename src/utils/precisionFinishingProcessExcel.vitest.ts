@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { StandardTime } from '@/services/apiStandardTimes'
+import JSZip from 'jszip'
 import { describe, expect, it, vi } from 'vitest'
 
 import * as XLSX from 'xlsx-js-style'
@@ -137,5 +138,47 @@ describe('precision finishing process Excel export', () => {
     expect(embedded.get(10)?.fileName).toBe('workshop-sketch-7.png')
 
     warnSpy.mockRestore()
+  })
+
+  it('memoizes universal fixture image downloads by process_image_path and reuses one OOXML media/rId', async () => {
+    const resolver = vi.fn(async () => ({
+      rowNumber: 0,
+      fileName: 'clamp.png',
+      extension: 'png',
+      mimeType: 'image/png',
+      data: new Uint8Array([10, 20, 30, 40]).buffer,
+    }))
+    const records = Array.from({ length: 5 }, (_, index) => ({
+      ...baseRecord,
+      id: `shared-${index + 1}`,
+      process_image_path: 'common/clamp.png',
+      process_image_name: 'clamp.png',
+      process_image_mime_type: 'image/png',
+    })) as StandardTime[]
+
+    const buffer = await buildPrecisionFinishingProcessExcelBuffer(
+      records,
+      resolver,
+    )
+
+    expect(resolver).toHaveBeenCalledTimes(1)
+
+    const zip = await JSZip.loadAsync(buffer)
+    const mediaPaths = Object.keys(zip.files).filter(
+      name => name.startsWith('xl/media/') && !zip.files[name].dir,
+    )
+    expect(mediaPaths).toEqual(['xl/media/workshop-sketch-1.png'])
+
+    const drawingRelsXml = await zip
+      .file('xl/drawings/_rels/drawing1.xml.rels')
+      ?.async('string')
+    const relMatches = drawingRelsXml?.match(/Id="rId\d+"/g) ?? []
+    expect(relMatches).toEqual(['Id="rId1"'])
+
+    const embedded = await extractFirstWorksheetSketchFiles(buffer)
+    expect(embedded.size).toBe(5)
+    for (let row = 3; row <= 7; row += 1) {
+      expect(embedded.get(row)?.fileName).toBe('workshop-sketch-1.png')
+    }
   })
 })

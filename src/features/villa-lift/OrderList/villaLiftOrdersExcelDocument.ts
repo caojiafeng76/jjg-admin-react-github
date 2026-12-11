@@ -1,10 +1,11 @@
 import type { VillaLiftOrder } from '@/services/apiVillaLiftOrders'
 import {
   autoFitColumnWidths,
+  buildColumnLetters,
   EXCEL_WRITE_OPTIONS,
+  formatLocalDateYmd,
 } from '@utils/excelStyleUtils'
 
-import dayjs from 'dayjs'
 import { utils, writeFile } from 'xlsx-js-style'
 
 const HEADER_ROW_HEIGHT = 28
@@ -71,48 +72,50 @@ const FIELD_MAP: Record<string, keyof VillaLiftOrder> = {
 
 const DATA_HEADERS = Array.from(EXCEL_HEADERS)
 
-const CELL_BORDER = {
-  top: { style: 'thin', color: { rgb: '000000' } },
-  bottom: { style: 'thin', color: { rgb: '000000' } },
-  left: { style: 'thin', color: { rgb: '000000' } },
-  right: { style: 'thin', color: { rgb: '000000' } },
-} as const
+const CELL_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: '000000' }),
+})
 
-const HEADER_CELL_STYLE = {
-  font: { name: '宋体', sz: 11, bold: true },
-  alignment: { horizontal: 'center', vertical: 'center' },
-  fill: { fgColor: { rgb: 'D8E4F1' } },
+const CELL_BORDER = Object.freeze({
+  top: CELL_BORDER_SIDE,
+  bottom: CELL_BORDER_SIDE,
+  left: CELL_BORDER_SIDE,
+  right: CELL_BORDER_SIDE,
+})
+
+const HEADER_CELL_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D8E4F1' }) }),
   border: CELL_BORDER,
-} as const
+})
 
-const BODY_CELL_STYLE = {
-  font: { name: '宋体', sz: 10 },
-  alignment: { horizontal: 'center', vertical: 'center' },
+const BODY_CELL_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10 }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
   border: CELL_BORDER,
-} as const
+})
 
-const FREEZE_HEADER = { xSplit: 0, ySplit: 1 } as const
+const FREEZE_HEADER = Object.freeze({ xSplit: 0, ySplit: 1 })
+const EXCEL_COL_LETTERS = buildColumnLetters(EXCEL_HEADERS.length)
 
-function applyHeaderStyle(
-  ws: ReturnType<typeof utils.aoa_to_sheet>,
-  colCount: number,
-) {
-  for (let col = 0; col < colCount; col++) {
-    const cellRef = utils.encode_cell({ r: 0, c: col })
-    if (!ws[cellRef])
-      ws[cellRef] = { v: '' }
-    ws[cellRef].s = HEADER_CELL_STYLE
-  }
-}
-
-function applyBodyStyle(
+function applySheetStyles(
   ws: ReturnType<typeof utils.aoa_to_sheet>,
   rowCount: number,
   colCount: number,
 ) {
+  for (let col = 0; col < colCount; col++) {
+    const cellRef = `${EXCEL_COL_LETTERS[col]}1`
+    if (!ws[cellRef])
+      ws[cellRef] = { v: '' }
+    ws[cellRef].s = HEADER_CELL_STYLE
+  }
+
   for (let row = 1; row < rowCount; row++) {
+    const rowSuffix = row + 1
     for (let col = 0; col < colCount; col++) {
-      const cellRef = utils.encode_cell({ r: row, c: col })
+      const cellRef = `${EXCEL_COL_LETTERS[col]}${rowSuffix}`
       if (!ws[cellRef])
         ws[cellRef] = { v: '' }
       ws[cellRef].s = BODY_CELL_STYLE
@@ -160,15 +163,14 @@ export function exportVillaLiftOrdersAsExcel(orders: VillaLiftOrder[]) {
     })),
   ]
 
-  applyHeaderStyle(ws, EXCEL_HEADERS.length)
-  applyBodyStyle(ws, rows.length + 1, EXCEL_HEADERS.length)
+  applySheetStyles(ws, rows.length + 1, EXCEL_HEADERS.length)
 
-  ws['!freeze'] = FREEZE_HEADER
+  ws['!freeze'] = { ...FREEZE_HEADER }
 
   utils.book_append_sheet(wb, ws, '别墅梯订单')
   writeFile(
     wb,
-    `别墅梯订单_${dayjs(new Date()).format('YYYY-MM-DD')}.xlsx`,
+    `别墅梯订单_${formatLocalDateYmd()}.xlsx`,
     EXCEL_WRITE_OPTIONS,
   )
   return true

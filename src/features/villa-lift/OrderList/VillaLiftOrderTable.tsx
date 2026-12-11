@@ -81,6 +81,38 @@ function getTableColumnWidth<RecordType>(
   }, 0)
 }
 
+const ISO_YMD_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/
+const MS_PER_DAY = 86_400_000
+
+function getRemainingCalendarDays(
+  delivery: string,
+  todayUtcDayMs: number,
+  todayStart: dayjs.Dayjs,
+  cache: Map<string, number>,
+): number {
+  const cached = cache.get(delivery)
+  if (cached !== undefined) {
+    return cached
+  }
+
+  let diffDays: number
+  const match = ISO_YMD_REGEX.exec(delivery)
+  if (match) {
+    const deliveryUtcMs = Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+    )
+    diffDays = Math.round((deliveryUtcMs - todayUtcDayMs) / MS_PER_DAY)
+  }
+  else {
+    diffDays = dayjs(delivery).startOf('day').diff(todayStart, 'day')
+  }
+
+  cache.set(delivery, diffDays)
+  return diffDays
+}
+
 // ----------------------------------------------------------------
 // 计划日期对照颜色：
 // - 已完成（actual 已填）：绿色
@@ -94,7 +126,7 @@ function renderPlannedDate(
   planned: string | null,
   actual: string | null,
   delivery: string | null,
-  todayStart = dayjs().startOf('day'),
+  getRemainingDays: (delivery: string) => number,
 ) {
   if (!planned)
     return '-'
@@ -103,9 +135,7 @@ function renderPlannedDate(
     color = '#52c41a'
   }
   else if (delivery) {
-    const remaining = dayjs(delivery)
-      .startOf('day')
-      .diff(todayStart, 'day')
+    const remaining = getRemainingDays(delivery)
     if (remaining > 7)
       color = '#52c41a'
     else if (remaining >= 3)
@@ -119,21 +149,78 @@ function renderPlannedDate(
   )
 }
 
-// ----------------------------------------------------------------
-// 列选项搜索辅助：从当前数据中提取唯一值，生成带搜索的过滤器
-// ----------------------------------------------------------------
-function getSelectFilter(
-  dataIndex: keyof VillaLiftOrder,
-  data: VillaLiftOrder[],
-) {
-  const options = Array.from(
-    new Set(data.map(r => String(r[dataIndex] ?? '')).filter(Boolean)),
-  )
-    .sort()
-    .map(v => ({ text: v, value: v }))
+const SELECT_FILTER_FIELDS = [
+  'planned_delivery_date',
+  'schedule_date',
+  'customer',
+  'project_name',
+  'product_name',
+  'color',
+  'quantity',
+  'tinting_plan_date',
+  'material_selection_date',
+  'painting_plan_date',
+  'painting_date',
+  'film_plan_date',
+  'film_date',
+  'cutting_required_date',
+  'cutting_actual_date',
+  'processing_required_date',
+  'processing_actual_date',
+  'cabin_processing_date',
+  'middle_door_processing_date',
+  'frame_processing_date',
+  'inspection_date',
+  'assembly_date',
+  'packaging_date',
+  'delivery_date',
+  'remarks',
+] as const satisfies ReadonlyArray<keyof VillaLiftOrder>
 
+type SelectFilterField = (typeof SELECT_FILTER_FIELDS)[number]
+type SelectFilterOptionsMap = Record<
+  SelectFilterField,
+  Array<{ text: string, value: string }>
+>
+
+// ----------------------------------------------------------------
+// 单次扫描全部 25 个筛选项字段，避免在 columns 构造时对 data 重复遍历 25 遍
+// ----------------------------------------------------------------
+function collectSelectFilterOptionsMap(
+  data: VillaLiftOrder[],
+): SelectFilterOptionsMap {
+  const buckets = {} as Record<SelectFilterField, Set<string>>
+  for (let i = 0; i < SELECT_FILTER_FIELDS.length; i += 1) {
+    buckets[SELECT_FILTER_FIELDS[i]] = new Set<string>()
+  }
+
+  for (let rowIndex = 0; rowIndex < data.length; rowIndex += 1) {
+    const record = data[rowIndex]
+    for (let fieldIndex = 0; fieldIndex < SELECT_FILTER_FIELDS.length; fieldIndex += 1) {
+      const field = SELECT_FILTER_FIELDS[fieldIndex]
+      const text = String(record[field] ?? '')
+      if (text) {
+        buckets[field].add(text)
+      }
+    }
+  }
+
+  const optionsMap = {} as SelectFilterOptionsMap
+  for (let i = 0; i < SELECT_FILTER_FIELDS.length; i += 1) {
+    const field = SELECT_FILTER_FIELDS[i]
+    optionsMap[field] = Array.from(buckets[field])
+      .sort()
+      .map(v => ({ text: v, value: v }))
+  }
+  return optionsMap
+}
+
+function buildSelectFilterProps(
+  dataIndex: SelectFilterField,
+  optionsMap: SelectFilterOptionsMap,
+) {
   return {
-    filters: options,
+    filters: optionsMap[dataIndex],
     filterSearch: true,
     onFilter: (value: React.Key | boolean, record: VillaLiftOrder) =>
       String(record[dataIndex] ?? '') === String(value),
@@ -252,8 +339,24 @@ function VillaLiftOrderTable({
 }: Props) {
   const [expandedKeys, setExpandedKeys] = useState<string[]>([])
 
+  const selectFilterOptionsMap = useMemo(
+    () => collectSelectFilterOptionsMap(data),
+    [data],
+  )
+
   const columns: TableColumnsType<VillaLiftOrder> = useMemo(() => {
-    const todayStart = dayjs().startOf('day')
+    const now = new Date()
+    const todayUtcDayMs = Date.UTC(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+    )
+    const todayStart = dayjs(now).startOf('day')
+    const remainingDaysCache = new Map<string, number>()
+    const getRemainingDays = (delivery: string) =>
+      getRemainingCalendarDays(delivery, todayUtcDayMs, todayStart, remainingDaysCache)
+    const getSelectFilter = (dataIndex: SelectFilterField) =>
+      buildSelectFilterProps(dataIndex, selectFilterOptionsMap)
 
     return [
       {
@@ -271,7 +374,7 @@ function VillaLiftOrderTable({
         key: 'planned_delivery_date',
         width: 92,
         fixed: 'left',
-        ...getSelectFilter('planned_delivery_date', data),
+        ...getSelectFilter('planned_delivery_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -279,7 +382,7 @@ function VillaLiftOrderTable({
         dataIndex: 'schedule_date',
         key: 'schedule_date',
         width: 86,
-        ...getSelectFilter('schedule_date', data),
+        ...getSelectFilter('schedule_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -287,7 +390,7 @@ function VillaLiftOrderTable({
         dataIndex: 'customer',
         key: 'customer',
         width: 90,
-        ...getSelectFilter('customer', data),
+        ...getSelectFilter('customer'),
         render: (v: string) => v || '-',
       },
       {
@@ -295,7 +398,7 @@ function VillaLiftOrderTable({
         dataIndex: 'project_name',
         key: 'project_name',
         width: 116,
-        ...getSelectFilter('project_name', data),
+        ...getSelectFilter('project_name'),
         render: (v: string) => v || '-',
       },
       {
@@ -303,7 +406,7 @@ function VillaLiftOrderTable({
         dataIndex: 'product_name',
         key: 'product_name',
         width: 104,
-        ...getSelectFilter('product_name', data),
+        ...getSelectFilter('product_name'),
         render: (v: string) => v || '-',
       },
       {
@@ -311,7 +414,7 @@ function VillaLiftOrderTable({
         dataIndex: 'color',
         key: 'color',
         width: 76,
-        ...getSelectFilter('color', data),
+        ...getSelectFilter('color'),
         render: (v: string) => (v ? <StatusPill tone="neutral">{v}</StatusPill> : '-'),
       },
       {
@@ -320,14 +423,14 @@ function VillaLiftOrderTable({
         key: 'quantity',
         width: 60,
         align: 'right',
-        ...getSelectFilter('quantity', data),
+        ...getSelectFilter('quantity'),
       },
       {
         title: '挑料计划完成日期',
         dataIndex: 'tinting_plan_date',
         key: 'tinting_plan_date',
         width: 104,
-        ...getSelectFilter('tinting_plan_date', data),
+        ...getSelectFilter('tinting_plan_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -335,7 +438,7 @@ function VillaLiftOrderTable({
         dataIndex: 'material_selection_date',
         key: 'material_selection_date',
         width: 98,
-        ...getSelectFilter('material_selection_date', data),
+        ...getSelectFilter('material_selection_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -343,7 +446,7 @@ function VillaLiftOrderTable({
         dataIndex: 'painting_plan_date',
         key: 'painting_plan_date',
         width: 104,
-        ...getSelectFilter('painting_plan_date', data),
+        ...getSelectFilter('painting_plan_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -351,7 +454,7 @@ function VillaLiftOrderTable({
         dataIndex: 'painting_date',
         key: 'painting_date',
         width: 98,
-        ...getSelectFilter('painting_date', data),
+        ...getSelectFilter('painting_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -359,16 +462,16 @@ function VillaLiftOrderTable({
         dataIndex: 'film_plan_date',
         key: 'film_plan_date',
         width: 104,
-        ...getSelectFilter('film_plan_date', data),
+        ...getSelectFilter('film_plan_date'),
         render: (v: string | null, r: VillaLiftOrder) =>
-          renderPlannedDate(v, r.film_date, r.delivery_date, todayStart),
+          renderPlannedDate(v, r.film_date, r.delivery_date, getRemainingDays),
       },
       {
         title: '贴膜完成日期',
         dataIndex: 'film_date',
         key: 'film_date',
         width: 98,
-        ...getSelectFilter('film_date', data),
+        ...getSelectFilter('film_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -376,16 +479,16 @@ function VillaLiftOrderTable({
         dataIndex: 'cutting_required_date',
         key: 'cutting_required_date',
         width: 112,
-        ...getSelectFilter('cutting_required_date', data),
+        ...getSelectFilter('cutting_required_date'),
         render: (v: string | null, r: VillaLiftOrder) =>
-          renderPlannedDate(v, r.cutting_actual_date, r.delivery_date, todayStart),
+          renderPlannedDate(v, r.cutting_actual_date, r.delivery_date, getRemainingDays),
       },
       {
         title: '切割实际完成日期',
         dataIndex: 'cutting_actual_date',
         key: 'cutting_actual_date',
         width: 112,
-        ...getSelectFilter('cutting_actual_date', data),
+        ...getSelectFilter('cutting_actual_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -393,16 +496,16 @@ function VillaLiftOrderTable({
         dataIndex: 'processing_required_date',
         key: 'processing_required_date',
         width: 112,
-        ...getSelectFilter('processing_required_date', data),
+        ...getSelectFilter('processing_required_date'),
         render: (v: string | null, r: VillaLiftOrder) =>
-          renderPlannedDate(v, r.processing_actual_date, r.delivery_date, todayStart),
+          renderPlannedDate(v, r.processing_actual_date, r.delivery_date, getRemainingDays),
       },
       {
         title: '加工实际完成日期',
         dataIndex: 'processing_actual_date',
         key: 'processing_actual_date',
         width: 112,
-        ...getSelectFilter('processing_actual_date', data),
+        ...getSelectFilter('processing_actual_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -410,7 +513,7 @@ function VillaLiftOrderTable({
         dataIndex: 'cabin_processing_date',
         key: 'cabin_processing_date',
         width: 112,
-        ...getSelectFilter('cabin_processing_date', data),
+        ...getSelectFilter('cabin_processing_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -418,7 +521,7 @@ function VillaLiftOrderTable({
         dataIndex: 'middle_door_processing_date',
         key: 'middle_door_processing_date',
         width: 120,
-        ...getSelectFilter('middle_door_processing_date', data),
+        ...getSelectFilter('middle_door_processing_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -426,7 +529,7 @@ function VillaLiftOrderTable({
         dataIndex: 'frame_processing_date',
         key: 'frame_processing_date',
         width: 112,
-        ...getSelectFilter('frame_processing_date', data),
+        ...getSelectFilter('frame_processing_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -434,7 +537,7 @@ function VillaLiftOrderTable({
         dataIndex: 'inspection_date',
         key: 'inspection_date',
         width: 98,
-        ...getSelectFilter('inspection_date', data),
+        ...getSelectFilter('inspection_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -442,7 +545,7 @@ function VillaLiftOrderTable({
         dataIndex: 'assembly_date',
         key: 'assembly_date',
         width: 98,
-        ...getSelectFilter('assembly_date', data),
+        ...getSelectFilter('assembly_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -450,7 +553,7 @@ function VillaLiftOrderTable({
         dataIndex: 'packaging_date',
         key: 'packaging_date',
         width: 98,
-        ...getSelectFilter('packaging_date', data),
+        ...getSelectFilter('packaging_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -458,7 +561,7 @@ function VillaLiftOrderTable({
         dataIndex: 'delivery_date',
         key: 'delivery_date',
         width: 86,
-        ...getSelectFilter('delivery_date', data),
+        ...getSelectFilter('delivery_date'),
         render: (v: string | null) => v ?? '-',
       },
       {
@@ -466,7 +569,7 @@ function VillaLiftOrderTable({
         dataIndex: 'remarks',
         key: 'remarks',
         width: 130,
-        ...getSelectFilter('remarks', data),
+        ...getSelectFilter('remarks'),
         render: (v: string) => v || '-',
       },
       {
@@ -510,7 +613,7 @@ function VillaLiftOrderTable({
             : null,
       },
     ]
-  }, [page, pageSize, canEdit, onEdit, data])
+  }, [page, pageSize, canEdit, onEdit, selectFilterOptionsMap])
 
   const handleExpand = useCallback((expanded: boolean, record: VillaLiftOrder) => {
     setExpandedKeys(prev =>

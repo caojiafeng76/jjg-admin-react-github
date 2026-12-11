@@ -101,6 +101,7 @@ vi.mock('./ProductionOrderSearch', () => ({ default: () => null }))
 
 vi.mock('./useProductionOrderItems', () => ({
   useAddProductionOrderItem: () => mutation,
+  useAddProductionOrderItems: () => mutation,
   useDeleteProductionOrderItems: () => mutation,
   useUpdateProductionOrderItem: () => mutation,
 }))

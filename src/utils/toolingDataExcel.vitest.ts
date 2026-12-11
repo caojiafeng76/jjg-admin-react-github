@@ -173,4 +173,36 @@ describe('createToolingDataMonthlySummaryWorkbook', () => {
     expect(worksheet.N5?.v).toBe(4)
     expect(worksheet.O5?.v).toBe(40)
   })
+
+  it('guards non-finite or empty unit_price so totals never become NaN', () => {
+    const workbook = createToolingDataMonthlySummaryWorkbook(
+      [
+        {
+          id: 'tooling-data-empty-price',
+          tool_code: 'T-003',
+          tool_name: '丝锥',
+          tool_spec: 'M6',
+          material: '高速钢',
+          unit_price: undefined as unknown as number,
+          usage: '攻丝',
+          remarks: '',
+          created_at: '2026-05-28T08:00:00',
+          updated_at: '2026-05-28T09:30:00',
+          opening_quantity: 5,
+          stock_in_quantity: 2,
+          stock_out_quantity: 1,
+          closing_quantity: 6,
+        },
+      ] satisfies ToolingDataMonthlySummary[],
+      '2026-05',
+    )
+
+    const worksheet = workbook.Sheets[workbook.SheetNames[0]]
+    expect(worksheet.F4?.v).toBe(0)
+    expect(worksheet.I4?.v).toBe(0)
+    expect(worksheet.I5?.v).toBe(0)
+    expect(worksheet.O5?.v).toBe(0)
+    expect(Number.isNaN(worksheet.I5?.v)).toBe(false)
+    expect(Number.isNaN(worksheet.O5?.v)).toBe(false)
+  })
 })

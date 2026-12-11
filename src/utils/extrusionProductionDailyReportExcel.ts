@@ -1,6 +1,12 @@
 import type { ExtrusionProductionDailyReportRow } from '@/services/apiExtrusionProductionDailyReport'
 
 import * as XLSX from 'xlsx-js-style'
+import {
+  buildColumnLetters,
+  EXCEL_WRITE_OPTIONS,
+  formatLocalDateYmd,
+  withStyleNumberFormat,
+} from '@/utils/excelStyleUtils'
 
 const SHEET_TITLE = '挤压生产日报表'
 
@@ -62,6 +68,46 @@ const EXPORT_COLUMN_WIDTHS = [
   10,
 ]
 
+const EXTRUSION_COL_LETTERS = buildColumnLetters(EXPORT_HEADERS.length)
+
+const INTEGER_COLUMNS = new Set([10, 13, 15, 17, 18])
+const TWO_DECIMAL_COLUMNS = new Set([14, 19, 20, 21, 22, 23])
+const FOUR_DECIMAL_COLUMNS = new Set([11, 16])
+
+const EXTRUSION_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: '000000' }),
+})
+
+const EXTRUSION_BORDER = Object.freeze({
+  top: EXTRUSION_BORDER_SIDE,
+  bottom: EXTRUSION_BORDER_SIDE,
+  left: EXTRUSION_BORDER_SIDE,
+  right: EXTRUSION_BORDER_SIDE,
+})
+
+const EXTRUSION_ALIGNMENT = Object.freeze({
+  horizontal: 'center',
+  vertical: 'center',
+})
+
+const EXTRUSION_TITLE_STYLE = Object.freeze({
+  font: Object.freeze({ bold: true, sz: 14 }),
+  alignment: EXTRUSION_ALIGNMENT,
+})
+
+const EXTRUSION_HEADER_STYLE = Object.freeze({
+  font: Object.freeze({ bold: true }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'E0E0E0' }) }),
+  alignment: EXTRUSION_ALIGNMENT,
+  border: EXTRUSION_BORDER,
+})
+
+const EXTRUSION_DATA_STYLE = Object.freeze({
+  alignment: EXTRUSION_ALIGNMENT,
+  border: EXTRUSION_BORDER,
+})
+
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) {
     return ''
@@ -69,87 +115,70 @@ function formatValue(value: unknown): string {
   return String(value)
 }
 
-function formatNumber(value: unknown, decimals = 2): string {
-  if (value === null || value === undefined) {
+function toNumericCellValue(value: unknown, decimals?: number): number | '' {
+  if (value === null || value === undefined || value === '') {
     return ''
   }
   const num = Number(value)
-  if (Number.isNaN(num)) {
+  if (!Number.isFinite(num)) {
     return ''
   }
-  return decimals >= 0 ? num.toFixed(decimals) : String(num)
+  return decimals !== undefined ? Number(num.toFixed(decimals)) : num
 }
 
-function formatPercentage(value: unknown): string {
-  if (value === null || value === undefined) {
-    return ''
+function getColumnNumberFormat(col: number): string | undefined {
+  if (FOUR_DECIMAL_COLUMNS.has(col)) {
+    return '0.0000'
   }
-  const num = Number(value)
-  if (Number.isNaN(num)) {
-    return ''
+  if (TWO_DECIMAL_COLUMNS.has(col)) {
+    return '0.00'
   }
-  return num.toFixed(2)
+  if (INTEGER_COLUMNS.has(col)) {
+    return '0'
+  }
+  return undefined
 }
 
-function applyHeaderStyle(
+function applyWorksheetStyles(
   worksheet: XLSX.WorkSheet,
-  headerRowIndex: number,
+  rowCount: number,
   colCount: number,
 ) {
-  const range = XLSX.utils.decode_range(worksheet['!ref'] || `A1:A1`)
-  for (let col = range.s.c; col < colCount; col++) {
-    const cellRef = XLSX.utils.encode_cell({ r: headerRowIndex, c: col })
-    if (!worksheet[cellRef])
-      continue
-
-    worksheet[cellRef].s = {
-      font: { bold: true },
-      fill: { fgColor: { rgb: 'E0E0E0' } },
-      alignment: { horizontal: 'center', vertical: 'center' },
-      border: {
-        top: { style: 'thin', color: { rgb: '000000' } },
-        bottom: { style: 'thin', color: { rgb: '000000' } },
-        left: { style: 'thin', color: { rgb: '000000' } },
-        right: { style: 'thin', color: { rgb: '000000' } },
-      },
+  for (let col = 0; col < colCount; col += 1) {
+    const headerRef = `${EXTRUSION_COL_LETTERS[col]}2`
+    if (worksheet[headerRef]) {
+      worksheet[headerRef].s = EXTRUSION_HEADER_STYLE
     }
   }
-}
 
-function applyDataStyles(
-  worksheet: XLSX.WorkSheet,
-  startRowIndex: number,
-  colCount: number,
-) {
-  const range = XLSX.utils.decode_range(worksheet['!ref'] || `A1:A1`)
-  for (let row = startRowIndex; row <= range.e.r; row++) {
-    for (let col = range.s.c; col < colCount; col++) {
-      const cellRef = XLSX.utils.encode_cell({ r: row, c: col })
-      if (!worksheet[cellRef])
+  for (let row = 2; row < rowCount; row += 1) {
+    const rowSuffix = row + 1
+    for (let col = 0; col < colCount; col += 1) {
+      const cellRef = `${EXTRUSION_COL_LETTERS[col]}${rowSuffix}`
+      const cell = worksheet[cellRef]
+      if (!cell) {
         continue
+      }
 
-      worksheet[cellRef].s = {
-        alignment: { horizontal: 'center', vertical: 'center' },
-        border: {
-          top: { style: 'thin', color: { rgb: '000000' } },
-          bottom: { style: 'thin', color: { rgb: '000000' } },
-          left: { style: 'thin', color: { rgb: '000000' } },
-          right: { style: 'thin', color: { rgb: '000000' } },
-        },
+      const numFmt = typeof cell.v === 'number' ? getColumnNumberFormat(col) : undefined
+      if (numFmt) {
+        cell.z = numFmt
+        cell.s = withStyleNumberFormat(EXTRUSION_DATA_STYLE, numFmt)
+      }
+      else {
+        cell.s = EXTRUSION_DATA_STYLE
       }
     }
   }
 }
 
 export function getExtrusionProductionDailyReportExportFilename(): string {
-  const now = new Date()
-  const dateStr = now.toISOString().slice(0, 10)
-  return `挤压生产日报表_${dateStr}.xlsx`
+  return `挤压生产日报表_${formatLocalDateYmd()}.xlsx`
 }
 
-export function exportExtrusionProductionDailyReportToExcel(
+export function createExtrusionProductionDailyReportWorkbook(
   rows: ExtrusionProductionDailyReportRow[],
-): void {
+): XLSX.WorkBook {
   const dataRows = rows.map(row => [
     row.productionDate,
     row.shift,
@@ -161,20 +190,20 @@ export function exportExtrusionProductionDailyReportToExcel(
     formatValue(row.customer),
     formatValue(row.customerModel),
     formatValue(row.materialName),
-    row.orderLengthMm,
-    formatNumber(row.theoreticalUnitWeightKgPerMeter, 4),
+    toNumericCellValue(row.orderLengthMm, 0),
+    toNumericCellValue(row.theoreticalUnitWeightKgPerMeter, 4),
     formatValue(row.dieNo),
-    row.billetQuantity,
-    formatNumber(row.billetInputWeightKg, 2),
-    row.actualOutputLengthMm,
-    formatNumber(row.actualUnitWeightKg, 4),
-    row.actualQuantity,
-    row.theoreticalOutputCount,
-    formatNumber(row.theoreticalOutputWeightKg, 2),
-    formatNumber(row.actualOutputWeightKg, 2),
-    formatNumber(row.scrapWeightKg, 2),
-    formatNumber(row.tailingWeightKg, 2),
-    formatPercentage(row.materialYield),
+    toNumericCellValue(row.billetQuantity, 0),
+    toNumericCellValue(row.billetInputWeightKg, 2),
+    toNumericCellValue(row.actualOutputLengthMm, 0),
+    toNumericCellValue(row.actualUnitWeightKg, 4),
+    toNumericCellValue(row.actualQuantity, 0),
+    toNumericCellValue(row.theoreticalOutputCount, 0),
+    toNumericCellValue(row.theoreticalOutputWeightKg, 2),
+    toNumericCellValue(row.actualOutputWeightKg, 2),
+    toNumericCellValue(row.scrapWeightKg, 2),
+    toNumericCellValue(row.tailingWeightKg, 2),
+    toNumericCellValue(row.materialYield, 2),
     formatValue(row.remark),
     row.isAudited ? '已审核' : '待审核',
   ])
@@ -188,7 +217,6 @@ export function exportExtrusionProductionDailyReportToExcel(
   const workbook = XLSX.utils.book_new()
   const worksheet = XLSX.utils.aoa_to_sheet(worksheetData)
 
-  // Title merge
   worksheet['!merges'] = [
     {
       s: { r: 0, c: 0 },
@@ -196,26 +224,25 @@ export function exportExtrusionProductionDailyReportToExcel(
     },
   ]
 
-  // Column widths
   worksheet['!cols'] = EXPORT_COLUMN_WIDTHS.map(w => ({ wch: w }))
 
-  // Apply styles
-  applyHeaderStyle(worksheet, 1, EXPORT_HEADERS.length)
-  applyDataStyles(worksheet, 2, EXPORT_HEADERS.length)
+  applyWorksheetStyles(worksheet, worksheetData.length, EXPORT_HEADERS.length)
 
-  // Title style
-  const titleCell = worksheet.A1
-  if (titleCell) {
-    titleCell.s = {
-      font: { bold: true, sz: 14 },
-      alignment: { horizontal: 'center', vertical: 'center' },
-    }
+  if (worksheet.A1) {
+    worksheet.A1.s = EXTRUSION_TITLE_STYLE
   }
 
-  XLSX.utils.book_append_sheet(workbook, worksheet, '挤压生产日报表')
+  XLSX.utils.book_append_sheet(workbook, worksheet, SHEET_TITLE)
+  return workbook
+}
+
+export function exportExtrusionProductionDailyReportToExcel(
+  rows: ExtrusionProductionDailyReportRow[],
+): void {
+  const workbook = createExtrusionProductionDailyReportWorkbook(rows)
   XLSX.writeFile(
     workbook,
     getExtrusionProductionDailyReportExportFilename(),
-    { type: 'array' },
+    EXCEL_WRITE_OPTIONS,
   )
 }

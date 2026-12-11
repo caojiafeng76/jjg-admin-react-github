@@ -330,39 +330,61 @@ export async function getProductionOrderItems(orderId: string) {
 
 export { calculateQualifiedHours, resolveProductionOrderItemStandardSeconds }
 
-export async function addProductionOrderItem(
-  values: ProductionOrderItemInsert,
-) {
-  // 写入前若 standard_seconds = 0，尝试从工序标准表动态查找正确的值
+async function insertProductionOrderItems(
+  itemsList: ProductionOrderItemInsert[],
+  errorMessage: string,
+): Promise<ProductionOrderItem[]> {
+  if (itemsList.length === 0) {
+    return []
+  }
+
+  // 写入前若 standard_seconds = 0，批量从工序标准表动态查找正确的值
   // qualified_hours / defect_hours 是数据库生成列，由 DB 根据 standard_seconds 自动计算，无需写入
-  const itemForResolve = {
+  const itemsForResolve = itemsList.map(values => ({
     project_no: (values.project_no as string | null | undefined) ?? '',
     product_model: values.product_model ?? null,
     length_mm:
       (values as unknown as { length_mm?: number | null }).length_mm ?? null,
     operation: (values.operation as string | null | undefined) ?? '',
     standard_seconds: Number(values.standard_seconds ?? 0),
-  }
-  const [resolved] = await resolveProductionOrderItemStandardSeconds([
-    itemForResolve,
-  ])
+  }))
+  const resolvedItems = await resolveProductionOrderItemStandardSeconds(
+    itemsForResolve,
+  )
 
-  const payload = buildProductionOrderItemInsertPayload({
-    ...values,
-    standard_seconds: resolved.standard_seconds,
-  })
+  const payloads = itemsList.map((values, index) =>
+    buildProductionOrderItemInsertPayload({
+      ...values,
+      standard_seconds: resolvedItems[index].standard_seconds,
+    }) as ProductionOrderItemInsertBase,
+  )
 
   const { data, error } = await supabase
     .from('production_order_items')
-    .insert(payload as ProductionOrderItemInsertBase)
+    .insert(payloads)
     .select()
-    .single()
 
   if (error) {
-    throw handleApiError(error, '添加工序明细失败')
+    throw handleApiError(error, errorMessage)
   }
 
-  return data as ProductionOrderItem
+  return (data || []) as ProductionOrderItem[]
+}
+
+export async function addProductionOrderItem(
+  values: ProductionOrderItemInsert,
+) {
+  const [created] = await insertProductionOrderItems(
+    [values],
+    '添加工序明细失败',
+  )
+  return created
+}
+
+export async function addProductionOrderItems(
+  items: ProductionOrderItemInsert[],
+) {
+  return insertProductionOrderItems(items, '批量添加工序明细失败')
 }
 
 export async function updateProductionOrderItem({

@@ -24,8 +24,6 @@ import {
 } from './dashboardRenderUtils'
 import {
   canCloseDashboardOrder,
-  extractNumberFilters,
-  extractTextFilters,
   PRODUCTION_STATUS_OPTIONS,
 } from './dashboardUtils'
 
@@ -66,6 +64,42 @@ export interface DashboardColumnFilters {
   inventoryQuantity: NumberFilterOptions
 }
 
+const DASHBOARD_TEXT_COLLATOR = new Intl.Collator('zh-CN')
+
+function pushUniqueText(set: Set<string>, value: string | null | undefined) {
+  const normalized = typeof value === 'string' ? value.trim() : value
+  if (normalized) {
+    set.add(normalized)
+  }
+}
+
+function pushUniqueNumber(
+  set: Set<number>,
+  value: number | null | undefined,
+) {
+  if (value !== null && value !== undefined) {
+    set.add(value)
+  }
+}
+
+function toSortedTextFilters(set: Set<string>): TextFilterOptions {
+  return Array.from(set)
+    .sort((left, right) => DASHBOARD_TEXT_COLLATOR.compare(left, right))
+    .map(value => ({ text: value, value }))
+}
+
+function toSortedNumberFilters(
+  set: Set<number>,
+  format?: (value: number) => string,
+): NumberFilterOptions {
+  return Array.from(set)
+    .sort((left, right) => left - right)
+    .map(value => ({
+      text: format ? format(value) : String(value),
+      value,
+    }))
+}
+
 export function createDashboardColumnFilters({
   jobColumns,
   modelOptions,
@@ -76,44 +110,75 @@ export function createDashboardColumnFilters({
   rows: OrderStatusDashboardItem[]
 }): DashboardColumnFilters {
   const sortedJobColumns = getDashboardJobColumns(jobColumns)
-  const jobOutputs: Record<string, NumberFilterOptions> = {}
+  const jobOutputSets = sortedJobColumns.map(() => new Set<number>())
 
-  for (const column of sortedJobColumns) {
-    jobOutputs[column.key] = extractNumberFilters(rows, r =>
-      Number(r.jobOutputs[column.key] || 0))
+  const projectNoSet = new Set<string>()
+  const lengthMmSet = new Set<number>()
+  const orderQuantitySet = new Set<number>()
+  const customerSet = new Set<string>()
+  const customerModelSet = new Set<string>()
+  const productDeliveryDateSet = new Set<string>()
+  const materialCodeSet = new Set<string>()
+  const materialNameSet = new Set<string>()
+  const extrusionQuantitySet = new Set<number>()
+  const precisionCuttingQuantitySet = new Set<number>()
+  const yieldRateSet = new Set<number>()
+  const completionRateSet = new Set<number>()
+  const transferQuantitySet = new Set<number>()
+  const transferWorkshopsSet = new Set<string>()
+  const inventoryQuantitySet = new Set<number>()
+
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const row = rows[rowIndex]
+    pushUniqueText(projectNoSet, row.project_no)
+    lengthMmSet.add(Number(row.length_mm || 0))
+    orderQuantitySet.add(Number(row.order_quantity || 0))
+    pushUniqueText(customerSet, row.customer)
+    pushUniqueText(customerModelSet, row.customer_model)
+    pushUniqueText(productDeliveryDateSet, row.product_delivery_date)
+    pushUniqueText(materialCodeSet, row.material_code)
+    pushUniqueText(materialNameSet, row.material_name)
+    extrusionQuantitySet.add(Number(row.extrusionQuantity || 0))
+    precisionCuttingQuantitySet.add(Number(row.precisionCuttingQuantity || 0))
+    pushUniqueNumber(yieldRateSet, row.yieldRate)
+    pushUniqueNumber(completionRateSet, row.completionRate)
+    transferQuantitySet.add(Number(row.transferQuantity || 0))
+    if (row.transferWorkshops?.length) {
+      pushUniqueText(transferWorkshopsSet, row.transferWorkshops.join('、'))
+    }
+    inventoryQuantitySet.add(Number(row.inventoryQuantity || 0))
+
+    for (let colIndex = 0; colIndex < sortedJobColumns.length; colIndex += 1) {
+      const colKey = sortedJobColumns[colIndex].key
+      jobOutputSets[colIndex].add(Number(row.jobOutputs[colKey] || 0))
+    }
+  }
+
+  const jobOutputs: Record<string, NumberFilterOptions> = {}
+  for (let colIndex = 0; colIndex < sortedJobColumns.length; colIndex += 1) {
+    jobOutputs[sortedJobColumns[colIndex].key] = toSortedNumberFilters(
+      jobOutputSets[colIndex],
+    )
   }
 
   return {
-    projectNo: extractTextFilters(rows, r => r.project_no),
+    projectNo: toSortedTextFilters(projectNoSet),
     productModel: modelOptions.map(model => ({ text: model, value: model })),
-    lengthMm: extractNumberFilters(rows, r => Number(r.length_mm || 0)),
-    orderQuantity: extractNumberFilters(rows, r => Number(r.order_quantity || 0)),
-    customer: extractTextFilters(rows, r => r.customer),
-    customerModel: extractTextFilters(rows, r => r.customer_model),
-    productDeliveryDate: extractTextFilters(rows, r => r.product_delivery_date),
-    materialCode: extractTextFilters(rows, r => r.material_code),
-    materialName: extractTextFilters(rows, r => r.material_name),
-    extrusionQuantity: extractNumberFilters(rows, r =>
-      Number(r.extrusionQuantity || 0)),
-    precisionCuttingQuantity: extractNumberFilters(rows, r =>
-      Number(r.precisionCuttingQuantity || 0)),
+    lengthMm: toSortedNumberFilters(lengthMmSet),
+    orderQuantity: toSortedNumberFilters(orderQuantitySet),
+    customer: toSortedTextFilters(customerSet),
+    customerModel: toSortedTextFilters(customerModelSet),
+    productDeliveryDate: toSortedTextFilters(productDeliveryDateSet),
+    materialCode: toSortedTextFilters(materialCodeSet),
+    materialName: toSortedTextFilters(materialNameSet),
+    extrusionQuantity: toSortedNumberFilters(extrusionQuantitySet),
+    precisionCuttingQuantity: toSortedNumberFilters(precisionCuttingQuantitySet),
     jobOutputs,
-    yieldRate: extractNumberFilters(
-      rows,
-      r => r.yieldRate,
-      v => `${v}%`,
-    ),
-    completionRate: extractNumberFilters(
-      rows,
-      r => r.completionRate,
-      v => `${v}%`,
-    ),
-    transferQuantity: extractNumberFilters(rows, r =>
-      Number(r.transferQuantity || 0)),
-    transferWorkshops: extractTextFilters(rows, r =>
-      r.transferWorkshops?.length ? r.transferWorkshops.join('、') : null),
-    inventoryQuantity: extractNumberFilters(rows, r =>
-      Number(r.inventoryQuantity || 0)),
+    yieldRate: toSortedNumberFilters(yieldRateSet, v => `${v}%`),
+    completionRate: toSortedNumberFilters(completionRateSet, v => `${v}%`),
+    transferQuantity: toSortedNumberFilters(transferQuantitySet),
+    transferWorkshops: toSortedTextFilters(transferWorkshopsSet),
+    inventoryQuantity: toSortedNumberFilters(inventoryQuantitySet),
   }
 }
 

@@ -42,7 +42,7 @@ describe('buildProductionOrderExcelBuffer', () => {
       createOrder('张三', false, 8),
       createOrder('李四', true, 6),
     ])
-    const workbook = XLSX.read(buffer, { type: 'array' })
+    const workbook = XLSX.read(buffer, { type: 'array', cellNF: true, cellStyles: true })
 
     expect(workbook.SheetNames.slice(0, 2)).toEqual([
       '汇总表-非外来',
@@ -53,5 +53,34 @@ describe('buildProductionOrderExcelBuffer', () => {
     expect(workbook.Sheets['汇总表-非外来'].B4?.v).not.toBe('李四')
     expect(workbook.Sheets['汇总表-外来'].B3?.v).toBe('李四')
     expect(workbook.Sheets['汇总表-外来'].B4?.v).not.toBe('张三')
+    expect(workbook.Sheets['汇总表-非外来'].J3?.z).toBe('0.00')
+  })
+
+  it('keeps homonymous employees with distinct employee_ids in separate summary rows and sheets', () => {
+    const firstZhang = createOrder('张三', false, 8)
+    firstZhang.id = 'order-zhang-1'
+    firstZhang.employee_id = 'emp-1'
+    firstZhang.employee = {
+      ...firstZhang.employee!,
+      id: 'emp-1',
+    }
+
+    const secondZhang = createOrder('张三', false, 6)
+    secondZhang.id = 'order-zhang-2'
+    secondZhang.employee_id = 'emp-2'
+    secondZhang.employee = {
+      ...secondZhang.employee!,
+      id: 'emp-2',
+    }
+
+    const buffer = buildProductionOrderExcelBuffer([firstZhang, secondZhang])
+    const workbook = XLSX.read(buffer, { type: 'array' })
+
+    expect(workbook.Sheets['汇总表-非外来'].B3?.v).toBe('张三')
+    expect(workbook.Sheets['汇总表-非外来'].G3?.v).toBe(8)
+    expect(workbook.Sheets['汇总表-非外来'].B4?.v).toBe('张三')
+    expect(workbook.Sheets['汇总表-非外来'].G4?.v).toBe(6)
+    expect(workbook.SheetNames).toContain('张三')
+    expect(workbook.SheetNames).toContain('张三_2')
   })
 })

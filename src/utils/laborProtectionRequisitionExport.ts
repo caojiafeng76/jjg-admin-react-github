@@ -2,7 +2,11 @@ import type { LaborProtectionRequisition } from '@/services/apiLaborProtectionRe
 import dayjs from 'dayjs'
 
 import * as XLSX from 'xlsx-js-style'
-import { EXCEL_WRITE_OPTIONS, setColumnWidths } from '@/utils/excelStyleUtils'
+import {
+  buildColumnLetters,
+  EXCEL_WRITE_OPTIONS,
+  setColumnWidths,
+} from '@/utils/excelStyleUtils'
 
 const DETAIL_SHEET_NAME = '领料明细'
 const SUMMARY_SHEET_NAME = '按种类汇总'
@@ -32,6 +36,42 @@ const BORDER_COLOR = '000000'
 const HEADER_FILL = 'D8E4F1'
 const TOTAL_FILL = 'FFF2CC'
 const SAW_BLADE_SUMMARY_CATEGORY_KEYWORDS = ['锯片', '切割油', '切削液'] as const
+const BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: BORDER_COLOR }),
+})
+const CELL_BORDER = Object.freeze({
+  top: BORDER_SIDE,
+  bottom: BORDER_SIDE,
+  left: BORDER_SIDE,
+  right: BORDER_SIDE,
+})
+const STYLE_TEMPLATE_CACHE = new Map<string, Record<string, unknown>>()
+
+function getBorderedCenterStyle(options: {
+  bold?: boolean
+  sz?: number
+  fill?: string
+  align?: 'left' | 'center' | 'right'
+  numFmt?: string
+} = {}): Record<string, unknown> {
+  const { bold = false, sz = 10.5, fill, align = 'center', numFmt } = options
+  const cacheKey = `${bold ? 1 : 0}|${sz}|${fill ?? ''}|${align}|${numFmt ?? ''}`
+  const existing = STYLE_TEMPLATE_CACHE.get(cacheKey)
+  if (existing) {
+    return existing
+  }
+
+  const style = Object.freeze({
+    font: Object.freeze({ name: '宋体', sz, bold }),
+    alignment: Object.freeze({ horizontal: align, vertical: 'center', wrapText: true }),
+    ...(fill ? { fill: Object.freeze({ fgColor: Object.freeze({ rgb: fill }) }) } : {}),
+    border: CELL_BORDER,
+    ...(numFmt ? { numFmt } : {}),
+  })
+  STYLE_TEMPLATE_CACHE.set(cacheKey, style)
+  return style
+}
 
 function colLetter(index: number) {
   let letter = ''
@@ -76,26 +116,35 @@ interface CategorySummary {
 
 function summarizeByCategory(
   items: LaborProtectionRequisition[],
-): CategorySummary[] {
+): { summaries: CategorySummary[], totalQuantity: number } {
   const map = new Map<string, CategorySummary>()
-  items.forEach((item) => {
+  let totalQuantity = 0
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    const qty = Number(item.quantity || 0)
+    totalQuantity += qty
     const key = item.category || '(未分类)'
     const existing = map.get(key)
     if (existing) {
-      existing.quantity += Number(item.quantity || 0)
+      existing.quantity += qty
       existing.count += 1
     }
     else {
       map.set(key, {
         category: key,
-        quantity: Number(item.quantity || 0),
+        quantity: qty,
         count: 1,
       })
     }
-  })
-  return Array.from(map.values()).sort((a, b) =>
-    a.category.localeCompare(b.category, 'zh-CN'),
-  )
+  }
+
+  return {
+    summaries: Array.from(map.values()).sort((a, b) =>
+      a.category.localeCompare(b.category, 'zh-CN'),
+    ),
+    totalQuantity,
+  }
 }
 
 interface FilterInfo {
@@ -132,22 +181,12 @@ function setBorderedCenterStyle(
     numFmt?: string
   } = {},
 ) {
-  const { bold = false, sz = 10.5, fill, align = 'center', numFmt } = options
+  const style = getBorderedCenterStyle(options)
   if (!ws[ref])
     ws[ref] = { v: '' }
-  ws[ref].s = {
-    font: { name: '宋体', sz, bold },
-    alignment: { horizontal: align, vertical: 'center', wrapText: true },
-    ...(fill ? { fill: { fgColor: { rgb: fill } } } : {}),
-    border: {
-      top: { style: 'thin', color: { rgb: BORDER_COLOR } },
-      bottom: { style: 'thin', color: { rgb: BORDER_COLOR } },
-      left: { style: 'thin', color: { rgb: BORDER_COLOR } },
-      right: { style: 'thin', color: { rgb: BORDER_COLOR } },
-    },
-  }
-  if (numFmt)
-    ws[ref].z = numFmt
+  ws[ref].s = style
+  if (options.numFmt)
+    ws[ref].z = options.numFmt
 }
 
 function buildHeaderRows(
@@ -195,10 +234,7 @@ function buildDetailSheet(
   exportTime: string,
 ) {
   const colCount = DETAIL_HEADERS.length
-  const totalQuantity = items.reduce(
-    (sum, item) => sum + Number(item.quantity || 0),
-    0,
-  )
+  const colLetters = buildColumnLetters(colCount)
 
   const { data, merges } = buildHeaderRows(
     colCount,
@@ -211,19 +247,23 @@ function buildDetailSheet(
   const headerRowIdx = data.length - 1
 
   const startIdx = data.length
-  items.forEach((item, index) => {
+  let totalQuantity = 0
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    const qty = Number(item.quantity || 0)
+    totalQuantity += qty
     data.push([
       index + 1,
       formatCellText(item.category),
       formatCellText(item.job_title),
       formatCellText(item.machine_no),
       formatCellText(item.machine_name),
-      Number(item.quantity || 0),
+      qty,
       formatCellText(item.recipient),
       formatCellText(item.collection_method),
       formatDateTime(item.updated_at),
     ])
-  })
+  }
   const endIdx = data.length - 1
 
   const totalRow: (string | number)[] = Array.from({ length: colCount }, () => '')
@@ -253,22 +293,23 @@ function buildDetailSheet(
 
   applyHeaderStyles(ws, colCount)
   for (let c = 0; c < colCount; c += 1) {
-    setBorderedCenterStyle(ws, `${colLetter(c)}${headerRowIdx + 1}`, {
+    setBorderedCenterStyle(ws, `${colLetters[c]}${headerRowIdx + 1}`, {
       bold: true,
       sz: 11,
       fill: HEADER_FILL,
     })
   }
   for (let r = startIdx; r <= endIdx; r += 1) {
+    const rowSuffix = r + 1
     for (let c = 0; c < colCount; c += 1) {
-      setBorderedCenterStyle(ws, `${colLetter(c)}${r + 1}`, {
+      setBorderedCenterStyle(ws, `${colLetters[c]}${rowSuffix}`, {
         sz: 10.5,
         numFmt: c === 5 ? '0' : undefined,
       })
     }
   }
   for (let c = 0; c < colCount; c += 1) {
-    setBorderedCenterStyle(ws, `${colLetter(c)}${totalRowIdx + 1}`, {
+    setBorderedCenterStyle(ws, `${colLetters[c]}${totalRowIdx + 1}`, {
       bold: true,
       sz: 11,
       fill: TOTAL_FILL,
@@ -287,11 +328,8 @@ function buildSummarySheet(
   title = SUMMARY_TITLE,
 ) {
   const colCount = SUMMARY_HEADERS.length
-  const summaries = summarizeByCategory(items)
-  const totalQuantity = items.reduce(
-    (sum, item) => sum + Number(item.quantity || 0),
-    0,
-  )
+  const colLetters = buildColumnLetters(colCount)
+  const { summaries, totalQuantity } = summarizeByCategory(items)
 
   const { data, merges } = buildHeaderRows(
     colCount,
@@ -333,22 +371,23 @@ function buildSummarySheet(
 
   applyHeaderStyles(ws, colCount)
   for (let c = 0; c < colCount; c += 1) {
-    setBorderedCenterStyle(ws, `${colLetter(c)}${headerRowIdx + 1}`, {
+    setBorderedCenterStyle(ws, `${colLetters[c]}${headerRowIdx + 1}`, {
       bold: true,
       sz: 11,
       fill: HEADER_FILL,
     })
   }
   for (let r = startIdx; r <= endIdx; r += 1) {
+    const rowSuffix = r + 1
     for (let c = 0; c < colCount; c += 1) {
-      setBorderedCenterStyle(ws, `${colLetter(c)}${r + 1}`, {
+      setBorderedCenterStyle(ws, `${colLetters[c]}${rowSuffix}`, {
         sz: 10.5,
         numFmt: c === 2 || c === 3 ? '0' : undefined,
       })
     }
   }
   for (let c = 0; c < colCount; c += 1) {
-    setBorderedCenterStyle(ws, `${colLetter(c)}${totalRowIdx + 1}`, {
+    setBorderedCenterStyle(ws, `${colLetters[c]}${totalRowIdx + 1}`, {
       bold: true,
       sz: 11,
       fill: TOTAL_FILL,
@@ -368,12 +407,19 @@ function buildWorkbook(
   const filterText = buildFilterText(filters)
 
   const detailWs = buildDetailSheet(items, filterText, exportTime)
-  const regularItems = items.filter(
-    item => !isSawBladeCategory(item.category),
-  )
-  const sawBladeItems = items.filter(item =>
-    isSawBladeCategory(item.category),
-  )
+  const regularItems: LaborProtectionRequisition[] = []
+  const sawBladeItems: LaborProtectionRequisition[] = []
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    if (isSawBladeCategory(item.category)) {
+      sawBladeItems.push(item)
+    }
+    else {
+      regularItems.push(item)
+    }
+  }
+
   const summaryWs = buildSummarySheet(regularItems, filterText, exportTime)
 
   const wb = XLSX.utils.book_new()

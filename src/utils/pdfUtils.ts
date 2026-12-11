@@ -8,6 +8,7 @@ import dayjs from 'dayjs'
 import jsPDF from 'jspdf'
 
 import autoTable from 'jspdf-autotable'
+import { formatLocalTimestampForFilename } from './excelStyleUtils'
 import { GOOGLE_FONT_CONFIG, loadGoogleFont } from './googleFontLoader'
 import { formatNumberPadded } from './helps'
 import {
@@ -58,24 +59,26 @@ export function createTableStyles() {
  * @param number 要格式化的数字
  * @returns 格式化后的字符串
  */
+const PART_NO_COLLATOR = new Intl.Collator()
+
 export function formatNumberWithCache(number: number): string {
   const key = number.toString()
 
-  // 检查缓存
-  if (CACHE_CONFIG.FORMATTED_NUMBERS.has(key)) {
-    return CACHE_CONFIG.FORMATTED_NUMBERS.get(key)!
+  // O(1) Map LRU 命中时删除重插，刷新最近使用顺序
+  const cached = CACHE_CONFIG.FORMATTED_NUMBERS.get(key)
+  if (cached !== undefined) {
+    CACHE_CONFIG.FORMATTED_NUMBERS.delete(key)
+    CACHE_CONFIG.FORMATTED_NUMBERS.set(key, cached)
+    return cached
   }
 
-  // 计算并缓存
   const formatted = formatNumberPadded(number)
 
-  // 清理缓存（如果超过阈值）
-  if (CACHE_CONFIG.FORMATTED_NUMBERS.size > CACHE_CONFIG.MAX_CACHE_SIZE) {
-    const entries = Array.from(CACHE_CONFIG.FORMATTED_NUMBERS.entries())
-    // 保留最近的一半
-    const keepEntries = entries.slice(-CACHE_CONFIG.CACHE_CLEANUP_THRESHOLD)
-    CACHE_CONFIG.FORMATTED_NUMBERS.clear()
-    keepEntries.forEach(([k, v]) => CACHE_CONFIG.FORMATTED_NUMBERS.set(k, v))
+  if (CACHE_CONFIG.FORMATTED_NUMBERS.size >= CACHE_CONFIG.MAX_CACHE_SIZE) {
+    const oldestKey = CACHE_CONFIG.FORMATTED_NUMBERS.keys().next().value
+    if (oldestKey !== undefined) {
+      CACHE_CONFIG.FORMATTED_NUMBERS.delete(oldestKey)
+    }
   }
 
   CACHE_CONFIG.FORMATTED_NUMBERS.set(key, formatted)
@@ -88,9 +91,11 @@ export function formatNumberWithCache(number: number): string {
  * @returns 处理后的表格行数据
  */
 export function processTableData(items: readonly ISyneyItem[]): string[][] {
-  // 先拷贝再排序与映射，避免原地打乱调用方传入数组
+  // 先拷贝再按严格弱序比较器排序与映射，避免原地打乱调用方传入数组
   return [...items]
-    .sort((a, b) => a.PartNo?.localeCompare(b.PartNo!) || 0)
+    .sort((a, b) =>
+      PART_NO_COLLATOR.compare(a.PartNo || '', b.PartNo || ''),
+    )
     .map((item: ISyneyItem, index: number) => [
       (index + 1).toString(),
       item.PartNo || '',
@@ -187,7 +192,7 @@ export function generateFilename(
   count: number,
   reportNos?: string[],
 ): string {
-  const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-')
+  const timestamp = formatLocalTimestampForFilename()
   const prefix
     = FILENAME_CONFIG.PREFIX[type.toUpperCase() as 'DETAIL' | 'SUMMARY']
       || FILENAME_CONFIG.PREFIX.SUMMARY

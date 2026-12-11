@@ -37,14 +37,53 @@ export default function MaterialTransferTable({
   onRowClick,
   emptyAction,
 }: Props) {
-  const currentPageTransferQuantity = useMemo(
-    () =>
-      data.reduce(
-        (total, record) => total + Number(record.transfer_quantity || 0),
-        0,
-      ),
-    [data],
-  )
+  const {
+    currentPageTransferQuantity,
+    customerFilters,
+    projectNoFilters,
+    productModelFilters,
+    lengthFilters,
+    targetWorkshopFilters,
+  } = useMemo(() => {
+    let quantityTotal = 0
+    const customers = new Set<string>()
+    const projectNos = new Set<string>()
+    const productModels = new Set<string>()
+    const lengths = new Set<number>()
+    const targetWorkshops = new Set<string>()
+
+    for (let index = 0; index < data.length; index += 1) {
+      const record = data[index]
+      quantityTotal += Number(record.transfer_quantity || 0)
+
+      if (record.customer) {
+        customers.add(record.customer)
+      }
+      if (record.project_no) {
+        projectNos.add(record.project_no)
+      }
+      if (record.product_model) {
+        productModels.add(record.product_model)
+      }
+      if (record.length_mm !== null && record.length_mm !== undefined) {
+        lengths.add(record.length_mm)
+      }
+      if (record.target_workshop) {
+        targetWorkshops.add(record.target_workshop)
+      }
+    }
+
+    return {
+      currentPageTransferQuantity: quantityTotal,
+      customerFilters: Array.from(customers, v => ({ text: v, value: v })),
+      projectNoFilters: Array.from(projectNos, v => ({ text: v, value: v })),
+      productModelFilters: Array.from(productModels, v => ({ text: v, value: v })),
+      lengthFilters: Array.from(lengths)
+        .sort((a, b) => a - b)
+        .map(v => ({ text: `${v}mm`, value: v })),
+      targetWorkshopFilters: Array.from(targetWorkshops, v => ({ text: v, value: v })),
+    }
+  }, [data])
 
   const columns: TableColumnsType<PrecisionCuttingTransferRow> = useMemo(
     () => [
@@ -92,9 +131,7 @@ export default function MaterialTransferTable({
         dataIndex: 'customer',
         key: 'customer',
         width: 120,
-        filters: Array.from(
-          new Set(data.map(r => r.customer).filter(Boolean)),
-        ).map(v => ({ text: v as string, value: v as string })),
+        filters: customerFilters,
         onFilter: (value, record) => record.customer === (value as string),
         filterSearch: true,
         sorter: (a, b) =>
@@ -109,9 +146,7 @@ export default function MaterialTransferTable({
         dataIndex: 'project_no',
         key: 'project_no',
         width: 130,
-        filters: Array.from(new Set(data.map(r => r.project_no))).map(
-          v => ({ text: v, value: v }),
-        ),
+        filters: projectNoFilters,
         onFilter: (value, record) => record.project_no === (value as string),
         filterSearch: true,
         sorter: (a, b) =>
@@ -126,9 +161,7 @@ export default function MaterialTransferTable({
         dataIndex: 'product_model',
         key: 'product_model',
         width: 130,
-        filters: Array.from(
-          new Set(data.map(r => r.product_model).filter(Boolean)),
-        ).map(v => ({ text: v as string, value: v as string })),
+        filters: productModelFilters,
         onFilter: (value, record) => record.product_model === (value as string),
         filterSearch: true,
         render: (value: string | null) => value || '-',
@@ -139,13 +172,7 @@ export default function MaterialTransferTable({
         key: 'length_mm',
         width: 80,
         align: 'right',
-        filters: Array.from(
-          new Set(
-            data.map(r => r.length_mm).filter((v): v is number => v !== null),
-          ),
-        )
-          .sort((a, b) => a - b)
-          .map(v => ({ text: `${v}mm`, value: v })),
+        filters: lengthFilters,
         onFilter: (value, record) => record.length_mm === (value as number),
         render: (value: number | null) =>
           value == null
@@ -227,9 +254,7 @@ export default function MaterialTransferTable({
         key: 'target_workshop',
         width: 110,
         fixed: 'right',
-        filters: Array.from(
-          new Set(data.map(r => r.target_workshop).filter(Boolean)),
-        ).map(v => ({ text: v, value: v })),
+        filters: targetWorkshopFilters,
         onFilter: (value, record) =>
           record.target_workshop === (value as string),
         render: (value: string | null) =>
@@ -244,7 +269,15 @@ export default function MaterialTransferTable({
               ),
       },
     ],
-    [page, pageSize, data],
+    [
+      page,
+      pageSize,
+      customerFilters,
+      projectNoFilters,
+      productModelFilters,
+      lengthFilters,
+      targetWorkshopFilters,
+    ],
   )
 
   const rowSelection: TableProps<PrecisionCuttingTransferRow>['rowSelection']

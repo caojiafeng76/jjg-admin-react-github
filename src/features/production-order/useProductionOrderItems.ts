@@ -4,6 +4,7 @@ import { queryConfig } from '@/config/queryClient'
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
 import {
   addProductionOrderItem,
+  addProductionOrderItems,
   deleteProductionOrderItems,
   getProductionOrderItems,
   updateProductionOrderItem,
@@ -27,6 +28,15 @@ interface MutationBehaviorOptions {
 export function useAddProductionOrderItem(options?: MutationBehaviorOptions) {
   return useMutationWithInvalidation({
     mutationFn: addProductionOrderItem,
+    invalidateQueries: options?.skipInvalidation
+      ? []
+      : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
+  })
+}
+
+export function useAddProductionOrderItems(options?: MutationBehaviorOptions) {
+  return useMutationWithInvalidation({
+    mutationFn: addProductionOrderItems,
     invalidateQueries: options?.skipInvalidation
       ? []
       : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],

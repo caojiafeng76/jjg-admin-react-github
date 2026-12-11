@@ -1,74 +1,147 @@
-import type { WorkSheet } from 'xlsx-js-style'
+import type { CellObject, WorkSheet } from 'xlsx-js-style'
 
 export const EXCEL_WRITE_OPTIONS = {
   cellStyles: true,
 }
 
-function getTextDisplayWidth(text: string): number {
-  return text.split(/\r?\n/).reduce((maxWidth, line) => {
-    let width = 0
+const COLUMN_LETTER_CACHE: string[] = []
 
-    for (let index = 0; index < line.length; index++) {
-      const code = line.charCodeAt(index)
+function getColumnLetter(index: number): string {
+  const cached = COLUMN_LETTER_CACHE[index]
+  if (cached !== undefined) {
+    return cached
+  }
 
-      if (
-        (code >= 0x4E00 && code <= 0x9FFF)
-        || (code >= 0x3400 && code <= 0x4DBF)
-        || (code >= 0xF900 && code <= 0xFAFF)
-        || (code >= 0x3000 && code <= 0x303F)
-        || (code >= 0xFF00 && code <= 0xFFEF)
-      ) {
-        width += 2
-      }
-      else {
-        width += 1
-      }
+  let current = index
+  let letter = ''
+  while (current >= 0) {
+    letter = String.fromCharCode((current % 26) + 65) + letter
+    current = Math.floor(current / 26) - 1
+  }
+
+  if (index >= 0 && index < 256) {
+    COLUMN_LETTER_CACHE[index] = letter
+  }
+  return letter
+}
+
+function getMaxRowLength(
+  data: ReadonlyArray<ReadonlyArray<unknown>>,
+  startRow = 0,
+): number {
+  let maxLen = 0
+  for (let row = startRow; row < data.length; row += 1) {
+    const len = data[row]?.length ?? 0
+    if (len > maxLen) {
+      maxLen = len
     }
+  }
+  return maxLen
+}
 
-    return Math.max(maxWidth, width)
-  }, 0)
+function getLineDisplayWidth(text: string, start: number, end: number): number {
+  let width = 0
+
+  for (let index = start; index < end; index += 1) {
+    const code = text.charCodeAt(index)
+
+    if (
+      (code >= 0x4E00 && code <= 0x9FFF)
+      || (code >= 0x3400 && code <= 0x4DBF)
+      || (code >= 0xF900 && code <= 0xFAFF)
+      || (code >= 0x3000 && code <= 0x303F)
+      || (code >= 0xFF00 && code <= 0xFFEF)
+    ) {
+      width += 2
+    }
+    else {
+      width += 1
+    }
+  }
+
+  return width
+}
+
+function getTextDisplayWidth(text: string): number {
+  // 绝大多数单元格无换行符，直接字符扫掠跳过正则 .split(/\r?\n/) 数组分配
+  if (!text.includes('\n') && !text.includes('\r')) {
+    return getLineDisplayWidth(text, 0, text.length)
+  }
+
+  let maxWidth = 0
+  let lineStart = 0
+
+  for (let index = 0; index <= text.length; index += 1) {
+    if (index === text.length || text.charCodeAt(index) === 10 || text.charCodeAt(index) === 13) {
+      const width = getLineDisplayWidth(text, lineStart, index)
+      if (width > maxWidth) {
+        maxWidth = width
+      }
+      if (
+        index < text.length
+        && text.charCodeAt(index) === 13
+        && text.charCodeAt(index + 1) === 10
+      ) {
+        index += 1
+      }
+      lineStart = index + 1
+    }
+  }
+
+  return maxWidth
 }
 
 /**
  * 自动调整工作表列宽
  * @param ws 工作表对象
- * @param data 二维数组数据（第一行为表头）
+ * @param data 二维数组数据
  * @param minWidth 最小列宽（字符数）
  * @param maxWidth 最大列宽（字符数）
+ * @param startRow 起始扫描行下标（默认 0，可传 1 跳过合并标题行）
  */
 export function autoFitColumnWidths(
   ws: WorkSheet,
-  data: Array<Array<string | number | null | undefined>>,
+  data: ReadonlyArray<ReadonlyArray<string | number | null | undefined>>,
   minWidth = 8,
   maxWidth = 60,
+  startRow = 0,
 ) {
-  if (!data || data.length === 0)
+  if (!data || data.length === 0 || startRow >= data.length) {
     return
+  }
 
-  const colCount = data[0].length
-  const colWidths: { wch: number, wpx: number }[] = []
+  const colCount = getMaxRowLength(data, startRow)
+  if (colCount === 0) {
+    return
+  }
 
-  for (let col = 0; col < colCount; col++) {
-    let maxLen = minWidth
-    for (let row = 0; row < data.length; row++) {
-      const cell = data[row][col]
-      if (cell !== null && cell !== undefined) {
+  const maxLens = Array.from<number>({ length: colCount }).fill(minWidth)
+
+  for (let row = startRow; row < data.length; row += 1) {
+    const rowData = data[row]
+    if (!rowData) {
+      continue
+    }
+
+    for (let col = 0; col < rowData.length; col += 1) {
+      const cell = rowData[col]
+      if (cell !== null && cell !== undefined && cell !== '') {
         const len = getTextDisplayWidth(String(cell))
-        if (len > maxLen) {
-          maxLen = len
+        if (len > maxLens[col]) {
+          maxLens[col] = len
         }
       }
     }
-
-    // 为宋体和 Excel 单元格留出更宽松的左右空白，避免视觉上仍然被截断
-    const width = Math.min(Math.max(maxLen + 4, minWidth), maxWidth)
-    colWidths.push({
-      wch: width,
-      wpx: Math.round(width * 8 + 12),
-    })
   }
 
-  ws['!cols'] = colWidths
+  ws['!cols'] = maxLens.map((maxLen) => {
+    // 为宋体和 Excel 单元格留出更宽松的左右空白，避免视觉上仍然被截断
+    const width = Math.min(Math.max(maxLen + 4, minWidth), maxWidth)
+    return {
+      wch: width,
+      wpx: Math.round(width * 8 + 12),
+    }
+  })
 }
 
 export function setColumnWidths(ws: WorkSheet, widths: number[]) {
@@ -97,16 +170,122 @@ export function setRowHeight(
   ws['!rows'] = rows
 }
 
+const CENTER_DEFAULT_FONT = Object.freeze({
+  name: '宋体',
+  sz: 11,
+})
+
+const CENTER_DEFAULT_ALIGNMENT = Object.freeze({
+  horizontal: 'center',
+  vertical: 'center',
+})
+
+const CENTER_DEFAULT_STYLE = Object.freeze({
+  font: CENTER_DEFAULT_FONT,
+  alignment: CENTER_DEFAULT_ALIGNMENT,
+})
+
+const STYLE_WITH_NUMFMT_CACHE = new WeakMap<
+  Record<string, unknown>,
+  Map<string, Record<string, unknown>>
+>()
+
 /**
- * 将列索引转换为 Excel 列字母（0 -> A, 1 -> B, ...）
+ * 返回携带指定 numFmt 的冻结样式模板（按基样式 + numFmt 缓存），
+ * 避免 xlsx-js-style 在写入阶段因尝试写入只读 cell.s.numFmt 而丢失数字格式。
  */
-function columnIndexToLetter(index: number): string {
-  let letter = ''
-  while (index >= 0) {
-    letter = String.fromCharCode((index % 26) + 65) + letter
-    index = Math.floor(index / 26) - 1
+export function withStyleNumberFormat<T extends Record<string, unknown>>(
+  baseStyle: T,
+  numFmt: string,
+): T & { numFmt: string } {
+  let byFmt = STYLE_WITH_NUMFMT_CACHE.get(baseStyle)
+  if (!byFmt) {
+    byFmt = new Map()
+    STYLE_WITH_NUMFMT_CACHE.set(baseStyle, byFmt)
   }
-  return letter
+
+  const cached = byFmt.get(numFmt)
+  if (cached) {
+    return cached as T & { numFmt: string }
+  }
+
+  const next = Object.freeze({
+    ...baseStyle,
+    numFmt,
+  })
+  byFmt.set(numFmt, next)
+  return next as T & { numFmt: string }
+}
+
+/**
+ * 为单元格同时设置 `.z` 与样式 `numFmt`，兼容冻结样式模板与 xlsx-js-style 导出。
+ */
+export function applyCellNumberFormat(
+  cell: CellObject | undefined,
+  numFmt: string,
+) {
+  if (!cell) {
+    return
+  }
+
+  cell.z = numFmt
+  if (cell.s && typeof cell.s === 'object') {
+    const existingStyle = cell.s as Record<string, unknown>
+    if (existingStyle.numFmt !== numFmt) {
+      cell.s = withStyleNumberFormat(existingStyle, numFmt)
+    }
+  }
+}
+
+const REGISTER_ALIGNMENT = Object.freeze({
+  horizontal: 'center',
+  vertical: 'center',
+  wrapText: true,
+})
+
+const REGISTER_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: '000000' }),
+})
+
+const REGISTER_BORDER = Object.freeze({
+  top: REGISTER_BORDER_SIDE,
+  bottom: REGISTER_BORDER_SIDE,
+  left: REGISTER_BORDER_SIDE,
+  right: REGISTER_BORDER_SIDE,
+})
+
+const REGISTER_WHITE_FILL = Object.freeze({
+  fgColor: Object.freeze({ rgb: 'FFFFFF' }),
+})
+
+const REGISTER_HEADER_FILL = Object.freeze({
+  fgColor: Object.freeze({ rgb: 'D8E4F1' }),
+})
+
+const REGISTER_TITLE_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 16, bold: true }),
+  alignment: REGISTER_ALIGNMENT,
+  fill: REGISTER_WHITE_FILL,
+  border: REGISTER_BORDER,
+})
+
+const REGISTER_HEADER_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
+  alignment: REGISTER_ALIGNMENT,
+  fill: REGISTER_HEADER_FILL,
+  border: REGISTER_BORDER,
+})
+
+const REGISTER_BODY_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10.5, bold: false }),
+  alignment: REGISTER_ALIGNMENT,
+  fill: REGISTER_WHITE_FILL,
+  border: REGISTER_BORDER,
+})
+
+export function buildColumnLetters(colCount: number): string[] {
+  return Array.from({ length: colCount }, (_, col) => getColumnLetter(col))
 }
 
 /**
@@ -114,33 +293,49 @@ function columnIndexToLetter(index: number): string {
  * @param ws 工作表对象
  * @param data 二维数组数据（用于确定范围）
  */
-export function centerAllCells(ws: WorkSheet, data: Array<Array<unknown>>) {
-  if (!data || data.length === 0)
+export function centerAllCells(
+  ws: WorkSheet,
+  data: ReadonlyArray<ReadonlyArray<unknown>>,
+) {
+  if (!data || data.length === 0) {
     return
+  }
 
   const rowCount = data.length
-  const colCount = data[0].length
+  const colCount = getMaxRowLength(data)
+  if (colCount === 0) {
+    return
+  }
 
-  for (let row = 0; row < rowCount; row++) {
-    for (let col = 0; col < colCount; col++) {
-      const cellRef = `${columnIndexToLetter(col)}${row + 1}`
-      // 如果单元格不存在，创建一个空对象
-      if (!ws[cellRef]) {
-        ws[cellRef] = { v: '' }
+  const colLetters = buildColumnLetters(colCount)
+
+  for (let row = 0; row < rowCount; row += 1) {
+    const rowSuffix = row + 1
+    for (let col = 0; col < colCount; col += 1) {
+      const cellRef = `${colLetters[col]}${rowSuffix}`
+      let cell = ws[cellRef]
+      if (!cell) {
+        cell = { v: '' }
+        ws[cellRef] = cell
       }
-      // 合并已有样式，避免覆盖其他格式
-      ws[cellRef].s = {
-        ...(ws[cellRef].s || {}),
-        font: {
-          ...(ws[cellRef].s?.font || {}),
-          name: '宋体',
-          sz: 11,
-        },
-        alignment: {
-          ...(ws[cellRef].s?.alignment || {}),
-          horizontal: 'center',
-          vertical: 'center',
-        },
+
+      const existingStyle = cell.s
+      if (!existingStyle) {
+        cell.s = cell.z
+          ? withStyleNumberFormat(CENTER_DEFAULT_STYLE, String(cell.z))
+          : CENTER_DEFAULT_STYLE
+        continue
+      }
+
+      cell.s = {
+        ...existingStyle,
+        font: existingStyle.font
+          ? { ...existingStyle.font, ...CENTER_DEFAULT_FONT }
+          : CENTER_DEFAULT_FONT,
+        alignment: existingStyle.alignment
+          ? { ...existingStyle.alignment, ...CENTER_DEFAULT_ALIGNMENT }
+          : CENTER_DEFAULT_ALIGNMENT,
+        ...(cell.z && !existingStyle.numFmt ? { numFmt: String(cell.z) } : {}),
       }
     }
   }
@@ -156,11 +351,12 @@ interface RegisterSheetStyleOptions {
 
 export function applyRegisterSheetStyles(
   ws: WorkSheet,
-  data: Array<Array<string | number | null | undefined>>,
+  data: ReadonlyArray<ReadonlyArray<string | number | null | undefined>>,
   options: RegisterSheetStyleOptions = {},
 ) {
-  if (!data || data.length === 0)
+  if (!data || data.length === 0) {
     return
+  }
 
   const {
     columnWidths,
@@ -178,57 +374,63 @@ export function applyRegisterSheetStyles(
   }
 
   const rowCount = data.length
-  const colCount = data[0].length
-  const borderColor = '000000'
+  const colCount = getMaxRowLength(data)
+  if (colCount === 0) {
+    return
+  }
 
   if (!ws['!rows']) {
     ws['!rows'] = []
   }
 
   ws['!rows'][0] = { hpt: titleRowHeight, hpx: titleRowHeight }
-  ws['!rows'][1] = { hpt: headerRowHeight, hpx: headerRowHeight }
-
-  for (let row = 2; row < rowCount; row += 1) {
-    ws['!rows'][row] = { hpt: bodyRowHeight, hpx: bodyRowHeight }
+  if (rowCount > 1) {
+    ws['!rows'][1] = { hpt: headerRowHeight, hpx: headerRowHeight }
   }
 
+  const bodyRowConfig = { hpt: bodyRowHeight, hpx: bodyRowHeight }
+  for (let row = 2; row < rowCount; row += 1) {
+    ws['!rows'][row] = bodyRowConfig
+  }
+
+  const colLetters = buildColumnLetters(colCount)
+
   for (let row = 0; row < rowCount; row += 1) {
+    const rowSuffix = row + 1
+    const template
+      = row === 0
+        ? REGISTER_TITLE_STYLE
+        : row === 1
+          ? REGISTER_HEADER_STYLE
+          : REGISTER_BODY_STYLE
+
     for (let col = 0; col < colCount; col += 1) {
-      const cellRef = `${columnIndexToLetter(col)}${row + 1}`
-
-      if (!ws[cellRef]) {
-        ws[cellRef] = { v: '' }
+      const cellRef = `${colLetters[col]}${rowSuffix}`
+      let cell = ws[cellRef]
+      if (!cell) {
+        cell = { v: '' }
+        ws[cellRef] = cell
       }
 
-      const baseStyle = {
-        font: {
-          ...(ws[cellRef].s?.font || {}),
-          name: '宋体',
-          sz: row === 0 ? 16 : row === 1 ? 11 : 10.5,
-          bold: row <= 1,
-        },
-        alignment: {
-          ...(ws[cellRef].s?.alignment || {}),
-          horizontal: 'center',
-          vertical: 'center',
-          wrapText: true,
-        },
-        fill: {
-          fgColor: {
-            rgb: row === 1 ? 'D8E4F1' : 'FFFFFF',
-          },
-        },
-        border: {
-          top: { style: 'thin', color: { rgb: borderColor } },
-          bottom: { style: 'thin', color: { rgb: borderColor } },
-          left: { style: 'thin', color: { rgb: borderColor } },
-          right: { style: 'thin', color: { rgb: borderColor } },
-        },
+      const existingStyle = cell.s
+      if (!existingStyle) {
+        cell.s = cell.z
+          ? withStyleNumberFormat(template, String(cell.z))
+          : template
+        continue
       }
 
-      ws[cellRef].s = {
-        ...(ws[cellRef].s || {}),
-        ...baseStyle,
+      cell.s = {
+        ...existingStyle,
+        font: existingStyle.font
+          ? { ...existingStyle.font, ...template.font }
+          : template.font,
+        alignment: existingStyle.alignment
+          ? { ...existingStyle.alignment, ...template.alignment }
+          : template.alignment,
+        fill: template.fill,
+        border: template.border,
+        ...(cell.z && !existingStyle.numFmt ? { numFmt: String(cell.z) } : {}),
       }
     }
   }
@@ -263,4 +465,18 @@ export function toUniqueExcelSheetName(
 
   usedNames.add(candidate.toLowerCase())
   return candidate
+}
+
+function padTwoDigits(value: number): string {
+  return value < 10 ? `0${value}` : String(value)
+}
+
+/** 按本地时区格式化 YYYY-MM-DD（避免 00:00–08:00 CST 取到前一天 UTC 日期） */
+export function formatLocalDateYmd(date = new Date()): string {
+  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`
+}
+
+/** 按本地时区格式化 YYYY-MM-DDTHH-mm-ss（文件名安全时间戳） */
+export function formatLocalTimestampForFilename(date = new Date()): string {
+  return `${formatLocalDateYmd(date)}T${padTwoDigits(date.getHours())}-${padTwoDigits(date.getMinutes())}-${padTwoDigits(date.getSeconds())}`
 }

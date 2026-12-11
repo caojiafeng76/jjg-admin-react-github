@@ -24,6 +24,10 @@ import {
   getOrderStatusDashboardExportFilename,
 } from './orderStatusDashboardExcelWorkbook'
 import {
+  buildPackagingWorkOrdersExcelBuffer,
+  getPackagingWorkOrdersExportFilename,
+} from './packagingWorkOrdersExcelWorkbook'
+import {
   buildProductionDailyReportExcelBuffer,
   getProductionDailyReportExportFilename,
 } from './productionDailyReportExcelWorkbook'
@@ -35,6 +39,10 @@ import {
   buildProductionScheduledPlanExcelBuffer,
   getProductionScheduledPlanExportFilename,
 } from './productionSchedulingPlanExcelWorkbook'
+import {
+  buildQualityIssueRecordsExcelBuffer,
+  getQualityIssueRecordsExportFilename,
+} from './qualityIssueRecordExcelWorkbook'
 import {
   buildYoumaiDelayApplicationWorkbookBuffer,
   getYoumaiDelayApplicationExportFilename,
@@ -133,6 +141,19 @@ async function buildExcel(
         filename: getYoumaiDelayApplicationExportFilename(
           request.items.length,
         ),
+      }
+    case 'packagingWorkOrders':
+      return {
+        buffer: buildPackagingWorkOrdersExcelBuffer(request.orders),
+        filename: getPackagingWorkOrdersExportFilename(
+          request.orders,
+          request.searchParams,
+        ),
+      }
+    case 'qualityIssueRecords':
+      return {
+        buffer: buildQualityIssueRecordsExcelBuffer(request.records),
+        filename: getQualityIssueRecordsExportFilename(request.records.length),
       }
   }
 }

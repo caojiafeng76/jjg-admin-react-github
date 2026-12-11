@@ -15,7 +15,7 @@ import {
 } from '@/services/apiProductionOrders'
 import { isAuditedRecord } from './productionOrderPageUtils'
 import {
-  useAddProductionOrderItem,
+  useAddProductionOrderItems,
   useDeleteProductionOrderItems,
   useUpdateProductionOrderItem,
 } from './useProductionOrderItems'
@@ -24,10 +24,61 @@ import {
   useUpdateProductionOrder,
 } from './useProductionOrders'
 
+interface EditableProductionOrderItemValues {
+  project_no: string
+  product_model: string | null
+  length_mm: number | null
+  customer_model: string | null
+  data_category: ProductionOrderDataCategory
+  operation: string
+  standard_seconds: number
+  incoming_qualified_quantity: number
+  qualified_quantity: number
+  defect_reason_1: string | null
+  defect_quantity_1: number
+  defect_reason_2: string | null
+  defect_quantity_2: number
+  outsource_defect_quantity: number
+  outsource_defect_reason: string | null
+  outsource_unit: string | null
+  setup_defect_quantity: number
+  setup_responsible: string | null
+}
+
+function hasProductionOrderItemChanged(
+  existing: ProductionOrderItem,
+  next: EditableProductionOrderItemValues,
+): boolean {
+  return (
+    existing.project_no !== next.project_no
+    || (existing.product_model ?? null) !== (next.product_model ?? null)
+    || (existing.length_mm ?? null) !== (next.length_mm ?? null)
+    || (existing.customer_model ?? null) !== (next.customer_model ?? null)
+    || (existing.data_category || 'A') !== (next.data_category || 'A')
+    || existing.operation !== next.operation
+    || Number(existing.standard_seconds ?? 0) !== Number(next.standard_seconds ?? 0)
+    || Number(existing.incoming_qualified_quantity ?? 0)
+    !== Number(next.incoming_qualified_quantity ?? 0)
+    || Number(existing.qualified_quantity ?? 0) !== Number(next.qualified_quantity ?? 0)
+    || (existing.defect_reason_1 ?? null) !== (next.defect_reason_1 ?? null)
+    || Number(existing.defect_quantity_1 ?? 0) !== Number(next.defect_quantity_1 ?? 0)
+    || (existing.defect_reason_2 ?? null) !== (next.defect_reason_2 ?? null)
+    || Number(existing.defect_quantity_2 ?? 0) !== Number(next.defect_quantity_2 ?? 0)
+    || Number(existing.outsource_defect_quantity ?? 0)
+    !== Number(next.outsource_defect_quantity ?? 0)
+    || (existing.outsource_defect_reason ?? null) !== (next.outsource_defect_reason ?? null)
+    || (existing.outsource_unit ?? null) !== (next.outsource_unit ?? null)
+    || Number(existing.setup_defect_quantity ?? 0)
+    !== Number(next.setup_defect_quantity ?? 0)
+    || (existing.setup_responsible ?? null) !== (next.setup_responsible ?? null)
+  )
+}
+
 async function syncOrderItemsBatch({
   items,
+  existingItemsMap,
   orderId,
-  addItem,
+  addItems,
   updateItem,
 }: {
   items: {
@@ -51,59 +102,65 @@ async function syncOrderItemsBatch({
     setup_defect_quantity: number
     setup_responsible: string | null
   }[]
+  existingItemsMap?: Map<string, ProductionOrderItem>
   orderId: string
-  addItem: (item: ProductionOrderItemInsert) => Promise<unknown>
+  addItems: (items: ProductionOrderItemInsert[]) => Promise<unknown>
   updateItem: (params: {
     id: string
     values: Partial<ProductionOrderItem>
   }) => Promise<unknown>
 }) {
   const updateTasks: Promise<unknown>[] = []
-  const newItems: typeof items = []
+  const newItemPayloads: ProductionOrderItemInsert[] = []
 
   for (const item of items) {
     if (item.id) {
-      updateTasks.push(
-        updateItem({
-          id: item.id,
-          values: {
-            project_no: item.project_no,
-            product_model: item.product_model,
-            length_mm: item.length_mm,
-            customer_model: item.customer_model,
-            data_category: item.data_category || 'A',
-            operation: item.operation,
-            standard_seconds: item.standard_seconds,
-            incoming_qualified_quantity: item.incoming_qualified_quantity,
-            qualified_quantity: item.qualified_quantity,
-            defect_reason_1: item.defect_reason_1,
-            defect_quantity_1: item.defect_quantity_1,
-            defect_reason_2: item.defect_reason_2,
-            defect_quantity_2: item.defect_quantity_2,
-            outsource_defect_quantity: item.outsource_defect_quantity,
-            outsource_defect_reason: item.outsource_defect_reason,
-            outsource_unit: item.outsource_unit,
-            setup_defect_quantity: item.setup_defect_quantity,
-            setup_responsible: item.setup_responsible,
-          },
-        }),
-      )
+      const nextValues: EditableProductionOrderItemValues = {
+        project_no: item.project_no,
+        product_model: item.product_model,
+        length_mm: item.length_mm,
+        customer_model: item.customer_model,
+        data_category: item.data_category || 'A',
+        operation: item.operation,
+        standard_seconds: item.standard_seconds,
+        incoming_qualified_quantity: item.incoming_qualified_quantity,
+        qualified_quantity: item.qualified_quantity,
+        defect_reason_1: item.defect_reason_1,
+        defect_quantity_1: item.defect_quantity_1,
+        defect_reason_2: item.defect_reason_2,
+        defect_quantity_2: item.defect_quantity_2,
+        outsource_defect_quantity: item.outsource_defect_quantity,
+        outsource_defect_reason: item.outsource_defect_reason,
+        outsource_unit: item.outsource_unit,
+        setup_defect_quantity: item.setup_defect_quantity,
+        setup_responsible: item.setup_responsible,
+      }
+      const existing = existingItemsMap?.get(item.id)
+
+      if (!existing || hasProductionOrderItemChanged(existing, nextValues)) {
+        updateTasks.push(
+          updateItem({
+            id: item.id,
+            values: nextValues,
+          }),
+        )
+      }
       continue
     }
 
-    newItems.push(item)
+    newItemPayloads.push({
+      ...item,
+      data_category: item.data_category || 'A',
+      order_id: orderId,
+    })
   }
 
   if (updateTasks.length > 0) {
     await Promise.all(updateTasks)
   }
 
-  for (const item of newItems) {
-    await addItem({
-      ...item,
-      data_category: item.data_category || 'A',
-      order_id: orderId,
-    })
+  if (newItemPayloads.length > 0) {
+    await addItems(newItemPayloads)
   }
 }
 
@@ -126,7 +183,7 @@ export function useProductionOrderSubmit({
   const queryClient = useQueryClient()
   const createMutation = useCreateProductionOrder({ skipInvalidation: true })
   const updateMutation = useUpdateProductionOrder({ skipInvalidation: true })
-  const addItemMutation = useAddProductionOrderItem({ skipInvalidation: true })
+  const addItemsMutation = useAddProductionOrderItems({ skipInvalidation: true })
   const updateItemMutation = useUpdateProductionOrderItem({
     skipInvalidation: true,
   })
@@ -182,6 +239,9 @@ export function useProductionOrderSubmit({
           orderId = editingRecord.id
 
           const existingItems = detailData?.items || []
+          const existingItemsMap = new Map(
+            existingItems.map(item => [item.id, item]),
+          )
           const currentItems = values.items
           const currentItemIds = new Set(
             currentItems
@@ -198,8 +258,9 @@ export function useProductionOrderSubmit({
 
           await syncOrderItemsBatch({
             items: currentItems,
+            existingItemsMap,
             orderId,
-            addItem: addItemMutation.mutateAsync,
+            addItems: addItemsMutation.mutateAsync,
             updateItem: updateItemMutation.mutateAsync,
           })
           message.success('工单更新成功')
@@ -232,7 +293,7 @@ export function useProductionOrderSubmit({
             await syncOrderItemsBatch({
               items: values.items,
               orderId,
-              addItem: addItemMutation.mutateAsync,
+              addItems: addItemsMutation.mutateAsync,
               updateItem: updateItemMutation.mutateAsync,
             })
           }
@@ -279,7 +340,7 @@ export function useProductionOrderSubmit({
       queryClient,
       resetFormState,
       updateMutation,
-      addItemMutation,
+      addItemsMutation,
       updateItemMutation,
       deleteItemMutation,
       detailData,

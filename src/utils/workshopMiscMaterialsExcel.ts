@@ -443,15 +443,20 @@ export function createWorkshopMiscMaterialsInventorySheet(
   items: WorkshopMiscMaterialsInventory[],
   groupLabel: string,
 ) {
-  const sumRaw = items.reduce((sum, item) => sum + item.raw_material_quantity, 0)
-  const sumSemi = items.reduce((sum, item) => sum + item.semi_finished_quantity, 0)
-  const sumFinished = items.reduce((sum, item) => sum + item.finished_quantity, 0)
-  const sumTotal = items.reduce((sum, item) => sum + item.total_quantity, 0)
+  let sumRaw = 0
+  let sumSemi = 0
+  let sumFinished = 0
+  let sumTotal = 0
+  const bodyRows: Array<Array<string | number>> = []
 
-  return createRegisterSheet(
-    `车间杂项材料库存（${groupLabel}）`,
-    INVENTORY_EXPORT_HEADERS,
-    items.map((item, index) => [
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    sumRaw += item.raw_material_quantity
+    sumSemi += item.semi_finished_quantity
+    sumFinished += item.finished_quantity
+    sumTotal += item.total_quantity
+
+    bodyRows.push([
       index + 1,
       item.model,
       item.customer_model,
@@ -463,7 +468,13 @@ export function createWorkshopMiscMaterialsInventorySheet(
       item.category,
       item.remarks,
       formatDateTime(item.updated_at),
-    ]),
+    ])
+  }
+
+  return createRegisterSheet(
+    `车间杂项材料库存（${groupLabel}）`,
+    INVENTORY_EXPORT_HEADERS,
+    bodyRows,
     [6, 18, 18, 20, 12, 12, 12, 12, 14, 26, 18],
     ['小计', '', '', '', sumRaw, sumSemi, sumFinished, sumTotal, '', '', ''],
     [{ startCol: 0, endCol: 3 }],

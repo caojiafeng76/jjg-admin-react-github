@@ -33,6 +33,8 @@ export interface WorksheetSketchPlacement {
   extension: string
   mimeType: string
   data: ArrayBuffer
+  /** 同一路径/标识的图片传入相同 mediaKey，可在 OOXML 内复用同一份媒体与 rId */
+  mediaKey?: string
 }
 
 function parseXml(xml: string): Document {
@@ -47,16 +49,71 @@ function getElementsByLocalName(
   node: Document | Element,
   localName: string,
 ): Element[] {
-  return Array.from(node.getElementsByTagName('*')).filter(
-    element => element.localName === localName,
-  )
+  const matched: Element[] = []
+  const elements = node.getElementsByTagName('*')
+
+  for (let index = 0; index < elements.length; index += 1) {
+    const element = elements[index]
+    if (element.localName === localName) {
+      matched.push(element)
+    }
+  }
+
+  return matched
 }
 
 function getFirstElementByLocalName(
   node: Document | Element,
   localName: string,
 ): Element | null {
-  return getElementsByLocalName(node, localName)[0] ?? null
+  const elements = node.getElementsByTagName('*')
+
+  for (let index = 0; index < elements.length; index += 1) {
+    const element = elements[index]
+    if (element.localName === localName) {
+      return element
+    }
+  }
+
+  return null
+}
+
+function buildRelationshipTargetMap(relationshipsXml: string): Map<string, string> {
+  const document = parseXml(relationshipsXml)
+  const relMap = new Map<string, string>()
+  const relationships = document.getElementsByTagName('*')
+
+  for (let index = 0; index < relationships.length; index += 1) {
+    const item = relationships[index]
+    if (item.localName !== 'Relationship') {
+      continue
+    }
+
+    const id = item.getAttribute('Id')
+    const target = item.getAttribute('Target')
+    if (id && target && !relMap.has(id)) {
+      relMap.set(id, target)
+    }
+  }
+
+  return relMap
+}
+
+function getDrawingAnchors(drawingDoc: Document): Element[] {
+  const anchors: Element[] = []
+  const elements = drawingDoc.getElementsByTagName('*')
+
+  for (let index = 0; index < elements.length; index += 1) {
+    const element = elements[index]
+    if (
+      element.localName === 'twoCellAnchor'
+      || element.localName === 'oneCellAnchor'
+    ) {
+      anchors.push(element)
+    }
+  }
+
+  return anchors
 }
 
 function getRelationshipId(element: Element): string | null {
@@ -147,7 +204,6 @@ async function getFirstWorksheetPath(zip: JSZip): Promise<string | null> {
   }
 
   const workbookDoc = parseXml(workbookXml)
-  const workbookRelsDoc = parseXml(workbookRelsXml)
   const firstSheet = getFirstElementByLocalName(workbookDoc, 'sheet')
   const firstSheetRelId = firstSheet ? getRelationshipId(firstSheet) : null
 
@@ -157,25 +213,11 @@ async function getFirstWorksheetPath(zip: JSZip): Promise<string | null> {
       : null
   }
 
-  const relationship = getElementsByLocalName(
-    workbookRelsDoc,
-    'Relationship',
-  ).find(item => item.getAttribute('Id') === firstSheetRelId)
-  const target = relationship?.getAttribute('Target')
-
-  return target ? resolveRelationshipTarget('xl/workbook.xml', target) : null
-}
-
-function getRelationshipTarget(
-  relationshipsXml: string,
-  relationshipId: string,
-): string | null {
-  const document = parseXml(relationshipsXml)
-  const relationship = getElementsByLocalName(document, 'Relationship').find(
-    item => item.getAttribute('Id') === relationshipId,
+  const target = buildRelationshipTargetMap(workbookRelsXml).get(
+    firstSheetRelId,
   )
 
-  return relationship?.getAttribute('Target') ?? null
+  return target ? resolveRelationshipTarget('xl/workbook.xml', target) : null
 }
 
 export async function extractFirstWorksheetSketchFiles(
@@ -203,23 +245,36 @@ export async function extractFirstWorksheetSketchFiles(
     return new Map()
   }
 
-  const drawingTarget = getRelationshipTarget(worksheetRelsXml, drawingRelId)
+  const drawingTarget = buildRelationshipTargetMap(worksheetRelsXml).get(
+    drawingRelId,
+  )
   if (!drawingTarget) {
     return new Map()
   }
 
   const drawingPath = resolveRelationshipTarget(worksheetPath, drawingTarget)
-  const drawingXml = await readZipText(zip, drawingPath)
-  const drawingRelsXml = await readZipText(zip, buildRelsPath(drawingPath))
+  const [drawingXml, drawingRelsXml] = await Promise.all([
+    readZipText(zip, drawingPath),
+    readZipText(zip, buildRelsPath(drawingPath)),
+  ])
 
   if (!drawingXml || !drawingRelsXml) {
     return new Map()
   }
 
   const drawingDoc = parseXml(drawingXml)
-  const result = new Map<number, WorkshopOrderSketchFile>()
+  const drawingRelsMap = buildRelationshipTargetMap(drawingRelsXml)
+  const pendingRows = new Set<number>()
+  const pendingExtractions: Array<{
+    rowNumber: number
+    mediaPath: string
+    fileName: string
+    extension: string
+    mimeType: string
+    mediaFile: JSZip.JSZipObject
+  }> = []
 
-  for (const anchor of getElementsByLocalName(drawingDoc, 'twoCellAnchor')) {
+  for (const anchor of getDrawingAnchors(drawingDoc)) {
     const from = getFirstElementByLocalName(anchor, 'from')
     const rowText = from
       ? getFirstElementByLocalName(from, 'row')?.textContent
@@ -227,6 +282,11 @@ export async function extractFirstWorksheetSketchFiles(
     const zeroBasedRow = rowText ? Number(rowText) : Number.NaN
 
     if (!Number.isInteger(zeroBasedRow)) {
+      continue
+    }
+
+    const rowNumber = zeroBasedRow + 1
+    if (pendingRows.has(rowNumber)) {
       continue
     }
 
@@ -238,7 +298,7 @@ export async function extractFirstWorksheetSketchFiles(
       continue
     }
 
-    const mediaTarget = getRelationshipTarget(drawingRelsXml, imageRelId)
+    const mediaTarget = drawingRelsMap.get(imageRelId)
     if (!mediaTarget) {
       continue
     }
@@ -250,19 +310,44 @@ export async function extractFirstWorksheetSketchFiles(
       continue
     }
 
-    const rowNumber = zeroBasedRow + 1
-    if (result.has(rowNumber)) {
-      continue
-    }
-
     const fileName = getFileName(mediaPath)
     const extension = getExtension(fileName)
-    result.set(rowNumber, {
+    pendingRows.add(rowNumber)
+    pendingExtractions.push({
+      rowNumber,
+      mediaPath,
       fileName,
       extension,
       mimeType: getMimeType(extension),
-      data: await mediaFile.async('arraybuffer'),
+      mediaFile,
     })
+  }
+
+  const mediaBytesByPath = new Map<string, Promise<ArrayBuffer>>()
+  const result = new Map<number, WorkshopOrderSketchFile>()
+
+  const loadedEntries = await Promise.all(
+    pendingExtractions.map(async (entry) => {
+      let bytesPromise = mediaBytesByPath.get(entry.mediaPath)
+      if (!bytesPromise) {
+        bytesPromise = entry.mediaFile.async('arraybuffer')
+        mediaBytesByPath.set(entry.mediaPath, bytesPromise)
+      }
+
+      return {
+        rowNumber: entry.rowNumber,
+        sketch: {
+          fileName: entry.fileName,
+          extension: entry.extension,
+          mimeType: entry.mimeType,
+          data: await bytesPromise,
+        } satisfies WorkshopOrderSketchFile,
+      }
+    }),
+  )
+
+  for (const { rowNumber, sketch } of loadedEntries) {
+    result.set(rowNumber, sketch)
   }
 
   return result
@@ -359,25 +444,38 @@ function ensureContentTypesXml(
 ): string {
   const document = parseXml(contentTypesXml)
   const root = document.documentElement
+  const existingOverrides = new Set<string>()
+  const existingExtensions = new Set<string>()
+  const elements = document.getElementsByTagName('*')
 
-  if (
-    !getElementsByLocalName(document, 'Override').some(
-      item => item.getAttribute('PartName') === `/${drawingPath}`,
-    )
-  ) {
+  for (let index = 0; index < elements.length; index += 1) {
+    const element = elements[index]
+    if (element.localName === 'Override') {
+      const partName = element.getAttribute('PartName')
+      if (partName) {
+        existingOverrides.add(partName)
+      }
+    }
+    else if (element.localName === 'Default') {
+      const ext = element.getAttribute('Extension')?.toLowerCase()
+      if (ext) {
+        existingExtensions.add(ext)
+      }
+    }
+  }
+
+  const drawingPartName = `/${drawingPath}`
+  if (!existingOverrides.has(drawingPartName)) {
     const override = document.createElementNS(CONTENT_TYPES_NS, 'Override')
-    override.setAttribute('PartName', `/${drawingPath}`)
+    override.setAttribute('PartName', drawingPartName)
     override.setAttribute('ContentType', DRAWING_CONTENT_TYPE)
     root.appendChild(override)
+    existingOverrides.add(drawingPartName)
   }
 
   for (const image of images) {
     const extension = image.extension.toLowerCase()
-    const existingDefault = getElementsByLocalName(document, 'Default').some(
-      item => item.getAttribute('Extension') === extension,
-    )
-
-    if (existingDefault) {
+    if (existingExtensions.has(extension)) {
       continue
     }
 
@@ -385,6 +483,7 @@ function ensureContentTypesXml(
     defaultElement.setAttribute('Extension', extension)
     defaultElement.setAttribute('ContentType', image.mimeType)
     root.appendChild(defaultElement)
+    existingExtensions.add(extension)
   }
 
   return serializeXml(document)
@@ -512,6 +611,28 @@ function createAnchor(
   return anchor
 }
 
+function areUint8ArraysEqual(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength !== right.byteLength) {
+    return false
+  }
+
+  for (let index = 0; index < left.byteLength; index += 1) {
+    if (left[index] !== right[index]) {
+      return false
+    }
+  }
+
+  return true
+}
+
+function buildContentBucketKey(extension: string, bytes: Uint8Array): string {
+  const len = bytes.byteLength
+  const first = bytes[0] ?? 0
+  const middle = bytes[len >> 1] ?? 0
+  const last = bytes[len - 1] ?? 0
+  return `${extension.toLowerCase()}:${len}:${first}:${middle}:${last}`
+}
+
 function createDrawingXml(images: WorksheetSketchPlacement[]): {
   drawingXml: string
   drawingRelsXml: string
@@ -527,10 +648,23 @@ function createDrawingXml(images: WorksheetSketchPlacement[]): {
 
   const relsDoc = documentWithRoot('Relationships', RELATIONSHIPS_NS)
   const media: Array<{ path: string, data: ArrayBuffer }> = []
+  const relationshipByMediaKey = new Map<string, string>()
+  const contentBuckets = new Map<
+    string,
+    Array<{ bytes: Uint8Array, relationshipId: string }>
+  >()
 
-  images.forEach((image, index) => {
-    const relationshipId = `rId${index + 1}`
-    const mediaPath = `xl/media/workshop-sketch-${index + 1}.${image.extension}`
+  let nextMediaIndex = 1
+
+  const registerMedia = (
+    extension: string,
+    data: ArrayBuffer,
+  ): string => {
+    const relationshipId = `rId${nextMediaIndex}`
+    const normalizedExt = extension.toLowerCase()
+    const mediaPath = `xl/media/workshop-sketch-${nextMediaIndex}.${normalizedExt}`
+    nextMediaIndex += 1
+
     const relationship = relsDoc.createElementNS(
       RELATIONSHIPS_NS,
       'Relationship',
@@ -539,13 +673,51 @@ function createDrawingXml(images: WorksheetSketchPlacement[]): {
     relationship.setAttribute('Type', IMAGE_RELATIONSHIP_TYPE)
     relationship.setAttribute(
       'Target',
-      `../media/workshop-sketch-${index + 1}.${image.extension}`,
+      `../media/workshop-sketch-${nextMediaIndex - 1}.${normalizedExt}`,
     )
     relsDoc.documentElement.appendChild(relationship)
+    media.push({ path: mediaPath, data })
+
+    return relationshipId
+  }
+
+  images.forEach((image, index) => {
+    const normalizedExt = image.extension.toLowerCase()
+    let relationshipId: string | undefined
+
+    if (image.mediaKey) {
+      const scopedKey = `${normalizedExt}:${image.mediaKey}`
+      relationshipId = relationshipByMediaKey.get(scopedKey)
+      if (!relationshipId) {
+        relationshipId = registerMedia(normalizedExt, image.data)
+        relationshipByMediaKey.set(scopedKey, relationshipId)
+      }
+    }
+    else {
+      const bytes = new Uint8Array(image.data)
+      const bucketKey = buildContentBucketKey(normalizedExt, bytes)
+      const candidates = contentBuckets.get(bucketKey)
+      const matched = candidates?.find(item =>
+        areUint8ArraysEqual(item.bytes, bytes),
+      )
+
+      if (matched) {
+        relationshipId = matched.relationshipId
+      }
+      else {
+        relationshipId = registerMedia(normalizedExt, image.data)
+        if (candidates) {
+          candidates.push({ bytes, relationshipId })
+        }
+        else {
+          contentBuckets.set(bucketKey, [{ bytes, relationshipId }])
+        }
+      }
+    }
+
     drawingRoot.appendChild(
       createAnchor(drawingDoc, image, relationshipId, index),
     )
-    media.push({ path: mediaPath, data: image.data })
   })
 
   return {

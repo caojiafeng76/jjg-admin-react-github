@@ -92,4 +92,47 @@ describe('workshop order sketch xlsx helpers', () => {
       new Uint8Array([1, 2, 3, 4]),
     )
   })
+
+  it('extracts oneCellAnchor drawings and deduplicates identical embedded media files', async () => {
+    const sharedBytes = new Uint8Array([9, 8, 7, 6]).buffer
+    const outputBuffer = await embedSketchFilesIntoFirstWorksheet(
+      createWorkbookBuffer(),
+      [
+        {
+          rowNumber: 2,
+          columnNumber: 1,
+          fileName: 'dup-1.png',
+          extension: 'png',
+          mimeType: 'image/png',
+          data: sharedBytes,
+        },
+        {
+          rowNumber: 3,
+          columnNumber: 1,
+          fileName: 'dup-2.png',
+          extension: 'png',
+          mimeType: 'image/png',
+          data: new Uint8Array([9, 8, 7, 6]).buffer,
+        },
+      ],
+    )
+
+    const zip = await JSZip.loadAsync(outputBuffer)
+    const mediaPaths = Object.keys(zip.files).filter(
+      name => name.startsWith('xl/media/') && !zip.files[name].dir,
+    )
+    expect(mediaPaths).toEqual(['xl/media/workshop-sketch-1.png'])
+
+    const drawingXml = await zip.file('xl/drawings/drawing1.xml')?.async('string')
+    const oneCellXml = (drawingXml ?? '')
+      .replace(/<(\/)?xdr:twoCellAnchor\b[^>]*>/g, '<$1xdr:oneCellAnchor>')
+      .replace(/<xdr:to>[\s\S]*?<\/xdr:to>/g, '')
+    zip.file('xl/drawings/drawing1.xml', oneCellXml)
+    const oneCellBuffer = await zip.generateAsync({ type: 'arraybuffer' })
+
+    const extracted = await extractFirstWorksheetSketchFiles(oneCellBuffer)
+    expect(extracted.size).toBe(2)
+    expect(extracted.get(2)?.fileName).toBe('workshop-sketch-1.png')
+    expect(extracted.get(3)?.fileName).toBe('workshop-sketch-1.png')
+  })
 })

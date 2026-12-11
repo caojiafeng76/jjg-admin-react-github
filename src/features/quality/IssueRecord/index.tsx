@@ -253,7 +253,7 @@ export default function QualityIssueRecordPage() {
 
       const { exportQualityIssueRecordsToExcel }
         = await loadQualityIssueRecordExcel()
-      exportQualityIssueRecordsToExcel(exportRows)
+      await exportQualityIssueRecordsToExcel(exportRows)
       message.success({
         key: QUALITY_ISSUE_EXPORT_MESSAGE_KEY,
         content: `已导出 ${exportRows.length} 条质量问题记录`,

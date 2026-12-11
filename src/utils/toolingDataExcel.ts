@@ -8,12 +8,15 @@ import dayjs from 'dayjs'
 
 import * as XLSX from 'xlsx-js-style'
 import {
+  applyCellNumberFormat,
   applyRegisterSheetStyles,
   autoFitColumnWidths,
+  buildColumnLetters,
   centerAllCells,
   EXCEL_WRITE_OPTIONS,
   setColumnWidths,
   setRowHeight,
+  withStyleNumberFormat,
 } from '@/utils/excelStyleUtils'
 import { readExcelWorkbook } from '@/utils/excelUtils'
 
@@ -96,8 +99,80 @@ const MONTHLY_SUMMARY_GROUP_HEADERS = [
   '',
   '',
 ] as const
-const MONTHLY_SUMMARY_QUANTITY_COLUMNS = [7, 9, 11, 13] as const
-const MONTHLY_SUMMARY_AMOUNT_COLUMNS = [8, 10, 12, 14] as const
+const MONTHLY_SUMMARY_COL_LETTERS = buildColumnLetters(MONTHLY_SUMMARY_HEADERS.length)
+
+const MONTHLY_SUMMARY_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: '000000' }),
+})
+
+const MONTHLY_SUMMARY_BORDER = Object.freeze({
+  top: MONTHLY_SUMMARY_BORDER_SIDE,
+  bottom: MONTHLY_SUMMARY_BORDER_SIDE,
+  left: MONTHLY_SUMMARY_BORDER_SIDE,
+  right: MONTHLY_SUMMARY_BORDER_SIDE,
+})
+
+const MONTHLY_SUMMARY_ALIGNMENT = Object.freeze({
+  horizontal: 'center',
+  vertical: 'center',
+  wrapText: true,
+})
+
+const MONTHLY_SUMMARY_WHITE_FILL = Object.freeze({
+  fgColor: Object.freeze({ rgb: 'FFFFFF' }),
+})
+
+const MONTHLY_SUMMARY_HEADER_FILL = Object.freeze({
+  fgColor: Object.freeze({ rgb: 'D8E4F1' }),
+})
+
+const MONTHLY_SUMMARY_TITLE_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 16, bold: true }),
+  alignment: MONTHLY_SUMMARY_ALIGNMENT,
+  fill: MONTHLY_SUMMARY_WHITE_FILL,
+  border: MONTHLY_SUMMARY_BORDER,
+})
+
+const MONTHLY_SUMMARY_GROUP_HEADER_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10.5, bold: true }),
+  alignment: MONTHLY_SUMMARY_ALIGNMENT,
+  fill: MONTHLY_SUMMARY_WHITE_FILL,
+  border: MONTHLY_SUMMARY_BORDER,
+})
+
+const MONTHLY_SUMMARY_HEADER_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10.5, bold: true }),
+  alignment: MONTHLY_SUMMARY_ALIGNMENT,
+  fill: MONTHLY_SUMMARY_HEADER_FILL,
+  border: MONTHLY_SUMMARY_BORDER,
+})
+
+const MONTHLY_SUMMARY_TOTAL_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10.5, bold: true }),
+  alignment: MONTHLY_SUMMARY_ALIGNMENT,
+  fill: MONTHLY_SUMMARY_WHITE_FILL,
+  border: MONTHLY_SUMMARY_BORDER,
+})
+
+const MONTHLY_SUMMARY_BODY_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10.5, bold: false }),
+  alignment: MONTHLY_SUMMARY_ALIGNMENT,
+  fill: MONTHLY_SUMMARY_WHITE_FILL,
+  border: MONTHLY_SUMMARY_BORDER,
+})
+
+function toSafeUnitPrice(value: unknown): number {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : 0
+  }
+  const normalized = String(value ?? '').trim()
+  if (!normalized) {
+    return 0
+  }
+  const parsed = Number(normalized)
+  return Number.isFinite(parsed) ? parsed : 0
+}
 
 export interface ParseToolingDataExcelResult {
   rows: ToolingDataFormValues[]
@@ -130,7 +205,7 @@ export function createToolingDataExportWorkbook(
     item.tool_name,
     item.tool_spec,
     item.material,
-    Number(item.unit_price || 0),
+    toSafeUnitPrice(item.unit_price),
     item.usage,
     item.remarks,
     formatDateTime(item.updated_at),
@@ -154,7 +229,7 @@ export function createToolingDataExportWorkbook(
       worksheet[unitPriceRef]
       && typeof worksheet[unitPriceRef].v === 'number'
     ) {
-      worksheet[unitPriceRef].z = '0.00'
+      applyCellNumberFormat(worksheet[unitPriceRef], '0.00')
     }
   }
 
@@ -183,7 +258,7 @@ export function createToolingDataMonthlySummaryWorkbook(
     item.tool_name,
     item.tool_spec,
     item.material,
-    Number(item.unit_price || 0),
+    toSafeUnitPrice(item.unit_price),
     item.usage,
     item.opening_quantity,
     null,
@@ -338,7 +413,6 @@ function applyMonthlySummaryStyles(
   const rowCount = data.length
   const columnCount = MONTHLY_SUMMARY_HEADERS.length
   const totalRowIndex = rowCount - 1
-  const borderColor = '000000'
 
   setColumnWidths(worksheet, MONTHLY_SUMMARY_COLUMN_WIDTHS)
 
@@ -350,39 +424,31 @@ function applyMonthlySummaryStyles(
   ]
 
   for (let row = 0; row < rowCount; row += 1) {
+    const rowSuffix = row + 1
+    let rowStyle: Record<string, unknown> = MONTHLY_SUMMARY_BODY_STYLE
+    if (row === 0) {
+      rowStyle = MONTHLY_SUMMARY_TITLE_STYLE
+    }
+    else if (row === 1) {
+      rowStyle = MONTHLY_SUMMARY_GROUP_HEADER_STYLE
+    }
+    else if (row === 2) {
+      rowStyle = MONTHLY_SUMMARY_HEADER_STYLE
+    }
+    else if (row === totalRowIndex) {
+      rowStyle = MONTHLY_SUMMARY_TOTAL_STYLE
+    }
+
     for (let column = 0; column < columnCount; column += 1) {
-      const cellRef = `${columnIndexToLetter(column)}${row + 1}`
+      const cellRef = `${MONTHLY_SUMMARY_COL_LETTERS[column]}${rowSuffix}`
+      let cell = worksheet[cellRef]
 
-      if (!worksheet[cellRef]) {
-        worksheet[cellRef] = { v: '' }
+      if (!cell) {
+        cell = { v: '' }
+        worksheet[cellRef] = cell
       }
 
-      worksheet[cellRef].s = {
-        ...(worksheet[cellRef].s || {}),
-        font: {
-          ...(worksheet[cellRef].s?.font || {}),
-          name: '宋体',
-          sz: row === 0 ? 16 : 10.5,
-          bold: row <= 2 || row === totalRowIndex,
-        },
-        alignment: {
-          ...(worksheet[cellRef].s?.alignment || {}),
-          horizontal: 'center',
-          vertical: 'center',
-          wrapText: true,
-        },
-        fill: {
-          fgColor: {
-            rgb: row === 2 ? 'D8E4F1' : 'FFFFFF',
-          },
-        },
-        border: {
-          top: { style: 'thin', color: { rgb: borderColor } },
-          bottom: { style: 'thin', color: { rgb: borderColor } },
-          left: { style: 'thin', color: { rgb: borderColor } },
-          right: { style: 'thin', color: { rgb: borderColor } },
-        },
-      }
+      cell.s = rowStyle
     }
   }
 
@@ -397,55 +463,80 @@ function applyMonthlySummaryFormulas(
   const lastBodyRowNumber = firstBodyRowNumber + items.length - 1
   const totalRowNumber = firstBodyRowNumber + items.length
 
-  items.forEach((item, index) => {
-    const rowNumber = firstBodyRowNumber + index
+  let openingQtySum = 0
+  let openingAmtSum = 0
+  let stockInQtySum = 0
+  let stockInAmtSum = 0
+  let stockOutQtySum = 0
+  let stockOutAmtSum = 0
+  let closingQtySum = 0
+  let closingAmtSum = 0
 
-    setQuantityCell(worksheet, `H${rowNumber}`, item.opening_quantity)
-    setAmountFormulaCell(worksheet, `I${rowNumber}`, `H${rowNumber}`, item)
-    setQuantityCell(worksheet, `J${rowNumber}`, item.stock_in_quantity)
-    setAmountFormulaCell(worksheet, `K${rowNumber}`, `J${rowNumber}`, item)
-    setQuantityCell(worksheet, `L${rowNumber}`, item.stock_out_quantity)
-    setAmountFormulaCell(worksheet, `M${rowNumber}`, `L${rowNumber}`, item)
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    const rowNumber = firstBodyRowNumber + index
+    const safeUnitPrice = toSafeUnitPrice(item.unit_price)
+    const openingQuantity = toQuantityInt(item.opening_quantity)
+    const stockInQuantity = toQuantityInt(item.stock_in_quantity)
+    const stockOutQuantity = toQuantityInt(item.stock_out_quantity)
+    const closingQuantity = toQuantityInt(item.closing_quantity)
+
+    openingQtySum += openingQuantity
+    openingAmtSum += openingQuantity * safeUnitPrice
+    stockInQtySum += stockInQuantity
+    stockInAmtSum += stockInQuantity * safeUnitPrice
+    stockOutQtySum += stockOutQuantity
+    stockOutAmtSum += stockOutQuantity * safeUnitPrice
+    closingQtySum += closingQuantity
+    closingAmtSum += closingQuantity * safeUnitPrice
+
+    setQuantityCell(worksheet, `H${rowNumber}`, openingQuantity)
+    setAmountFormulaCell(worksheet, `I${rowNumber}`, `H${rowNumber}`, safeUnitPrice)
+    setQuantityCell(worksheet, `J${rowNumber}`, stockInQuantity)
+    setAmountFormulaCell(worksheet, `K${rowNumber}`, `J${rowNumber}`, safeUnitPrice)
+    setQuantityCell(worksheet, `L${rowNumber}`, stockOutQuantity)
+    setAmountFormulaCell(worksheet, `M${rowNumber}`, `L${rowNumber}`, safeUnitPrice)
     setQuantityCell(
       worksheet,
       `N${rowNumber}`,
-      item.closing_quantity,
+      closingQuantity,
       `H${rowNumber}+J${rowNumber}-L${rowNumber}`,
     )
-    setAmountFormulaCell(worksheet, `O${rowNumber}`, `N${rowNumber}`, item)
+    setAmountFormulaCell(worksheet, `O${rowNumber}`, `N${rowNumber}`, safeUnitPrice)
 
     const unitPriceRef = `F${rowNumber}`
     if (
       worksheet[unitPriceRef]
       && typeof worksheet[unitPriceRef].v === 'number'
     ) {
-      worksheet[unitPriceRef].z = '0.00'
+      applyCellNumberFormat(worksheet[unitPriceRef], '0.00')
     }
-  })
+  }
 
-  MONTHLY_SUMMARY_QUANTITY_COLUMNS.forEach((column) => {
+  const totalSpecs: ReadonlyArray<[number, number, string]> = [
+    [7, openingQtySum, '0'],
+    [8, openingAmtSum, '0.00'],
+    [9, stockInQtySum, '0'],
+    [10, stockInAmtSum, '0.00'],
+    [11, stockOutQtySum, '0'],
+    [12, stockOutAmtSum, '0.00'],
+    [13, closingQtySum, '0'],
+    [14, closingAmtSum, '0.00'],
+  ]
+
+  for (let index = 0; index < totalSpecs.length; index += 1) {
+    const [column, totalValue, numberFormat] = totalSpecs[index]
     setTotalFormulaCell(
       worksheet,
       column,
       totalRowNumber,
       firstBodyRowNumber,
       lastBodyRowNumber,
-      items,
-      '0',
+      items.length > 0,
+      totalValue,
+      numberFormat,
     )
-  })
-
-  MONTHLY_SUMMARY_AMOUNT_COLUMNS.forEach((column) => {
-    setTotalFormulaCell(
-      worksheet,
-      column,
-      totalRowNumber,
-      firstBodyRowNumber,
-      lastBodyRowNumber,
-      items,
-      '0.00',
-    )
-  })
+  }
 }
 
 function setQuantityCell(
@@ -454,12 +545,16 @@ function setQuantityCell(
   value: number,
   formula?: string,
 ) {
+  const existingStyle = worksheet[cellRef]?.s as Record<string, unknown> | undefined
   worksheet[cellRef] = {
     ...(worksheet[cellRef] || {}),
     t: 'n',
     v: toQuantityInt(value),
     ...(formula ? { f: formula } : {}),
     z: '0;-0;;@',
+    ...(existingStyle
+      ? { s: withStyleNumberFormat(existingStyle, '0;-0;;@') }
+      : {}),
   }
 }
 
@@ -467,15 +562,19 @@ function setAmountFormulaCell(
   worksheet: WorkSheet,
   cellRef: string,
   quantityCellRef: string,
-  item: ToolingDataMonthlySummary,
+  unitPrice: number,
 ) {
   const quantity = Number(worksheet[quantityCellRef]?.v || 0)
+  const existingStyle = worksheet[cellRef]?.s as Record<string, unknown> | undefined
   worksheet[cellRef] = {
     ...(worksheet[cellRef] || {}),
     t: 'n',
-    v: roundNumber(quantity * Number(item.unit_price || 0), 2),
+    v: roundNumber(quantity * unitPrice, 2),
     f: `${quantityCellRef}*$F${cellRef.replace(/^[A-Z]+/, '')}`,
     z: '0.00;-0.00;;@',
+    ...(existingStyle
+      ? { s: withStyleNumberFormat(existingStyle, '0.00;-0.00;;@') }
+      : {}),
   }
 }
 
@@ -485,59 +584,28 @@ function setTotalFormulaCell(
   totalRowNumber: number,
   firstBodyRowNumber: number,
   lastBodyRowNumber: number,
-  items: ToolingDataMonthlySummary[],
+  hasItems: boolean,
+  totalValue: number,
   numberFormat: string,
 ) {
-  const columnLetter = columnIndexToLetter(column)
+  const columnLetter = MONTHLY_SUMMARY_COL_LETTERS[column]
   const cellRef = `${columnLetter}${totalRowNumber}`
-  const totalValue = items.reduce((sum, item) => {
-    const openingQuantity = toQuantityInt(item.opening_quantity)
-    const stockInQuantity = toQuantityInt(item.stock_in_quantity)
-    const stockOutQuantity = toQuantityInt(item.stock_out_quantity)
-    const closingQuantity = toQuantityInt(item.closing_quantity)
-
-    if (column === 7)
-      return sum + openingQuantity
-    if (column === 8)
-      return sum + openingQuantity * item.unit_price
-    if (column === 9)
-      return sum + stockInQuantity
-    if (column === 10)
-      return sum + stockInQuantity * item.unit_price
-    if (column === 11)
-      return sum + stockOutQuantity
-    if (column === 12)
-      return sum + stockOutQuantity * item.unit_price
-    if (column === 13)
-      return sum + closingQuantity
-    if (column === 14)
-      return sum + closingQuantity * item.unit_price
-    return sum
-  }, 0)
+  const existingStyle = worksheet[cellRef]?.s as Record<string, unknown> | undefined
 
   worksheet[cellRef] = {
     ...(worksheet[cellRef] || {}),
     t: 'n',
     v: roundNumber(totalValue, numberFormat === '0.00' ? 2 : 0),
-    ...(items.length > 0
+    ...(hasItems
       ? {
           f: `SUM(${columnLetter}${firstBodyRowNumber}:${columnLetter}${lastBodyRowNumber})`,
         }
       : {}),
     z: numberFormat,
+    ...(existingStyle
+      ? { s: withStyleNumberFormat(existingStyle, numberFormat) }
+      : {}),
   }
-}
-
-function columnIndexToLetter(index: number) {
-  let letter = ''
-  let currentIndex = index
-
-  while (currentIndex >= 0) {
-    letter = String.fromCharCode((currentIndex % 26) + 65) + letter
-    currentIndex = Math.floor(currentIndex / 26) - 1
-  }
-
-  return letter
 }
 
 function roundNumber(value: number, digits: number) {

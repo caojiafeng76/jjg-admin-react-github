@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx-js-style'
 import {
   applyRegisterSheetStyles,
   EXCEL_WRITE_OPTIONS,
+  formatLocalDateYmd,
 } from '@/utils/excelStyleUtils'
 import { formatDateTime as formatSharedDateTime } from '@/utils/format'
 
@@ -163,7 +164,7 @@ export function exportPrecisionCuttingTransfersToExcel(
   XLSX.utils.book_append_sheet(workbook, worksheet, '精切转移单')
   XLSX.writeFile(
     workbook,
-    `精切转移单_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    `精切转移单_${formatLocalDateYmd()}.xlsx`,
     EXCEL_WRITE_OPTIONS,
   )
 }

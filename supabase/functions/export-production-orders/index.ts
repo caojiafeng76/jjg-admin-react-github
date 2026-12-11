@@ -8,7 +8,6 @@ import { corsHeaders } from '../_shared/cors.ts'
 import {
   buildProductionOrderExcelBuffer,
   getProductionOrderExportFilename,
-
 } from '../_shared/production-order-export-workbook.ts'
 
 type ProductionOrderShift = '白班' | '夜班'
@@ -64,6 +63,7 @@ function getExportStoragePath(
 
 const PRODUCTION_ORDER_EXPORT_SELECT = `
   id,
+  employee_id,
   created_at,
   order_date,
   work_hours,
@@ -72,7 +72,7 @@ const PRODUCTION_ORDER_EXPORT_SELECT = `
   efficiency,
   shift,
   remark,
-  employee:employees(id, name, job_name, hourly_wage, coefficient),
+  employee:employees(id, name, job_name, hourly_wage, coefficient, is_external),
   items:production_order_items(
     id,
     data_category,
@@ -145,10 +145,12 @@ async function getProductionOrderIdsPageByFilters(
     page,
     pageSize,
     filters,
+    includeCount = false,
   }: {
     page: number
     pageSize: number
     filters: ProductionOrderExportFilters
+    includeCount?: boolean
   },
 ) {
   const from = (page - 1) * pageSize
@@ -162,9 +164,13 @@ async function getProductionOrderIdsPageByFilters(
 
   let query = adminClient
     .from('production_orders')
-    .select<string, { id: string }>(selectColumns, { count: 'exact' })
+    .select<string, { id: string }>(
+      selectColumns,
+      includeCount ? { count: 'exact' } : undefined,
+    )
     .order('created_at', { ascending: false })
     .order('order_date', { ascending: false })
+    .order('id', { ascending: false })
 
   if (filters.startDate) {
     query = query.gte('order_date', filters.startDate)
@@ -224,6 +230,7 @@ async function getProductionOrderIdsByFilters(
     page: 1,
     pageSize: EXPORT_PAGE_SIZE,
     filters,
+    includeCount: true,
   })
 
   const collectedIds = [...firstPage.ids]
@@ -296,27 +303,45 @@ async function getProductionOrdersForExport(
     batches.push(uniqueIds.slice(index, index + 200))
   }
 
-  const rows = (
-    await Promise.all(
-      batches.map(batchIds =>
+  const rows: ProductionOrderForExportRecord[] = []
+
+  for (
+    let index = 0;
+    index < batches.length;
+    index += EXPORT_PAGE_CONCURRENCY
+  ) {
+    const batchChunk = batches.slice(index, index + EXPORT_PAGE_CONCURRENCY)
+    const batchResults = await Promise.all(
+      batchChunk.map(batchIds =>
         getProductionOrdersForExportBatch(adminClient, batchIds),
       ),
     )
-  ).flat()
-  const rowMap = new Map(rows.map(row => [row.id, row]))
 
-  return uniqueIds
-    .map(id => rowMap.get(id))
-    .filter((row): row is ProductionOrderForExportRecord => Boolean(row))
-    .sort((left, right) => {
-      const dateCompare = left.order_date.localeCompare(right.order_date)
-
-      if (dateCompare !== 0) {
-        return dateCompare
-      }
-
-      return left.created_at.localeCompare(right.created_at)
+    batchResults.forEach((result) => {
+      rows.push(...result)
     })
+  }
+
+  const seenIds = new Set<string>()
+  const uniqueRows: ProductionOrderForExportRecord[] = []
+
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]
+    if (!seenIds.has(row.id)) {
+      seenIds.add(row.id)
+      uniqueRows.push(row)
+    }
+  }
+
+  return uniqueRows.sort((left, right) => {
+    const dateCompare = left.order_date.localeCompare(right.order_date)
+
+    if (dateCompare !== 0) {
+      return dateCompare
+    }
+
+    return left.created_at.localeCompare(right.created_at)
+  })
 }
 
 async function updateJob(

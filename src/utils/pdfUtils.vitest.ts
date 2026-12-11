@@ -3,6 +3,11 @@ import type jsPDF from 'jspdf'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  CACHE_CONFIG,
+} from './pdfConstants'
+import {
+  formatNumberWithCache,
+  generateFilename,
   openPDFInNewWindow,
   previewPDF,
   printPDF,
@@ -90,5 +95,20 @@ describe('pdfUtils', () => {
 
     vi.advanceTimersByTime(60_000)
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-pdf-url')
+  })
+
+  it('maintains bounded LRU cache in formatNumberWithCache and uses local timestamp in generateFilename', () => {
+    CACHE_CONFIG.FORMATTED_NUMBERS.clear()
+    for (let i = 0; i < CACHE_CONFIG.MAX_CACHE_SIZE + 5; i += 1) {
+      formatNumberWithCache(i)
+    }
+    expect(CACHE_CONFIG.FORMATTED_NUMBERS.size).toBe(CACHE_CONFIG.MAX_CACHE_SIZE)
+    // 最早的 5 个键应被 O(1) 逐出
+    expect(CACHE_CONFIG.FORMATTED_NUMBERS.has('0')).toBe(false)
+    expect(CACHE_CONFIG.FORMATTED_NUMBERS.has(String(CACHE_CONFIG.MAX_CACHE_SIZE + 4))).toBe(true)
+
+    vi.setSystemTime(new Date(2026, 11, 11, 0, 5, 9))
+    expect(generateFilename('summary', 3)).toBe('对账单汇总_3条_2026-12-11T00-05-09.pdf')
+    CACHE_CONFIG.FORMATTED_NUMBERS.clear()
   })
 })

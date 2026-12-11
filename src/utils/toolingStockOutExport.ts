@@ -2,7 +2,12 @@ import type { ToolingStockOut } from '@/services/apiToolingStockOut'
 import dayjs from 'dayjs'
 
 import * as XLSX from 'xlsx-js-style'
-import { EXCEL_WRITE_OPTIONS, setColumnWidths } from '@/utils/excelStyleUtils'
+import {
+  buildColumnLetters,
+  EXCEL_WRITE_OPTIONS,
+  setColumnWidths,
+  withStyleNumberFormat,
+} from '@/utils/excelStyleUtils'
 import { formatNumber } from '@/utils/format'
 
 const SHEET_NAME = '刀具出库'
@@ -26,18 +31,49 @@ const TABLE_HEADERS = [
 ] as const
 
 const COLUMN_WIDTHS = [4, 12, 14, 22, 12, 16, 18, 18, 18, 18, 14, 12, 12, 24]
-const BORDER_COLOR = '000000'
-const HEADER_FILL = 'F2F2F2'
+const COL_LETTERS = buildColumnLetters(TABLE_HEADERS.length)
 
-function colLetter(index: number) {
-  let letter = ''
-  let i = index
-  while (i >= 0) {
-    letter = String.fromCharCode((i % 26) + 65) + letter
-    i = Math.floor(i / 26) - 1
-  }
-  return letter
-}
+const BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: '000000' }),
+})
+
+const CELL_BORDER = Object.freeze({
+  top: BORDER_SIDE,
+  bottom: BORDER_SIDE,
+  left: BORDER_SIDE,
+  right: BORDER_SIDE,
+})
+
+const TITLE_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 18, bold: true }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
+})
+
+const INFO_LEFT_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 11 }),
+  alignment: Object.freeze({ horizontal: 'left', vertical: 'center' }),
+})
+
+const INFO_RIGHT_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 11 }),
+  alignment: Object.freeze({ horizontal: 'right', vertical: 'center' }),
+})
+
+const HEADER_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center', wrapText: true }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'F2F2F2' }) }),
+  border: CELL_BORDER,
+})
+
+const BODY_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10.5 }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center', wrapText: true }),
+  border: CELL_BORDER,
+})
+
+const BODY_INT_STYLE = withStyleNumberFormat(BODY_STYLE, '0')
 
 function formatCellText(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === '') {
@@ -47,10 +83,33 @@ function formatCellText(value: string | number | null | undefined) {
 }
 
 function buildWorkbook(items: ToolingStockOut[]) {
-  const totalQuantity = items.reduce(
-    (sum, item) => sum + Number(item.stock_out_quantity || 0),
-    0,
-  )
+  let totalQuantity = 0
+  const bodyRows: (string | number)[][] = []
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    totalQuantity += Number(item.stock_out_quantity || 0)
+
+    bodyRows.push([
+      index + 1,
+      formatCellText(item.stock_out_date),
+      formatCellText(item.recipient),
+      formatCellText(item.purpose),
+      formatCellText(item.collection_method),
+      formatCellText(item.machine_no),
+      formatCellText(item.machine_name),
+      formatCellText(item.tool_code),
+      formatCellText(item.tool_name),
+      formatCellText(item.tool_spec),
+      formatCellText(item.material),
+      Number(formatNumber(item.stock_out_quantity, 0)),
+      item.final_stock === null || item.final_stock === undefined
+        ? '-'
+        : Number(formatNumber(item.final_stock, 0)),
+      formatCellText(item.remarks),
+    ])
+  }
+
   const printDate = dayjs(new Date()).format('YYYY-MM-DD HH:mm')
   const colCount = TABLE_HEADERS.length
   const halfCol = Math.floor(colCount / 2)
@@ -63,26 +122,6 @@ function buildWorkbook(items: ToolingStockOut[]) {
   infoRow[halfCol] = `打印日期: ${printDate}`
 
   const headerRow = [...TABLE_HEADERS] as (string | number)[]
-
-  const bodyRows: (string | number)[][] = items.map((item, index) => [
-    index + 1,
-    formatCellText(item.stock_out_date),
-    formatCellText(item.recipient),
-    formatCellText(item.purpose),
-    formatCellText(item.collection_method),
-    formatCellText(item.machine_no),
-    formatCellText(item.machine_name),
-    formatCellText(item.tool_code),
-    formatCellText(item.tool_name),
-    formatCellText(item.tool_spec),
-    formatCellText(item.material),
-    Number(formatNumber(item.stock_out_quantity, 0)),
-    item.final_stock === null || item.final_stock === undefined
-      ? '-'
-      : Number(formatNumber(item.final_stock, 0)),
-    formatCellText(item.remarks),
-  ])
-
   const data = [titleRow, infoRow, headerRow, ...bodyRows]
   const ws = XLSX.utils.aoa_to_sheet(data)
 
@@ -101,73 +140,43 @@ function buildWorkbook(items: ToolingStockOut[]) {
     ...bodyRows.map(() => ({ hpt: 22, hpx: 22 })),
   ]
 
-  const titleRef = `${colLetter(0)}1`
-  if (ws[titleRef]) {
-    ws[titleRef].s = {
-      font: { name: '宋体', sz: 18, bold: true },
-      alignment: { horizontal: 'center', vertical: 'center' },
-    }
+  if (ws.A1) {
+    ws.A1.s = TITLE_STYLE
   }
-
-  const quantityRef = `${colLetter(0)}2`
-  if (ws[quantityRef]) {
-    ws[quantityRef].s = {
-      font: { name: '宋体', sz: 11 },
-      alignment: { horizontal: 'left', vertical: 'center' },
-    }
+  if (ws.A2) {
+    ws.A2.s = INFO_LEFT_STYLE
   }
-  const dateRef = `${colLetter(halfCol)}2`
+  const dateRef = `${COL_LETTERS[halfCol]}2`
   if (ws[dateRef]) {
-    ws[dateRef].s = {
-      font: { name: '宋体', sz: 11 },
-      alignment: { horizontal: 'right', vertical: 'center' },
-    }
+    ws[dateRef].s = INFO_RIGHT_STYLE
   }
 
   for (let c = 0; c < colCount; c += 1) {
-    const ref = `${colLetter(c)}3`
+    const ref = `${COL_LETTERS[c]}3`
     if (!ws[ref])
       ws[ref] = { v: '' }
-    ws[ref].s = {
-      font: { name: '宋体', sz: 11, bold: true },
-      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
-      fill: { fgColor: { rgb: HEADER_FILL } },
-      border: {
-        top: { style: 'thin', color: { rgb: BORDER_COLOR } },
-        bottom: { style: 'thin', color: { rgb: BORDER_COLOR } },
-        left: { style: 'thin', color: { rgb: BORDER_COLOR } },
-        right: { style: 'thin', color: { rgb: BORDER_COLOR } },
-      },
-    }
+    ws[ref].s = HEADER_STYLE
   }
 
   const totalRows = data.length
   for (let r = 3; r < totalRows; r += 1) {
+    const rowSuffix = r + 1
     for (let c = 0; c < colCount; c += 1) {
-      const ref = `${colLetter(c)}${r + 1}`
-      if (!ws[ref])
-        ws[ref] = { v: '' }
-      ws[ref].s = {
-        font: { name: '宋体', sz: 10.5 },
-        alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
-        border: {
-          top: { style: 'thin', color: { rgb: BORDER_COLOR } },
-          bottom: { style: 'thin', color: { rgb: BORDER_COLOR } },
-          left: { style: 'thin', color: { rgb: BORDER_COLOR } },
-          right: { style: 'thin', color: { rgb: BORDER_COLOR } },
-        },
+      const ref = `${COL_LETTERS[c]}${rowSuffix}`
+      let cell = ws[ref]
+      if (!cell) {
+        cell = { v: '' }
+        ws[ref] = cell
+      }
+
+      if ((c === 11 || c === 12) && typeof cell.v === 'number') {
+        cell.z = '0'
+        cell.s = BODY_INT_STYLE
+      }
+      else {
+        cell.s = BODY_STYLE
       }
     }
-  }
-
-  const numericColumns = [11, 12]
-  for (let r = 3; r < totalRows; r += 1) {
-    numericColumns.forEach((c) => {
-      const ref = `${colLetter(c)}${r + 1}`
-      if (ws[ref] && typeof ws[ref].v === 'number') {
-        ws[ref].z = '0'
-      }
-    })
   }
 
   ws['!freeze'] = { xSplit: 0, ySplit: 3 }

@@ -7,7 +7,11 @@ import dayjs from 'dayjs'
 
 import * as XLSX from 'xlsx-js-style'
 import { applyExcelPrintSetup } from '@/utils/excelPrintSetup'
-import { EXCEL_WRITE_OPTIONS } from '@/utils/excelStyleUtils'
+import {
+  buildColumnLetters,
+  EXCEL_WRITE_OPTIONS,
+  withStyleNumberFormat,
+} from '@/utils/excelStyleUtils'
 import { formatNumber } from '@/utils/format'
 import { calculateYoumaiWeightKg } from '@/utils/youmaiWeight'
 
@@ -33,8 +37,7 @@ const TABLE_HEADERS = [
 
 // A4 横向 100% 比例 + 窄边距（0.2 in）下精确列宽（合计 137.0，预留打印安全余量）
 const COLUMN_WIDTHS = [3.8, 10.8, 20.2, 5, 14, 15.5, 9.2, 6.5, 6.5, 9, 9.5, 9, 9, 9]
-const BORDER_COLOR = '000000'
-const HEADER_FILL = 'FFFFFF'
+const COL_LETTERS = buildColumnLetters(TABLE_HEADERS.length)
 const BASE_BODY_ROW_HEIGHT = 22
 const BASE_HEADER_ROW_HEIGHT = 24
 const PRINT_MARGINS: ExcelPrintMargins = {
@@ -53,15 +56,48 @@ const PRINT_SETUP: ExcelPrintSetupOptions = {
   margins: PRINT_MARGINS,
 }
 
-function colLetter(index: number) {
-  let letter = ''
-  let i = index
-  while (i >= 0) {
-    letter = String.fromCharCode((i % 26) + 65) + letter
-    i = Math.floor(i / 26) - 1
-  }
-  return letter
-}
+const BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: '000000' }),
+})
+
+const CELL_BORDER = Object.freeze({
+  top: BORDER_SIDE,
+  bottom: BORDER_SIDE,
+  left: BORDER_SIDE,
+  right: BORDER_SIDE,
+})
+
+const TITLE_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 18, bold: true }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
+})
+
+const INFO_LEFT_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 11 }),
+  alignment: Object.freeze({ horizontal: 'left', vertical: 'center' }),
+})
+
+const INFO_RIGHT_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 11 }),
+  alignment: Object.freeze({ horizontal: 'right', vertical: 'center' }),
+})
+
+const HEADER_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10, bold: true }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center', wrapText: true }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'FFFFFF' }) }),
+  border: CELL_BORDER,
+})
+
+const BODY_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 10 }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center', wrapText: true }),
+  border: CELL_BORDER,
+})
+
+const BODY_INT_STYLE = withStyleNumberFormat(BODY_STYLE, '0')
+const BODY_WEIGHT_STYLE = withStyleNumberFormat(BODY_STYLE, '0.000')
 
 function formatCellText(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === '') {
@@ -108,6 +144,10 @@ function estimateWrappedLines(value: string | number, columnWidth: number): numb
     HALF_WIDTH_CHAR_PX,
     columnWidth * EXCEL_MDW_PX - EXCEL_CELL_PADDING_PX,
   )
+  if (!text.includes('\n') && !text.includes('\r')) {
+    return Math.max(1, Math.ceil(getLineDisplayWidthPx(text) / availablePx))
+  }
+
   return text.split(/\r?\n/).reduce((lines, segment) => {
     const displayWidthPx = getLineDisplayWidthPx(segment)
     return lines + Math.max(1, Math.ceil(displayWidthPx / availablePx))
@@ -119,10 +159,14 @@ function estimateRowHeight(
   baseHeight: number,
   extraPadding: number,
 ): number {
-  const maxLines = row.reduce<number>((max, cell, columnIndex) => {
+  let maxLines = 1
+  for (let columnIndex = 0; columnIndex < row.length; columnIndex += 1) {
     const colWidth = COLUMN_WIDTHS[columnIndex] ?? 10
-    return Math.max(max, estimateWrappedLines(cell, colWidth))
-  }, 1)
+    const lines = estimateWrappedLines(row[columnIndex], colWidth)
+    if (lines > maxLines) {
+      maxLines = lines
+    }
+  }
 
   if (maxLines <= 1) {
     return baseHeight
@@ -132,36 +176,20 @@ function estimateRowHeight(
 }
 
 export function buildWorkbook(items: YoumaiFinishedGoodsStockOut[]) {
-  const totalWeight = items.reduce((sum, item) => {
-    const w = calculateYoumaiWeightKg({
-      specification: item.specification,
-      specificGravity: item.specific_gravity,
-      quantity: item.stock_out_quantity,
-    })
-    return sum + (w ?? 0)
-  }, 0)
+  let totalWeight = 0
+  const bodyRows: (string | number)[][] = []
+  const bodyRowHeights: Array<{ hpt: number, hpx: number }> = []
 
-  const printDate = dayjs(new Date()).format('YYYY-MM-DD HH:mm')
-  const colCount = TABLE_HEADERS.length
-  const halfCol = Math.floor(colCount / 2)
-
-  const titleRow = Array.from({ length: colCount }, () => '' as string | number)
-  titleRow[0] = TITLE
-
-  const infoRow = Array.from({ length: colCount }, () => '' as string | number)
-  infoRow[0] = `重量合计: ${formatNumber(totalWeight, 3)} KG`
-  infoRow[halfCol] = `打印日期: ${printDate}`
-
-  const headerRow = [...TABLE_HEADERS] as (string | number)[]
-
-  const bodyRows: (string | number)[][] = items.map((item, index) => {
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
     const weight = calculateYoumaiWeightKg({
       specification: item.specification,
       specificGravity: item.specific_gravity,
       quantity: item.stock_out_quantity,
     })
+    totalWeight += weight ?? 0
 
-    return [
+    const row: (string | number)[] = [
       index + 1,
       formatCellText(item.delivery_date),
       formatCellText(item.purchase_order_no),
@@ -179,8 +207,23 @@ export function buildWorkbook(items: YoumaiFinishedGoodsStockOut[]) {
       '',
       '',
     ]
-  })
+    bodyRows.push(row)
+    const height = estimateRowHeight(row, BASE_BODY_ROW_HEIGHT, 6)
+    bodyRowHeights.push({ hpt: height, hpx: height })
+  }
 
+  const printDate = dayjs(new Date()).format('YYYY-MM-DD HH:mm')
+  const colCount = TABLE_HEADERS.length
+  const halfCol = Math.floor(colCount / 2)
+
+  const titleRow = Array.from({ length: colCount }, () => '' as string | number)
+  titleRow[0] = TITLE
+
+  const infoRow = Array.from({ length: colCount }, () => '' as string | number)
+  infoRow[0] = `重量合计: ${formatNumber(totalWeight, 3)} KG`
+  infoRow[halfCol] = `打印日期: ${printDate}`
+
+  const headerRow = [...TABLE_HEADERS] as (string | number)[]
   const data = [titleRow, infoRow, headerRow, ...bodyRows]
   const ws = XLSX.utils.aoa_to_sheet(data)
 
@@ -202,93 +245,50 @@ export function buildWorkbook(items: YoumaiFinishedGoodsStockOut[]) {
     { hpt: 30, hpx: 30 },
     { hpt: 22, hpx: 22 },
     { hpt: headerRowHeight, hpx: headerRowHeight },
-    ...bodyRows.map((row) => {
-      const height = estimateRowHeight(row, BASE_BODY_ROW_HEIGHT, 6)
-      return { hpt: height, hpx: height }
-    }),
+    ...bodyRowHeights,
   ]
 
-  // 标题
-  const titleRef = `${colLetter(0)}1`
-  if (ws[titleRef]) {
-    ws[titleRef].s = {
-      font: { name: '宋体', sz: 18, bold: true },
-      alignment: { horizontal: 'center', vertical: 'center' },
-    }
+  if (ws.A1) {
+    ws.A1.s = TITLE_STYLE
   }
-
-  // 信息行
-  const weightRef = `${colLetter(0)}2`
-  if (ws[weightRef]) {
-    ws[weightRef].s = {
-      font: { name: '宋体', sz: 11 },
-      alignment: { horizontal: 'left', vertical: 'center' },
-    }
+  if (ws.A2) {
+    ws.A2.s = INFO_LEFT_STYLE
   }
-  const dateRef = `${colLetter(halfCol)}2`
+  const dateRef = `${COL_LETTERS[halfCol]}2`
   if (ws[dateRef]) {
-    ws[dateRef].s = {
-      font: { name: '宋体', sz: 11 },
-      alignment: { horizontal: 'right', vertical: 'center' },
-    }
+    ws[dateRef].s = INFO_RIGHT_STYLE
   }
 
-  // 表头（第 3 行）
   for (let c = 0; c < colCount; c += 1) {
-    const ref = `${colLetter(c)}3`
+    const ref = `${COL_LETTERS[c]}3`
     if (!ws[ref])
       ws[ref] = { v: '' }
-    ws[ref].s = {
-      font: { name: '宋体', sz: 10, bold: true },
-      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
-      fill: { fgColor: { rgb: HEADER_FILL } },
-      border: {
-        top: { style: 'thin', color: { rgb: BORDER_COLOR } },
-        bottom: { style: 'thin', color: { rgb: BORDER_COLOR } },
-        left: { style: 'thin', color: { rgb: BORDER_COLOR } },
-        right: { style: 'thin', color: { rgb: BORDER_COLOR } },
-      },
-    }
+    ws[ref].s = HEADER_STYLE
   }
 
-  // 数据行
   const totalRows = data.length
   for (let r = 3; r < totalRows; r += 1) {
+    const rowSuffix = r + 1
     for (let c = 0; c < colCount; c += 1) {
-      const ref = `${colLetter(c)}${r + 1}`
-      if (!ws[ref])
-        ws[ref] = { v: '' }
-      ws[ref].s = {
-        font: { name: '宋体', sz: 10 },
-        alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
-        border: {
-          top: { style: 'thin', color: { rgb: BORDER_COLOR } },
-          bottom: { style: 'thin', color: { rgb: BORDER_COLOR } },
-          left: { style: 'thin', color: { rgb: BORDER_COLOR } },
-          right: { style: 'thin', color: { rgb: BORDER_COLOR } },
-        },
+      const ref = `${COL_LETTERS[c]}${rowSuffix}`
+      let cell = ws[ref]
+      if (!cell) {
+        cell = { v: '' }
+        ws[ref] = cell
+      }
+
+      if ((c === 9 || c === 11) && typeof cell.v === 'number') {
+        cell.z = '0'
+        cell.s = BODY_INT_STYLE
+      }
+      else if (c === 10 && typeof cell.v === 'number') {
+        cell.z = '0.000'
+        cell.s = BODY_WEIGHT_STYLE
+      }
+      else {
+        cell.s = BODY_STYLE
       }
     }
-  }
-
-  // 数值列格式：数量/库存整数，重量保留 3 位
-  const integerColumns = [9, 11]
-  for (let r = 3; r < totalRows; r += 1) {
-    integerColumns.forEach((c) => {
-      const ref = `${colLetter(c)}${r + 1}`
-      if (ws[ref] && typeof ws[ref].v === 'number') {
-        ws[ref].z = '0'
-      }
-    })
-  }
-  const weightColumn = [10]
-  for (let r = 3; r < totalRows; r += 1) {
-    weightColumn.forEach((c) => {
-      const ref = `${colLetter(c)}${r + 1}`
-      if (ws[ref] && typeof ws[ref].v === 'number') {
-        ws[ref].z = '0.000'
-      }
-    })
   }
 
   ws['!freeze'] = { xSplit: 0, ySplit: 3 }

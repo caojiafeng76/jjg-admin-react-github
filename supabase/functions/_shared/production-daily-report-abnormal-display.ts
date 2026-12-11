@@ -4,7 +4,7 @@ interface ProductionDailyReportAbnormalDisplayRow {
   readonly outsourceDefectReason: string
 }
 
-interface ProductionDailyReportAbnormalDisplays {
+export interface ProductionDailyReportAbnormalDisplays {
   readonly rawMaterialDefect: string
   readonly processingDefect: string
   readonly outsourceDefect: string
@@ -21,18 +21,15 @@ const PROCESSING_DEFECT_KEYWORDS = [
   '尺寸不对',
 ] as const
 
-function joinUniqueValues(values: readonly string[]): string {
-  const normalizedValues = values
-    .map(value => value.trim())
-    .filter(value => value && value !== '-')
-
-  return Array.from(new Set(normalizedValues)).join('、')
-}
+const REMARK_SEGMENT_SEPARATOR = /[，,、\r\n；;。]+/
 
 function splitRemarkSegments(remark: string): string[] {
-  return remark
-    .replace(/<br\s*\/?>/gi, '\n')
-    .split(/[，,、\r\n；;。]+/)
+  const normalized = remark.includes('<')
+    ? remark.replace(/<br\s*\/?>/gi, '\n')
+    : remark
+
+  return normalized
+    .split(REMARK_SEGMENT_SEPARATOR)
     .map(segment => segment.trim())
     .filter(segment => segment && segment !== '-')
 }
@@ -48,35 +45,52 @@ function formatAbnormalSegment(
     : segment
 }
 
-function joinRemarkSegmentsByKeywords(
-  rows: readonly ProductionDailyReportAbnormalDisplayRow[],
-  keywords: readonly string[],
-): string {
-  return joinUniqueValues(
-    rows.flatMap(row =>
-      splitRemarkSegments(row.remark)
-        .filter(segment =>
-          keywords.some(keyword => segment.includes(keyword)),
-        )
-        .map(segment => formatAbnormalSegment(row.productModel, segment)),
-    ),
-  )
+export function collectProductionDailyReportRowAbnormalDisplays(
+  row: ProductionDailyReportAbnormalDisplayRow,
+  targets: {
+    rawMaterialDefect: Set<string>
+    processingDefect: Set<string>
+    outsourceDefect: Set<string>
+  },
+): void {
+  const outsourceReason = row.outsourceDefectReason.trim()
+  if (outsourceReason && outsourceReason !== '-') {
+    targets.outsourceDefect.add(outsourceReason)
+  }
+
+  const rawRemark = row.remark.trim()
+  if (!rawRemark || rawRemark === '-') {
+    return
+  }
+
+  for (const segment of splitRemarkSegments(rawRemark)) {
+    if (RAW_MATERIAL_DEFECT_KEYWORDS.some(keyword => segment.includes(keyword))) {
+      targets.rawMaterialDefect.add(formatAbnormalSegment(row.productModel, segment))
+    }
+    if (PROCESSING_DEFECT_KEYWORDS.some(keyword => segment.includes(keyword))) {
+      targets.processingDefect.add(formatAbnormalSegment(row.productModel, segment))
+    }
+  }
 }
 
 export function buildProductionDailyReportAbnormalDisplays(
   rows: readonly ProductionDailyReportAbnormalDisplayRow[],
 ): ProductionDailyReportAbnormalDisplays {
+  const rawMaterialDefect = new Set<string>()
+  const processingDefect = new Set<string>()
+  const outsourceDefect = new Set<string>()
+
+  for (const row of rows) {
+    collectProductionDailyReportRowAbnormalDisplays(row, {
+      rawMaterialDefect,
+      processingDefect,
+      outsourceDefect,
+    })
+  }
+
   return {
-    rawMaterialDefect: joinRemarkSegmentsByKeywords(
-      rows,
-      RAW_MATERIAL_DEFECT_KEYWORDS,
-    ),
-    processingDefect: joinRemarkSegmentsByKeywords(
-      rows,
-      PROCESSING_DEFECT_KEYWORDS,
-    ),
-    outsourceDefect: joinUniqueValues(
-      rows.map(row => row.outsourceDefectReason),
-    ),
+    rawMaterialDefect: Array.from(rawMaterialDefect).join('、'),
+    processingDefect: Array.from(processingDefect).join('、'),
+    outsourceDefect: Array.from(outsourceDefect).join('、'),
   }
 }

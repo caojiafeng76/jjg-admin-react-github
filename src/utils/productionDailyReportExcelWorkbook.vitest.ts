@@ -123,4 +123,30 @@ describe('buildProductionDailyReportExcelBuffer', () => {
     expect(summary.D7?.v).toContain('113-53 倒角大11')
     expect(summary.D7?.v).not.toContain('113-53 原料表面不良120')
   })
+
+  it('writes numeric zero summary cells without circular formulas when rows are empty and applies 0.00 weight format', () => {
+    const emptyBuffer = buildProductionDailyReportExcelBuffer([])
+    const emptyWorkbook = XLSX.read(emptyBuffer, { type: 'array', cellNF: true, cellStyles: true })
+    const sheet = emptyWorkbook.Sheets['生产日报表']
+
+    expect(sheet.B3?.t).toBe('n')
+    expect(sheet.B3?.v).toBe(0)
+    expect(sheet.B3?.f).toBeUndefined()
+    expect(sheet.S3?.f).toBeUndefined()
+    expect(sheet.S3?.v).toBe(0)
+    expect(sheet.T3?.z).toBe('0.00')
+
+    const nonEmptyBuffer = buildProductionDailyReportExcelBuffer([
+      createReportRow('003', 10, 9, {
+        rawMaterialDefectWeightKg: 0.1,
+      }),
+      createReportRow('004', 10, 9, {
+        rawMaterialDefectWeightKg: 0.2,
+      }),
+    ])
+    const nonEmptyWb = XLSX.read(nonEmptyBuffer, { type: 'array', cellNF: true, cellStyles: true })
+    const summarySheet = nonEmptyWb.Sheets['汇总表']
+    expect(summarySheet.C14?.v).toBe(0.3)
+    expect(summarySheet.C14?.z).toBe('0.00')
+  })
 })

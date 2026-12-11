@@ -5,8 +5,10 @@ import type {
 
 import * as XLSX from 'xlsx-js-style'
 import {
+  applyCellNumberFormat,
   applyRegisterSheetStyles,
   EXCEL_WRITE_OPTIONS,
+  formatLocalDateYmd,
 } from '@/utils/excelStyleUtils'
 import { formatDateTime as formatSharedDateTime } from '@/utils/format'
 import {
@@ -112,17 +114,16 @@ function applyTransferQuantityTotalFormula(
         : undefined,
     z: '0',
   }
+  applyCellNumberFormat(worksheet[totalCellRef], '0')
 }
 
 export function createMaterialTransfersWorkbook(
   records: MaterialTransferWithEmployee[],
   orderProgressMap: Map<string, MaterialTransferOrderProgress> = new Map(),
 ): XLSX.WorkBook {
-  const transferQuantityTotal = records.reduce(
-    (sum, record) => sum + Number(record.transfer_quantity || 0),
-    0,
-  )
+  let transferQuantityTotal = 0
   const rows = records.map((record) => {
+    transferQuantityTotal += Number(record.transfer_quantity || 0)
     const projectKey = record.project_no?.trim()
     const progress = projectKey ? orderProgressMap.get(projectKey) : undefined
     return [
@@ -184,7 +185,7 @@ export function createMaterialTransfersWorkbook(
 }
 
 export function getMaterialTransfersExportFilename(): string {
-  return `物料转移单_${new Date().toISOString().slice(0, 10)}.xlsx`
+  return `物料转移单_${formatLocalDateYmd()}.xlsx`
 }
 
 export function buildMaterialTransfersExcelBuffer(

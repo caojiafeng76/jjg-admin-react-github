@@ -1,6 +1,12 @@
 import type { ProductionOrderForExport } from '@/services/apiProductionOrders'
 
-import { EXCEL_WRITE_OPTIONS, setColumnWidths } from '@utils/excelStyleUtils'
+import {
+  buildColumnLetters,
+  EXCEL_WRITE_OPTIONS,
+  formatLocalDateYmd,
+  setColumnWidths,
+  withStyleNumberFormat,
+} from '@utils/excelStyleUtils'
 import XLSX from 'xlsx-js-style'
 
 const NIGHT_SNACK_SHEET_NAME = '夜宵明细表'
@@ -15,8 +21,45 @@ const NIGHT_SNACK_HEADERS = [
 ] as const
 const NIGHT_SNACK_STANDARD_AMOUNT = 10
 const NIGHT_SNACK_EXCLUDED_REMARK_KEYWORDS = ['休息', '请假', '放假', '转班']
+const NIGHT_SNACK_COL_LETTERS = buildColumnLetters(NIGHT_SNACK_HEADERS.length)
+
+const NIGHT_SNACK_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: '000000' }),
+})
+
+const NIGHT_SNACK_BORDER = Object.freeze({
+  top: NIGHT_SNACK_BORDER_SIDE,
+  bottom: NIGHT_SNACK_BORDER_SIDE,
+  left: NIGHT_SNACK_BORDER_SIDE,
+  right: NIGHT_SNACK_BORDER_SIDE,
+})
+
+const NIGHT_SNACK_ALIGNMENT = Object.freeze({
+  horizontal: 'center',
+  vertical: 'center',
+})
+
+const NIGHT_SNACK_TITLE_STYLE = Object.freeze({
+  alignment: NIGHT_SNACK_ALIGNMENT,
+  font: Object.freeze({ name: '宋体', sz: 16, bold: true }),
+  border: NIGHT_SNACK_BORDER,
+})
+
+const NIGHT_SNACK_BODY_STYLE = Object.freeze({
+  alignment: NIGHT_SNACK_ALIGNMENT,
+  font: Object.freeze({ name: '宋体', sz: 11, bold: false }),
+  border: NIGHT_SNACK_BORDER,
+})
 
 type NightSnackRow = Array<string | number>
+
+interface NightSnackEmployeeGroup {
+  employeeName: string
+  jobName: string
+  hasJobName: boolean
+  nightShiftCount: number
+}
 
 export interface ProductionOrderNightSnackExportResult {
   employeeCount: number
@@ -47,33 +90,9 @@ function shouldCountNightSnackOrder(order: ProductionOrderForExport) {
   )
 }
 
-function getEmployeeJobName(orders: ProductionOrderForExport[]) {
-  return (
-    orders.find(order => order.employee?.job_name)?.employee?.job_name || ''
-  )
-}
-
-function compareEmployeeGroupsByMissingJobFirst(
-  [, leftOrders]: [string, ProductionOrderForExport[]],
-  [, rightOrders]: [string, ProductionOrderForExport[]],
-) {
-  const leftHasJobName = Boolean(getEmployeeJobName(leftOrders).trim())
-  const rightHasJobName = Boolean(getEmployeeJobName(rightOrders).trim())
-
-  if (leftHasJobName === rightHasJobName) {
-    return 0
-  }
-
-  return leftHasJobName ? 1 : -1
-}
-
-function getReportMonthParts(orders: ProductionOrderForExport[]) {
-  const orderDate = [...orders]
-    .map(order => order.order_date)
-    .filter(Boolean)
-    .sort()[0]
-  const fallbackDate = new Date().toISOString().slice(0, 10)
-  const [year, month] = (orderDate || fallbackDate).split('-')
+function getReportMonthParts(minOrderDate: string) {
+  const fallbackDate = formatLocalDateYmd()
+  const [year, month] = (minOrderDate || fallbackDate).split('-')
 
   return {
     year,
@@ -81,66 +100,80 @@ function getReportMonthParts(orders: ProductionOrderForExport[]) {
   }
 }
 
-function getReportTitle(orders: ProductionOrderForExport[]) {
-  const { year, month } = getReportMonthParts(orders)
-
-  return `精加工${year}-${month}月份夜宵明细表`
-}
-
-function getSignatureDate(orders: ProductionOrderForExport[]) {
-  const { month } = getReportMonthParts(orders)
-  const nextMonth = month === 12 ? 1 : month + 1
-
-  return `${nextMonth}月1日`
-}
-
-function getNightSnackExportFilename(orders: ProductionOrderForExport[]) {
-  const { year, month } = getReportMonthParts(orders)
-
-  return `精加工${year}-${month}月份夜宵明细表.xlsx`
-}
-
 function buildNightSnackRows(
   orders: ProductionOrderForExport[],
   statistician: string,
 ) {
-  const employeeGroups = new Map<string, ProductionOrderForExport[]>()
-  const nightSnackOrders = orders.filter(shouldCountNightSnackOrder)
+  const groupMap = new Map<string, NightSnackEmployeeGroup>()
+  let minOrderDate = ''
 
-  nightSnackOrders.forEach((order) => {
+  for (let index = 0; index < orders.length; index += 1) {
+    const order = orders[index]
+    if (!shouldCountNightSnackOrder(order)) {
+      continue
+    }
+
+    if (order.order_date && (!minOrderDate || order.order_date < minOrderDate)) {
+      minOrderDate = order.order_date
+    }
+
     const employeeName = order.employee?.name || '未分配员工'
-    const employeeOrders = employeeGroups.get(employeeName) || []
+    const employeeId = order.employee?.id || order.employee_id || ''
+    const groupKey = employeeId || `name:${employeeName}`
 
-    employeeOrders.push(order)
-    employeeGroups.set(employeeName, employeeOrders)
+    let group = groupMap.get(groupKey)
+    if (!group) {
+      group = {
+        employeeName,
+        jobName: '',
+        hasJobName: false,
+        nightShiftCount: 0,
+      }
+      groupMap.set(groupKey, group)
+    }
+
+    if (!group.jobName && order.employee?.job_name) {
+      group.jobName = order.employee.job_name
+      group.hasJobName = Boolean(order.employee.job_name.trim())
+    }
+
+    group.nightShiftCount += 1
+  }
+
+  const employeeGroups = Array.from(groupMap.values()).sort((left, right) => {
+    if (left.hasJobName === right.hasJobName) {
+      return 0
+    }
+    return left.hasJobName ? 1 : -1
   })
 
-  const employeeGroupEntries = Array.from(employeeGroups.entries()).sort(
-    compareEmployeeGroupsByMissingJobFirst,
-  )
+  const { year, month } = getReportMonthParts(minOrderDate)
+  const reportTitle = `精加工${year}-${month}月份夜宵明细表`
+  const nextMonth = month === 12 ? 1 : month + 1
+  const signatureDate = `${nextMonth}月1日`
+  const filename = `${reportTitle}.xlsx`
+
   const rows: NightSnackRow[] = [
-    [getReportTitle(nightSnackOrders)],
+    [reportTitle],
     [...NIGHT_SNACK_HEADERS],
   ]
   let nightShiftTotal = 0
 
-  employeeGroupEntries.forEach(([employeeName, employeeOrders], index) => {
-    const nightShiftCount = employeeOrders.length
-
-    nightShiftTotal += nightShiftCount
+  employeeGroups.forEach((group, index) => {
+    nightShiftTotal += group.nightShiftCount
     rows.push([
       index + 1,
-      getEmployeeJobName(employeeOrders),
-      employeeName,
-      nightShiftCount,
+      group.jobName,
+      group.employeeName,
+      group.nightShiftCount,
       NIGHT_SNACK_STANDARD_AMOUNT,
-      nightShiftCount * NIGHT_SNACK_STANDARD_AMOUNT,
+      group.nightShiftCount * NIGHT_SNACK_STANDARD_AMOUNT,
       '',
     ])
   })
 
   rows.push([
-    employeeGroupEntries.length + 1,
+    employeeGroups.length + 1,
     '合计',
     '',
     nightShiftTotal,
@@ -151,7 +184,7 @@ function buildNightSnackRows(
   rows.push(['统计:', statistician, '', '审核:', '', '', ''])
   rows.push([
     '日期:',
-    getSignatureDate(nightSnackOrders),
+    signatureDate,
     '',
     '日期:',
     '',
@@ -160,8 +193,8 @@ function buildNightSnackRows(
   ])
 
   return {
-    employeeCount: employeeGroupEntries.length,
-    filename: getNightSnackExportFilename(nightSnackOrders),
+    employeeCount: employeeGroups.length,
+    filename,
     nightShiftCount: nightShiftTotal,
     rows,
   }
@@ -180,43 +213,32 @@ function applyNightSnackSheetStyles(
     },
   ]
 
-  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1')
+  const rowCount = rows.length
+  const colCount = NIGHT_SNACK_HEADERS.length
 
-  for (let row = range.s.r; row <= range.e.r; row += 1) {
-    for (let column = range.s.c; column <= range.e.c; column += 1) {
-      const cellRef = XLSX.utils.encode_cell({ r: row, c: column })
+  for (let row = 0; row < rowCount; row += 1) {
+    const rowSuffix = row + 1
+    const baseStyle = row === 0 ? NIGHT_SNACK_TITLE_STYLE : NIGHT_SNACK_BODY_STYLE
 
-      if (!worksheet[cellRef]) {
-        worksheet[cellRef] = { v: '' }
-      }
-
-      worksheet[cellRef].s = {
-        ...(worksheet[cellRef].s || {}),
-        alignment: {
-          horizontal: 'center',
-          vertical: 'center',
-        },
-        font: {
-          ...(worksheet[cellRef].s?.font || {}),
-          name: '宋体',
-          sz: row === 0 ? 16 : 11,
-          bold: row === 0,
-        },
-        border: {
-          top: { style: 'thin', color: { rgb: '000000' } },
-          bottom: { style: 'thin', color: { rgb: '000000' } },
-          left: { style: 'thin', color: { rgb: '000000' } },
-          right: { style: 'thin', color: { rgb: '000000' } },
-        },
+    for (let column = 0; column < colCount; column += 1) {
+      const cellRef = `${NIGHT_SNACK_COL_LETTERS[column]}${rowSuffix}`
+      let cell = worksheet[cellRef]
+      if (!cell) {
+        cell = { v: '' }
+        worksheet[cellRef] = cell
       }
 
       if (
         column >= 3
         && column <= 5
         && row >= 2
-        && typeof worksheet[cellRef].v === 'number'
+        && typeof cell.v === 'number'
       ) {
-        worksheet[cellRef].z = '0'
+        cell.z = '0'
+        cell.s = withStyleNumberFormat(baseStyle, '0')
+      }
+      else {
+        cell.s = baseStyle
       }
     }
   }

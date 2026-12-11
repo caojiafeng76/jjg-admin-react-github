@@ -225,6 +225,8 @@ export interface AttendanceMonthlyRow {
   is_external?: boolean | null
 }
 
+const EMPLOYEE_NAME_COLLATOR = new Intl.Collator('zh-CN')
+
 export async function getAttendanceMonthlyExportData({
   year,
   month,
@@ -321,22 +323,43 @@ export async function getAttendanceMonthlyExportData({
     from += PAGE_SIZE
   }
 
-  return rows
-    .filter(row => Boolean(row.employee?.name))
-    .sort(
-      (left, right) =>
-        String(left.employee?.name || '').localeCompare(
-          String(right.employee?.name || ''),
-          'zh-CN',
-        ) || left.order_date.localeCompare(right.order_date),
-    )
-    .map(row => ({
-      employee_name: row.employee?.name || '',
+  // 查询已按 order_date 升序返回；按员工分桶后仅对唯一员工姓名做一次 zh-CN 排序，避免对全量明细行重复调用 localeCompare。
+  const employeeBuckets = new Map<string, AttendanceMonthlyRow[]>()
+
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]
+    const employeeName = row.employee?.name
+    if (!employeeName) {
+      continue
+    }
+
+    const mappedRow: AttendanceMonthlyRow = {
+      employee_name: employeeName,
       job_name: row.employee?.job_name || '',
       order_date: row.order_date,
       work_hours: Number(row.work_hours || 0),
       shift: row.shift,
       remark: row.remark,
       is_external: row.employee?.is_external ?? false,
-    }))
+    }
+    const bucket = employeeBuckets.get(employeeName)
+    if (bucket) {
+      bucket.push(mappedRow)
+    }
+    else {
+      employeeBuckets.set(employeeName, [mappedRow])
+    }
+  }
+
+  const sortedEmployeeNames = Array.from(employeeBuckets.keys()).sort((left, right) =>
+    EMPLOYEE_NAME_COLLATOR.compare(left, right),
+  )
+  const result: AttendanceMonthlyRow[] = []
+
+  for (let index = 0; index < sortedEmployeeNames.length; index += 1) {
+    const bucket = employeeBuckets.get(sortedEmployeeNames[index])!
+    result.push(...bucket)
+  }
+
+  return result
 }

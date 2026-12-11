@@ -15,6 +15,32 @@ export function preloadOrderStatusDashboardExcel() {
   void loadOrderStatusDashboardExcel()
 }
 
+function snapshotDashboardRowsForExport(
+  rows: readonly OrderStatusDashboardItem[],
+): OrderStatusDashboardItem[] {
+  return rows.map(row => ({
+    ...row,
+    jobOutputs: { ...row.jobOutputs },
+    transferWorkshops: row.transferWorkshops ? [...row.transferWorkshops] : [],
+    reworkRepairInfo: row.reworkRepairInfo
+      ? { ...row.reworkRepairInfo }
+      : {
+          totalQuantity: 0,
+          pendingWorkshopCount: 0,
+          pendingProductionCount: 0,
+          pendingTechnicalCount: 0,
+          pendingQualityCount: 0,
+          completedCount: 0,
+        },
+  }))
+}
+
+function snapshotJobColumnsForExport(
+  jobColumns: readonly OrderStatusJobColumn[],
+): OrderStatusJobColumn[] {
+  return jobColumns.map(column => ({ ...column }))
+}
+
 export function useOrderStatusDashboardExport({
   rows,
   jobColumns,
@@ -34,9 +60,9 @@ export function useOrderStatusDashboardExport({
     }
 
     try {
-      // 固定点击时的当前页快照，避免模块加载期间翻页或后台刷新影响文件。
-      const exportRows = structuredClone(rows)
-      const exportJobColumns = structuredClone(jobColumns)
+      // 仅对导出必需字段与可变集合做轻量不可变快照，避免整页深克隆再经 Worker 二次 structuredClone。
+      const exportRows = snapshotDashboardRowsForExport(rows)
+      const exportJobColumns = snapshotJobColumnsForExport(jobColumns)
       setIsExporting(true)
       message.open({
         key: 'order-status-dashboard-export',

@@ -52,6 +52,20 @@ const SUMMARY_COLUMN_WIDTHS = [
   10,
 ]
 
+interface MaterialTransferSummaryAccumulator {
+  representative: MaterialTransferWithEmployee
+  createdTimes: Set<string>
+  transferQuantitySum: number
+  operatorNames: Set<string>
+  recipientNames: Set<string>
+  shiftLeaderNames: Set<string>
+  inspectorNames: Set<string>
+  uploadedByNames: Set<string>
+  auditStatuses: Set<string>
+  auditedTimes: Set<string>
+  remarks: Set<string>
+}
+
 function formatDateTime(value: string | null | undefined): string {
   return formatSharedDateTime(value, { withSeconds: true, fallback: '' })
 }
@@ -76,16 +90,15 @@ function formatOrderStatusCell(
   return progress.isCompleted ? '完工' : '未完工'
 }
 
-function joinUniqueText(values: Array<string | null | undefined>): string {
-  const uniqueValues = Array.from(
-    new Set(
-      values
-        .map(value => value?.trim())
-        .filter((value): value is string => Boolean(value)),
-    ),
-  )
+function addTrimmedValue(set: Set<string>, value: string | null | undefined) {
+  const normalized = value?.trim()
+  if (normalized) {
+    set.add(normalized)
+  }
+}
 
-  return uniqueValues.join('、')
+function joinSetValues(set: Set<string>): string {
+  return set.size > 0 ? Array.from(set).join('、') : ''
 }
 
 function getSummaryKey(record: MaterialTransferWithEmployee): string {
@@ -99,33 +112,7 @@ function getSummaryKey(record: MaterialTransferWithEmployee): string {
   ].join('\u001F')
 }
 
-function groupRecordsByProductAndWorkshop(
-  records: MaterialTransferWithEmployee[],
-): MaterialTransferWithEmployee[][] {
-  const groups = new Map<string, MaterialTransferWithEmployee[]>()
-
-  for (const record of records) {
-    const key = getSummaryKey(record)
-    const group = groups.get(key)
-
-    if (group) {
-      group.push(record)
-      continue
-    }
-
-    groups.set(key, [record])
-  }
-
-  return Array.from(groups.values())
-}
-
-function getSummaryTitle(records: MaterialTransferWithEmployee[]): string {
-  const dates = new Set(
-    records
-      .map(record => record.created_at.slice(0, 10))
-      .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value)),
-  )
-
+function formatSummaryTitleFromDates(dates: Set<string>): string {
   if (dates.size !== 1) {
     return SUMMARY_TITLE_FALLBACK
   }
@@ -144,39 +131,78 @@ function buildSummaryWorksheetData(
   records: MaterialTransferWithEmployee[],
   orderProgressMap: Map<string, MaterialTransferOrderProgress>,
 ): Array<Array<string | number>> {
-  const summaryRows = groupRecordsByProductAndWorkshop(records).map((group) => {
-    const representative = group[0]
+  const groups = new Map<string, MaterialTransferSummaryAccumulator>()
+  const createdDates = new Set<string>()
+
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index]
+    const datePart = record.created_at.slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+      createdDates.add(datePart)
+    }
+
+    const key = getSummaryKey(record)
+    let group = groups.get(key)
+    if (!group) {
+      group = {
+        representative: record,
+        createdTimes: new Set<string>(),
+        transferQuantitySum: 0,
+        operatorNames: new Set<string>(),
+        recipientNames: new Set<string>(),
+        shiftLeaderNames: new Set<string>(),
+        inspectorNames: new Set<string>(),
+        uploadedByNames: new Set<string>(),
+        auditStatuses: new Set<string>(),
+        auditedTimes: new Set<string>(),
+        remarks: new Set<string>(),
+      }
+      groups.set(key, group)
+    }
+
+    group.transferQuantitySum += Number(record.transfer_quantity || 0)
+    addTrimmedValue(group.createdTimes, formatDateTime(record.created_at))
+    for (let opIndex = 0; opIndex < record.operator_names.length; opIndex += 1) {
+      addTrimmedValue(group.operatorNames, record.operator_names[opIndex])
+    }
+    addTrimmedValue(group.recipientNames, record.recipient_name)
+    addTrimmedValue(group.shiftLeaderNames, record.shift_leader_name)
+    addTrimmedValue(group.inspectorNames, record.inspector_name)
+    addTrimmedValue(group.uploadedByNames, record.uploaded_by_name)
+    group.auditStatuses.add(record.is_audited ? '已审核' : '待审核')
+    addTrimmedValue(group.auditedTimes, formatDateTime(record.audited_at))
+    addTrimmedValue(group.remarks, record.remark)
+  }
+
+  const summaryRows: Array<Array<string | number>> = []
+  groups.forEach((group) => {
+    const { representative } = group
     const progress = orderProgressMap.get(representative.project_no.trim())
 
-    return [
-      joinUniqueText(group.map(record => formatDateTime(record.created_at))),
+    summaryRows.push([
+      joinSetValues(group.createdTimes),
       representative.project_no,
       representative.customer || '',
       representative.product_model || '',
       representative.length_mm ?? '',
       representative.customer_model || '',
-      group.reduce(
-        (total, record) => total + Number(record.transfer_quantity || 0),
-        0,
-      ),
-      joinUniqueText(group.flatMap(record => record.operator_names)),
+      group.transferQuantitySum,
+      joinSetValues(group.operatorNames),
       representative.target_workshop,
-      joinUniqueText(group.map(record => record.recipient_name)),
-      joinUniqueText(group.map(record => record.shift_leader_name)),
-      joinUniqueText(group.map(record => record.inspector_name)),
-      joinUniqueText(group.map(record => record.uploaded_by_name)),
-      joinUniqueText(
-        group.map(record => (record.is_audited ? '已审核' : '待审核')),
-      ),
-      joinUniqueText(group.map(record => formatDateTime(record.audited_at))),
-      joinUniqueText(group.map(record => record.remark)),
+      joinSetValues(group.recipientNames),
+      joinSetValues(group.shiftLeaderNames),
+      joinSetValues(group.inspectorNames),
+      joinSetValues(group.uploadedByNames),
+      joinSetValues(group.auditStatuses),
+      joinSetValues(group.auditedTimes),
+      joinSetValues(group.remarks),
       formatOrderProgressCell(progress),
       formatOrderStatusCell(progress),
-    ]
+    ])
   })
 
   return [
-    [getSummaryTitle(records), ...SUMMARY_HEADERS.slice(1).map(() => '')],
+    [formatSummaryTitleFromDates(createdDates), ...SUMMARY_HEADERS.slice(1).map(() => '')],
     [...SUMMARY_HEADERS],
     ...summaryRows,
   ]

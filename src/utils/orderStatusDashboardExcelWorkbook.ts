@@ -6,11 +6,18 @@ import type {
 
 import * as XLSX from 'xlsx-js-style'
 import { getDashboardJobColumns } from '@/features/workshop/OrderStatusDashboard/dashboardJobColumns'
-import { buildDashboardSummary, PRODUCTION_STATUS_OPTIONS } from '@/features/workshop/OrderStatusDashboard/dashboardUtils'
-import { autoFitColumnWidths, EXCEL_WRITE_OPTIONS, setColumnWidths } from '@/utils/excelStyleUtils'
+import {
+  buildDashboardSummary,
+  PRODUCTION_STATUS_OPTIONS,
+} from '@/features/workshop/OrderStatusDashboard/dashboardUtils'
+import {
+  autoFitColumnWidths,
+  buildColumnLetters,
+  EXCEL_WRITE_OPTIONS,
+  setColumnWidths,
+} from '@/utils/excelStyleUtils'
 import { formatDate, formatDateTime } from '@/utils/format'
 
-type ExportRow = Record<string, string | number>
 type CellValue = string | number
 
 export interface ExportOrderStatusDashboardOptions {
@@ -44,14 +51,25 @@ const PALETTE = {
   zebraOdd: 'F8FAFC',
 } as const
 
-const PRODUCTION_STATUS_CELL_STYLES: Record<OrderProductionStatus, { bg: string, text: string }> = {
+const PRODUCTION_STATUS_CELL_STYLES: Record<
+  OrderProductionStatus,
+  { bg: string, text: string }
+> = {
   正常: { bg: 'F0FDF4', text: '15803D' },
   预警: { bg: 'FFFBEB', text: 'B45309' },
   延期: { bg: 'FEF2F2', text: 'B91C1C' },
 }
 
 const CENTERED_HEADERS = new Set(['序号', '交货日期', '生产状态', '订单状态'])
-const LEFT_TEXT_HEADERS = new Set(['项目号', '型号', '客户', '客户型号', '料号', '图材质', '接收车间'])
+const LEFT_TEXT_HEADERS = new Set([
+  '项目号',
+  '型号',
+  '客户',
+  '客户型号',
+  '料号',
+  '图材质',
+  '接收车间',
+])
 
 const FIXED_COLUMN_WIDTHS: Record<string, number> = {
   '序号': 7,
@@ -80,6 +98,117 @@ const DYNAMIC_COLUMN_WIDTH_BOUNDS: Record<string, [number, number]> = {
   接收车间: [12, 24],
 }
 
+const BANNER_TITLE_STYLE = Object.freeze({
+  font: Object.freeze({
+    name: FONT_NAME,
+    sz: 15,
+    bold: true,
+    color: Object.freeze({ rgb: PALETTE.textPrimary }),
+  }),
+  fill: Object.freeze({
+    patternType: 'solid',
+    fgColor: Object.freeze({ rgb: PALETTE.bannerBg }),
+  }),
+  alignment: Object.freeze({
+    horizontal: 'center',
+    vertical: 'center',
+  }),
+})
+
+const BANNER_META_FONT = Object.freeze({
+  name: FONT_NAME,
+  sz: 9.5,
+  color: Object.freeze({ rgb: PALETTE.subtitleText }),
+})
+
+const BANNER_META_FILL = Object.freeze({
+  patternType: 'solid',
+  fgColor: Object.freeze({ rgb: PALETTE.bannerBg }),
+})
+
+const BANNER_META_BORDER = Object.freeze({
+  bottom: Object.freeze({
+    style: 'medium',
+    color: Object.freeze({ rgb: PALETTE.bannerBorder }),
+  }),
+})
+
+const BANNER_META_LEFT_STYLE = Object.freeze({
+  font: BANNER_META_FONT,
+  fill: BANNER_META_FILL,
+  alignment: Object.freeze({ horizontal: 'left', vertical: 'center', indent: 1 }),
+  border: BANNER_META_BORDER,
+})
+
+const BANNER_META_RIGHT_STYLE = Object.freeze({
+  font: BANNER_META_FONT,
+  fill: BANNER_META_FILL,
+  alignment: Object.freeze({ horizontal: 'right', vertical: 'center', indent: 0 }),
+  border: BANNER_META_BORDER,
+})
+
+const CELL_STYLE_CACHE = new Map<string, Record<string, unknown>>()
+
+function getCachedCellStyle(options: {
+  sz: number
+  isBold: boolean
+  fontColor: string
+  fillRgb: string
+  horizontal: 'left' | 'center' | 'right'
+  indent: number
+  topStyle: 'thin' | 'medium'
+  topColor: string
+  bottomStyle: 'thin' | 'medium'
+  bottomColor: string
+  sideColor: string
+  numFmt?: string
+}): Record<string, unknown> {
+  const cacheKey = `${options.sz}|${options.isBold ? 1 : 0}|${options.fontColor}|${options.fillRgb}|${options.horizontal}|${options.indent}|${options.topStyle}:${options.topColor}|${options.bottomStyle}:${options.bottomColor}|${options.sideColor}|${options.numFmt ?? ''}`
+  const existing = CELL_STYLE_CACHE.get(cacheKey)
+  if (existing) {
+    return existing
+  }
+
+  const sideBorder = Object.freeze({
+    style: 'thin',
+    color: Object.freeze({ rgb: options.sideColor }),
+  })
+  const style = Object.freeze({
+    font: Object.freeze({
+      name: FONT_NAME,
+      sz: options.sz,
+      bold: options.isBold,
+      color: Object.freeze({ rgb: options.fontColor }),
+    }),
+    fill: Object.freeze({
+      patternType: 'solid',
+      fgColor: Object.freeze({ rgb: options.fillRgb }),
+    }),
+    alignment: Object.freeze({
+      horizontal: options.horizontal,
+      vertical: 'center',
+      wrapText: true,
+      ...(options.indent > 0 ? { indent: options.indent } : {}),
+    }),
+    border: Object.freeze({
+      top: Object.freeze({
+        style: options.topStyle,
+        color: Object.freeze({ rgb: options.topColor }),
+      }),
+      bottom: Object.freeze({
+        style: options.bottomStyle,
+        color: Object.freeze({ rgb: options.bottomColor }),
+      }),
+      left: sideBorder,
+      right: sideBorder,
+    }),
+    ...(options.numFmt ? { numFmt: options.numFmt } : {}),
+  })
+
+  CELL_STYLE_CACHE.set(cacheKey, style)
+  return style
+}
+
 function formatCellText(value: unknown) {
   if (value === null || value === undefined || value === '') {
     return ''
@@ -96,80 +225,129 @@ function formatPercent(value: number | null | undefined): string | number {
   return value === null || value === undefined ? '-' : value / 100
 }
 
-function toExportRows(
+function buildHeaders(outputJobColumns: readonly OrderStatusJobColumn[]): string[] {
+  return [
+    '序号',
+    '项目号',
+    '型号',
+    '长度',
+    '订单数量',
+    '客户',
+    '客户型号',
+    '交货日期',
+    '料号',
+    '图材质',
+    '挤压',
+    '精切',
+    ...outputJobColumns.map(column => column.title),
+    '物料转移数量',
+    '接收车间',
+    '库存',
+    '返工待生产',
+    '返工待技术',
+    '返工待品质',
+    '返工已完成',
+    '成品率',
+    '完工率(%)',
+    '生产状态',
+    '订单状态',
+  ]
+}
+
+function toDataMatrixRows(
   rows: readonly OrderStatusDashboardItem[],
   outputJobColumns: readonly OrderStatusJobColumn[],
   startIndex: number,
-): ExportRow[] {
-  return rows.map<ExportRow>((row, index) => {
-    const exportRow: ExportRow = {
-      序号: startIndex + index + 1,
-      项目号: formatCellText(row.project_no),
-      型号: formatCellText(row.product_model),
-      长度: Number(row.length_mm || 0),
-      订单数量: Number(row.order_quantity || 0),
-      客户: formatCellText(row.customer),
-      客户型号: formatCellText(row.customer_model),
-      交货日期: formatCellText(row.product_delivery_date),
-      料号: formatCellText(row.material_code),
-      图材质: formatCellText(row.material_name),
-      挤压: Number(row.extrusionQuantity || 0),
-      精切: Number(row.precisionCuttingQuantity || 0),
-    }
-
-    outputJobColumns.forEach((column) => {
-      exportRow[column.title] = Number(row.jobOutputs[column.key] || 0)
-    })
-
-    exportRow.物料转移数量 = Number(row.transferQuantity || 0)
-    exportRow.接收车间 = formatCellText(row.transferWorkshops)
-    exportRow.库存 = Number(row.inventoryQuantity || 0)
-    exportRow.返工待生产 = row.reworkRepairInfo.pendingProductionCount
-    exportRow.返工待技术 = row.reworkRepairInfo.pendingTechnicalCount
-    exportRow.返工待品质 = row.reworkRepairInfo.pendingQualityCount
-    exportRow.返工已完成 = row.reworkRepairInfo.completedCount
-    exportRow.成品率 = formatPercent(row.yieldRate)
-    exportRow['完工率(%)'] = formatPercent(row.completionRate)
-    exportRow.生产状态 = row.productionStatus
-    exportRow.订单状态 = formatCellText(row.status)
-
-    return exportRow
-  })
+): CellValue[][] {
+  return rows.map<CellValue[]>((row, index) => [
+    startIndex + index + 1,
+    formatCellText(row.project_no),
+    formatCellText(row.product_model),
+    Number(row.length_mm || 0),
+    Number(row.order_quantity || 0),
+    formatCellText(row.customer),
+    formatCellText(row.customer_model),
+    formatCellText(row.product_delivery_date),
+    formatCellText(row.material_code),
+    formatCellText(row.material_name),
+    Number(row.extrusionQuantity || 0),
+    Number(row.precisionCuttingQuantity || 0),
+    ...outputJobColumns.map(column => Number(row.jobOutputs[column.key] || 0)),
+    Number(row.transferQuantity || 0),
+    formatCellText(row.transferWorkshops),
+    Number(row.inventoryQuantity || 0),
+    row.reworkRepairInfo.pendingProductionCount,
+    row.reworkRepairInfo.pendingTechnicalCount,
+    row.reworkRepairInfo.pendingQualityCount,
+    row.reworkRepairInfo.completedCount,
+    formatPercent(row.yieldRate),
+    formatPercent(row.completionRate),
+    row.productionStatus,
+    formatCellText(row.status),
+  ])
 }
 
-function toSummaryRow(
+function toSummaryMatrixRow(
   rows: readonly OrderStatusDashboardItem[],
-  jobColumns: readonly OrderStatusJobColumn[],
-  headers: string[],
-): ExportRow {
-  const summary = buildDashboardSummary(rows, jobColumns.map(column => column.key))
-  const result: ExportRow = Object.fromEntries(headers.map(header => [header, '']))
-  Object.assign(result, {
-    '序号': '汇总',
-    '订单数量': summary.orderQuantity,
-    '挤压': summary.extrusionQuantity,
-    '精切': summary.precisionCuttingQuantity,
-    '物料转移数量': summary.transferQuantity,
-    '库存': summary.inventoryQuantity,
-    '返工待生产': summary.reworkRepairInfo.pendingProductionCount,
-    '返工待技术': summary.reworkRepairInfo.pendingTechnicalCount,
-    '返工待品质': summary.reworkRepairInfo.pendingQualityCount,
-    '返工已完成': summary.reworkRepairInfo.completedCount,
-    '成品率': formatPercent(summary.yieldRate),
-    '完工率(%)': formatPercent(summary.completionRate),
-    '生产状态': PRODUCTION_STATUS_OPTIONS
+  outputJobColumns: readonly OrderStatusJobColumn[],
+): CellValue[] {
+  const summary = buildDashboardSummary(
+    rows,
+    outputJobColumns.map(column => column.key),
+  )
+
+  return [
+    '汇总',
+    '',
+    '',
+    '',
+    summary.orderQuantity,
+    '',
+    '',
+    '',
+    '',
+    '',
+    summary.extrusionQuantity,
+    summary.precisionCuttingQuantity,
+    ...outputJobColumns.map(column => summary.jobOutputs[column.key] ?? 0),
+    summary.transferQuantity,
+    '',
+    summary.inventoryQuantity,
+    summary.reworkRepairInfo.pendingProductionCount,
+    summary.reworkRepairInfo.pendingTechnicalCount,
+    summary.reworkRepairInfo.pendingQualityCount,
+    summary.reworkRepairInfo.completedCount,
+    formatPercent(summary.yieldRate),
+    formatPercent(summary.completionRate),
+    PRODUCTION_STATUS_OPTIONS
       .filter(option => summary.productionStatusCounts[option.value] > 0)
-      .map(option => `${option.label} ${summary.productionStatusCounts[option.value]}`)
+      .map(
+        option => `${option.label} ${summary.productionStatusCounts[option.value]}`,
+      )
       .join('\n'),
-  })
-  for (const column of jobColumns) {
-    result[column.title] = summary.jobOutputs[column.key] ?? 0
-  }
-  return result
+    '',
+  ]
 }
 
-function getTextWidth(text: string): number {
-  return Array.from(text).reduce((width, character) => width + (character.charCodeAt(0) > 255 ? 2 : 1), 0)
+function getLineTextWidth(line: string): number {
+  let width = 0
+  for (let index = 0; index < line.length; index += 1) {
+    width += line.charCodeAt(index) > 255 ? 2 : 1
+  }
+  return width
+}
+
+function estimateWrappedLineCount(text: string, effectiveWidth: number): number {
+  if (!text.includes('\n')) {
+    return Math.max(1, Math.ceil(getLineTextWidth(text) / effectiveWidth))
+  }
+
+  let count = 0
+  const lines = text.split('\n')
+  for (let index = 0; index < lines.length; index += 1) {
+    count += Math.max(1, Math.ceil(getLineTextWidth(lines[index]) / effectiveWidth))
+  }
+  return count
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -208,59 +386,31 @@ function getStatusBadgeStyle(statusText: unknown) {
 
 function applyBannerStyles(
   worksheet: XLSX.WorkSheet,
+  colLetters: string[],
   columnCount: number,
   halfCol: number,
 ): void {
   for (let columnIndex = 0; columnIndex < columnCount; columnIndex += 1) {
-    const titleAddress = XLSX.utils.encode_cell({ r: 0, c: columnIndex })
+    const colLetter = colLetters[columnIndex]
+    const titleAddress = `${colLetter}1`
     worksheet[titleAddress] = worksheet[titleAddress] ?? { t: 's', v: '' }
-    worksheet[titleAddress].s = {
-      font: {
-        name: FONT_NAME,
-        sz: 15,
-        bold: true,
-        color: { rgb: PALETTE.textPrimary },
-      },
-      fill: { patternType: 'solid', fgColor: { rgb: PALETTE.bannerBg } },
-      alignment: {
-        horizontal: 'center',
-        vertical: 'center',
-      },
-    }
+    worksheet[titleAddress].s = BANNER_TITLE_STYLE
 
-    const isRightMeta = columnIndex >= halfCol
-    const metaAddress = XLSX.utils.encode_cell({ r: 1, c: columnIndex })
+    const metaAddress = `${colLetter}2`
     worksheet[metaAddress] = worksheet[metaAddress] ?? { t: 's', v: '' }
-    worksheet[metaAddress].s = {
-      font: {
-        name: FONT_NAME,
-        sz: 9.5,
-        color: { rgb: PALETTE.subtitleText },
-      },
-      fill: { patternType: 'solid', fgColor: { rgb: PALETTE.bannerBg } },
-      alignment: {
-        horizontal: isRightMeta ? 'right' : 'left',
-        vertical: 'center',
-        indent: isRightMeta ? 0 : 1,
-      },
-      border: {
-        bottom: { style: 'medium', color: { rgb: PALETTE.bannerBorder } },
-      },
-    }
+    worksheet[metaAddress].s
+      = columnIndex >= halfCol ? BANNER_META_RIGHT_STYLE : BANNER_META_LEFT_STYLE
   }
 }
 
 function applyExportStyles(
   worksheet: XLSX.WorkSheet,
-  exportRows: ExportRow[],
+  tableRows: CellValue[][],
   headers: string[],
+  colLetters: string[],
 ): void {
   const columnCount = headers.length
   const halfCol = Math.max(1, Math.floor(columnCount / 2))
-  const tableRows: CellValue[][] = [
-    headers,
-    ...exportRows.map(row => headers.map(header => row[header] ?? '')),
-  ]
   const widths = resolveColumnWidths(worksheet, tableRows, headers)
   setColumnWidths(worksheet, widths)
 
@@ -274,16 +424,20 @@ function applyExportStyles(
     { hpt: 34, hpx: 34 },
     { hpt: 22, hpx: 22 },
   ]
-  applyBannerStyles(worksheet, columnCount, halfCol)
+  applyBannerStyles(worksheet, colLetters, columnCount, halfCol)
 
-  tableRows.forEach((row, tableRowIndex) => {
+  for (let tableRowIndex = 0; tableRowIndex < tableRows.length; tableRowIndex += 1) {
+    const row = tableRows[tableRowIndex]
     const sheetRowIndex = HEADER_ROW_INDEX + tableRowIndex
+    const rowSuffix = sheetRowIndex + 1
     const isHeader = tableRowIndex === 0
     const isSummary = tableRowIndex === tableRows.length - 1
+    const isEvenDataRow = (sheetRowIndex - DATA_START_ROW_INDEX) % 2 === 0
     let lines = 1
 
-    row.forEach((value, columnIndex) => {
-      const address = XLSX.utils.encode_cell({ r: sheetRowIndex, c: columnIndex })
+    for (let columnIndex = 0; columnIndex < columnCount; columnIndex += 1) {
+      const value = row[columnIndex] ?? ''
+      const address = `${colLetters[columnIndex]}${rowSuffix}`
       const cell = worksheet[address] ?? { t: 's', v: '' }
       worksheet[address] = cell
 
@@ -293,23 +447,26 @@ function applyExportStyles(
       const centered = CENTERED_HEADERS.has(header)
       const isLeftText = LEFT_TEXT_HEADERS.has(header)
       const isNegativeStock = header === '库存' && isNumber && value < 0
-      const isMutedZero = !isHeader && !isSummary && (
-        (isNumber && value === 0 && header !== '序号')
-        || value === '-'
-      )
-      const statusBadge = !isHeader && !isSummary && header === '生产状态'
-        ? getStatusBadgeStyle(value)
-        : null
+      const isMutedZero
+        = !isHeader
+          && !isSummary
+          && ((isNumber && value === 0 && header !== '序号') || value === '-')
+      const statusBadge
+        = !isHeader && !isSummary && header === '生产状态'
+          ? getStatusBadgeStyle(value)
+          : null
 
       let fillRgb: string = isHeader
         ? PALETTE.headerBg
         : isSummary
           ? PALETTE.summaryBg
-          : (sheetRowIndex - DATA_START_ROW_INDEX) % 2 === 0
-              ? PALETTE.zebraEven
-              : PALETTE.zebraOdd
+          : isEvenDataRow
+            ? PALETTE.zebraEven
+            : PALETTE.zebraOdd
 
-      let fontColor: string = isHeader ? PALETTE.headerText : PALETTE.textPrimary
+      let fontColor: string = isHeader
+        ? PALETTE.headerText
+        : PALETTE.textPrimary
       let isBold = isHeader || isSummary
 
       if (statusBadge) {
@@ -326,65 +483,66 @@ function applyExportStyles(
         fontColor = PALETTE.mutedText
       }
       else if (!isHeader && !isSummary && header === '订单状态') {
-        fontColor = value === '已结案' ? PALETTE.orderClosedText : PALETTE.orderActiveText
+        fontColor
+          = value === '已结案'
+            ? PALETTE.orderClosedText
+            : PALETTE.orderActiveText
       }
 
-      const horizontal = isHeader || centered
-        ? 'center'
-        : isNumber || isPercent
-          ? 'right'
-          : 'left'
+      const horizontal
+        = isHeader || centered
+          ? 'center'
+          : isNumber || isPercent
+            ? 'right'
+            : 'left'
+      const indent = horizontal === 'left' && isLeftText ? 1 : 0
+      const numFmt = isNumber
+        ? isPercent
+          ? '0.0%'
+          : header === '序号'
+            ? '0'
+            : '#,##0;-#,##0;"-"'
+        : undefined
 
-      cell.s = {
-        font: {
-          name: FONT_NAME,
-          sz: isHeader ? 10.5 : 10,
-          bold: isBold,
-          color: { rgb: fontColor },
-        },
-        fill: { patternType: 'solid', fgColor: { rgb: fillRgb } },
-        alignment: {
-          horizontal,
-          vertical: 'center',
-          wrapText: true,
-          ...(horizontal === 'left' && isLeftText ? { indent: 1 } : {}),
-        },
-        border: {
-          top: {
-            style: isSummary ? 'medium' : 'thin',
-            color: { rgb: isSummary ? PALETTE.summaryBorderTop : isHeader ? PALETTE.borderMedium : PALETTE.borderLight },
-          },
-          bottom: {
-            style: isHeader || isSummary ? 'medium' : 'thin',
-            color: { rgb: isHeader ? PALETTE.headerBorderBottom : isSummary ? PALETTE.summaryBorderBottom : PALETTE.borderLight },
-          },
-          left: {
-            style: 'thin',
-            color: { rgb: isHeader || isSummary ? PALETTE.borderMedium : PALETTE.borderLight },
-          },
-          right: {
-            style: 'thin',
-            color: { rgb: isHeader || isSummary ? PALETTE.borderMedium : PALETTE.borderLight },
-          },
-        },
+      if (numFmt) {
+        cell.z = numFmt
       }
 
-      if (isNumber) {
-        cell.z = isPercent ? '0.0%' : header === '序号' ? '0' : '#,##0;-#,##0;"-"'
-      }
+      cell.s = getCachedCellStyle({
+        sz: isHeader ? 10.5 : 10,
+        isBold,
+        fontColor,
+        fillRgb,
+        horizontal,
+        indent,
+        topStyle: isSummary ? 'medium' : 'thin',
+        topColor: isSummary
+          ? PALETTE.summaryBorderTop
+          : isHeader
+            ? PALETTE.borderMedium
+            : PALETTE.borderLight,
+        bottomStyle: isHeader || isSummary ? 'medium' : 'thin',
+        bottomColor: isHeader
+          ? PALETTE.headerBorderBottom
+          : isSummary
+            ? PALETTE.summaryBorderBottom
+            : PALETTE.borderLight,
+        sideColor:
+          isHeader || isSummary ? PALETTE.borderMedium : PALETTE.borderLight,
+        numFmt,
+      })
 
-      const effectiveWidth = Math.max(1, widths[columnIndex] - (horizontal === 'left' && isLeftText ? 5 : 4))
-      const wrappedLines = String(value ?? '').split('\n').reduce(
-        (count, line) => count + Math.max(1, Math.ceil(getTextWidth(line) / effectiveWidth)),
-        0,
+      const effectiveWidth = Math.max(1, widths[columnIndex] - (indent > 0 ? 5 : 4))
+      lines = Math.max(
+        lines,
+        estimateWrappedLineCount(String(value), effectiveWidth),
       )
-      lines = Math.max(lines, wrappedLines)
-    })
+    }
 
     const minHeight = isHeader ? 28 : isSummary ? 28 : 24
     const rowHeight = Math.max(minHeight, lines * 16 + 10)
     worksheet['!rows']![sheetRowIndex] = { hpt: rowHeight, hpx: rowHeight }
-  })
+  }
 }
 
 export function createOrderStatusDashboardWorkbook(
@@ -394,9 +552,12 @@ export function createOrderStatusDashboardWorkbook(
   options: ExportOrderStatusDashboardOptions = {},
 ): XLSX.WorkBook {
   const outputJobColumns = getDashboardJobColumns(jobColumns)
-  const dataRows = toExportRows(rows, outputJobColumns, startIndex)
-  const headers = Object.keys(dataRows[0])
-  const exportRows = [...dataRows, toSummaryRow(rows, outputJobColumns, headers)]
+  const headers = buildHeaders(outputJobColumns)
+  const colLetters = buildColumnLetters(headers.length)
+  const dataMatrixRows = toDataMatrixRows(rows, outputJobColumns, startIndex)
+  const summaryMatrixRow = toSummaryMatrixRow(rows, outputJobColumns)
+  const tableRows: CellValue[][] = [headers, ...dataMatrixRows, summaryMatrixRow]
+
   const columnCount = headers.length
   const halfCol = Math.max(1, Math.floor(columnCount / 2))
   const exportedAt = options.exportedAt ?? new Date()
@@ -419,14 +580,13 @@ export function createOrderStatusDashboardWorkbook(
   const sheetData: CellValue[][] = [
     titleRow,
     metaRow,
-    headers,
-    ...exportRows.map(row => headers.map(header => row[header] ?? '')),
+    ...tableRows,
   ]
 
   const worksheet = XLSX.utils.aoa_to_sheet(sheetData)
   const workbook = XLSX.utils.book_new()
 
-  applyExportStyles(worksheet, exportRows, headers)
+  applyExportStyles(worksheet, tableRows, headers, colLetters)
   XLSX.utils.book_append_sheet(workbook, worksheet, '订单现状')
 
   return workbook

@@ -83,7 +83,14 @@ export function filterJintanMonthlyReport(
 
 /** 按 上月结余 / 本月入库 / 本月出库 / 本月调整 / 月末结存 顺序合计 */
 export function sumJintanMonthlyReportRows(rows: JintanMonthlyReportRow[]) {
-  return JINTAN_MONTHLY_REPORT_QUANTITY_KEYS.map(key =>
-    rows.reduce((total, row) => total + row[key], 0),
-  )
+  const totals = [0, 0, 0, 0, 0]
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const row = rows[rowIndex]
+    totals[0] += row[JINTAN_MONTHLY_REPORT_QUANTITY_KEYS[0]]
+    totals[1] += row[JINTAN_MONTHLY_REPORT_QUANTITY_KEYS[1]]
+    totals[2] += row[JINTAN_MONTHLY_REPORT_QUANTITY_KEYS[2]]
+    totals[3] += row[JINTAN_MONTHLY_REPORT_QUANTITY_KEYS[3]]
+    totals[4] += row[JINTAN_MONTHLY_REPORT_QUANTITY_KEYS[4]]
+  }
+  return totals
 }

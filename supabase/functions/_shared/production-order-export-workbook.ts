@@ -1,4 +1,12 @@
 import XLSX from 'npm:xlsx-js-style@1.2.0'
+import {
+  applyCellNumberFormat,
+  autoFitColumnWidths,
+  formatChinaDateYmd,
+  getColumnLetter,
+  setRowHeight,
+  withStyleNumberFormat,
+} from './production-daily-report-excel-style.ts'
 
 export interface ProductionOrderExportEmployee {
   id?: string | null
@@ -6,6 +14,7 @@ export interface ProductionOrderExportEmployee {
   job_name?: string | null
   hourly_wage?: number | null
   coefficient?: number | null
+  is_external?: boolean | null
 }
 
 export interface ProductionOrderExportItem {
@@ -28,6 +37,7 @@ export interface ProductionOrderExportItem {
 
 export interface ProductionOrderForExportRecord {
   id: string
+  employee_id?: string | null
   created_at: string
   order_date: string
   work_hours?: number | null
@@ -66,7 +76,8 @@ const EXPORT_HEADERS = [
   '备注',
 ] as const
 
-const SUMMARY_SHEET_NAME = '汇总表'
+const INTERNAL_SUMMARY_SHEET_NAME = '汇总表-非外来'
+const EXTERNAL_SUMMARY_SHEET_NAME = '汇总表-外来'
 const SUMMARY_TITLE = '精加工车间员工工时汇总表'
 const SUMMARY_HEADERS = [
   '序号',
@@ -95,6 +106,15 @@ const SUMMARY_HOURLY_WAGE_COLUMN_INDEX = SUMMARY_HEADERS.indexOf('时薪')
 const SUMMARY_COEFFICIENT_COLUMN_INDEX = SUMMARY_HEADERS.indexOf('系数')
 const SUMMARY_SALARY_COLUMN_INDEX = SUMMARY_HEADERS.indexOf('工资')
 
+const SUMMARY_COL_LETTERS = Array.from(
+  { length: SUMMARY_HEADERS.length },
+  (_, col) => getColumnLetter(col),
+)
+const DETAIL_COL_LETTERS = Array.from(
+  { length: EXPORT_HEADERS.length },
+  (_, col) => getColumnLetter(col),
+)
+
 const ORDER_DATE_COLUMN_INDEX = EXPORT_HEADERS.indexOf('日期')
 const WORK_HOURS_COLUMN_INDEX = EXPORT_HEADERS.indexOf('出勤工时')
 const POSITIVE_QUALIFIED_HOURS_COLUMN_INDEX
@@ -105,6 +125,108 @@ const EFFICIENCY_COLUMN_INDEX = EXPORT_HEADERS.indexOf('工时效率')
 const SHIFT_COLUMN_INDEX = EXPORT_HEADERS.indexOf('班别')
 const REMARK_COLUMN_INDEX = EXPORT_HEADERS.indexOf('备注')
 
+const INVALID_EXCEL_SHEET_NAME_CHARS = /[:\\/?*[\]]/g
+const MAX_EXCEL_SHEET_NAME_LENGTH = 31
+
+const DETAIL_CENTER_ALIGNMENT = Object.freeze({
+  horizontal: 'center',
+  vertical: 'center',
+})
+
+const DETAIL_BODY_STYLE = Object.freeze({
+  font: Object.freeze({ name: '宋体', sz: 11 }),
+  alignment: DETAIL_CENTER_ALIGNMENT,
+})
+
+const DETAIL_HEADER_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: 'B7C9D6' }),
+})
+
+const DETAIL_HEADER_STYLE = Object.freeze({
+  font: Object.freeze({ bold: true, name: '宋体', sz: 11 }),
+  alignment: DETAIL_CENTER_ALIGNMENT,
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D9EAF7' }) }),
+  border: Object.freeze({
+    top: DETAIL_HEADER_BORDER_SIDE,
+    bottom: DETAIL_HEADER_BORDER_SIDE,
+    left: DETAIL_HEADER_BORDER_SIDE,
+    right: DETAIL_HEADER_BORDER_SIDE,
+  }),
+})
+
+const SUMMARY_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: '000000' }),
+})
+
+const SUMMARY_BORDER = Object.freeze({
+  top: SUMMARY_BORDER_SIDE,
+  bottom: SUMMARY_BORDER_SIDE,
+  left: SUMMARY_BORDER_SIDE,
+  right: SUMMARY_BORDER_SIDE,
+})
+
+const SUMMARY_TITLE_STYLE = Object.freeze({
+  alignment: DETAIL_CENTER_ALIGNMENT,
+  font: Object.freeze({ name: '宋体', sz: 14, bold: true }),
+  border: SUMMARY_BORDER,
+})
+
+const SUMMARY_HEADER_STYLE = Object.freeze({
+  alignment: DETAIL_CENTER_ALIGNMENT,
+  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D9EAF7' }) }),
+  border: SUMMARY_BORDER,
+})
+
+const SUMMARY_BODY_STYLE = Object.freeze({
+  alignment: DETAIL_CENTER_ALIGNMENT,
+  font: Object.freeze({ name: '宋体', sz: 11, bold: false }),
+  border: SUMMARY_BORDER,
+})
+
+const SUMMARY_TOTAL_STYLE = Object.freeze({
+  alignment: DETAIL_CENTER_ALIGNMENT,
+  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'FFF2CC' }) }),
+  border: SUMMARY_BORDER,
+})
+
+const SUMMARY_COLS = [
+  { wch: 8 },
+  { wch: 14 },
+  { wch: 14 },
+  { wch: 12 },
+  { wch: 12 },
+  { wch: 12 },
+  { wch: 12 },
+  { wch: 10 },
+  { wch: 10 },
+  { wch: 12 },
+  { wch: 18 },
+]
+
+interface EmployeeOrderEntry {
+  order: ProductionOrderForExportRecord
+  positiveQualifiedHours: number
+}
+
+interface EmployeeOrderGroup {
+  key: string
+  employeeName: string
+  jobName: string
+  hasJobName: boolean
+  hourlyWage: number | null
+  coefficient: number | null
+  isExternal: boolean
+  workHoursSum: number
+  positiveHoursSum: number
+  extraHoursSum: number
+  totalHoursSum: number
+  orders: EmployeeOrderEntry[]
+}
+
 function normalizeNumber(value: number | null | undefined) {
   return Number(value || 0)
 }
@@ -113,167 +235,99 @@ function roundToTwo(value: number) {
   return Number(value.toFixed(2))
 }
 
-function getTextDisplayWidth(text: string): number {
-  return text.split(/\r?\n/).reduce((maxWidth, line) => {
-    let width = 0
+function toUniqueExcelSheetName(
+  rawName: string | null | undefined,
+  usedNames: Set<string>,
+  fallback: string,
+): string {
+  const sanitized = String(rawName ?? '')
+    .replace(INVALID_EXCEL_SHEET_NAME_CHARS, '_')
+    .replace(/^'+|'+$/g, '')
+    .trim()
+  const baseName = sanitized || fallback
+  let candidate = baseName.slice(0, MAX_EXCEL_SHEET_NAME_LENGTH)
+  let suffixIndex = 2
 
-    for (let index = 0; index < line.length; index += 1) {
-      const code = line.charCodeAt(index)
+  while (usedNames.has(candidate.toLowerCase())) {
+    const suffix = `_${suffixIndex}`
+    candidate = `${baseName.slice(0, MAX_EXCEL_SHEET_NAME_LENGTH - suffix.length)}${suffix}`
+    suffixIndex += 1
+  }
 
-      if (
-        (code >= 0x4E00 && code <= 0x9FFF)
-        || (code >= 0x3400 && code <= 0x4DBF)
-        || (code >= 0xF900 && code <= 0xFAFF)
-        || (code >= 0x3000 && code <= 0x303F)
-        || (code >= 0xFF00 && code <= 0xFFEF)
-      ) {
-        width += 2
+  usedNames.add(candidate.toLowerCase())
+  return candidate
+}
+
+function getOrderPositiveQualifiedHours(order: ProductionOrderForExportRecord) {
+  let sum = 0
+  for (let index = 0; index < order.items.length; index += 1) {
+    sum += normalizeNumber(order.items[index].qualified_hours)
+  }
+  return roundToTwo(sum)
+}
+
+function buildEmployeeGroups(
+  orders: ProductionOrderForExportRecord[],
+): EmployeeOrderGroup[] {
+  const groupMap = new Map<string, EmployeeOrderGroup>()
+
+  for (let index = 0; index < orders.length; index += 1) {
+    const order = orders[index]
+    const employee = order.employee
+    const employeeName = employee?.name || '未分配员工'
+    const employeeId = employee?.id || order.employee_id || ''
+    const groupKey = employeeId || `name:${employeeName}`
+    const positiveQualifiedHours = getOrderPositiveQualifiedHours(order)
+
+    let group = groupMap.get(groupKey)
+    if (!group) {
+      group = {
+        key: groupKey,
+        employeeName,
+        jobName: '',
+        hasJobName: false,
+        hourlyWage: null,
+        coefficient: null,
+        isExternal: false,
+        workHoursSum: 0,
+        positiveHoursSum: 0,
+        extraHoursSum: 0,
+        totalHoursSum: 0,
+        orders: [],
       }
-      else {
-        width += 1
-      }
+      groupMap.set(groupKey, group)
     }
 
-    return Math.max(maxWidth, width)
-  }, 0)
-}
-
-function autoFitColumnWidths(
-  ws: XLSX.WorkSheet,
-  data: Array<Array<string | number | null | undefined>>,
-  minWidth = 8,
-  maxWidth = 60,
-) {
-  if (!data || data.length === 0)
-    return
-
-  const colCount = data[0].length
-  const colWidths: { wch: number, wpx: number }[] = []
-
-  for (let col = 0; col < colCount; col += 1) {
-    let maxLen = minWidth
-
-    for (let row = 0; row < data.length; row += 1) {
-      const cell = data[row][col]
-
-      if (cell !== null && cell !== undefined) {
-        const len = getTextDisplayWidth(String(cell))
-        if (len > maxLen) {
-          maxLen = len
-        }
-      }
+    if (!group.jobName && employee?.job_name) {
+      group.jobName = employee.job_name
+      group.hasJobName = Boolean(employee.job_name.trim())
     }
 
-    const width = Math.min(Math.max(maxLen + 4, minWidth), maxWidth)
-    colWidths.push({
-      wch: width,
-      wpx: Math.round(width * 8 + 12),
-    })
-  }
-
-  ws['!cols'] = colWidths
-}
-
-function setRowHeight(ws: XLSX.WorkSheet, rowHeight: number, rowCount: number) {
-  const rows: { hpt?: number, hpx?: number }[] = []
-
-  for (let index = 0; index < rowCount; index += 1) {
-    rows.push({ hpt: rowHeight, hpx: rowHeight })
-  }
-
-  ws['!rows'] = rows
-}
-
-function columnIndexToLetter(index: number): string {
-  let letter = ''
-
-  while (index >= 0) {
-    letter = String.fromCharCode((index % 26) + 65) + letter
-    index = Math.floor(index / 26) - 1
-  }
-
-  return letter
-}
-
-function centerAllCells(ws: XLSX.WorkSheet, data: Array<Array<unknown>>) {
-  if (!data || data.length === 0)
-    return
-
-  const rowCount = data.length
-  const colCount = data[0].length
-
-  for (let row = 0; row < rowCount; row += 1) {
-    for (let col = 0; col < colCount; col += 1) {
-      const cellRef = `${columnIndexToLetter(col)}${row + 1}`
-
-      if (!ws[cellRef]) {
-        ws[cellRef] = { v: '' }
-      }
-
-      ws[cellRef].s = {
-        ...(ws[cellRef].s || {}),
-        font: {
-          ...(ws[cellRef].s?.font || {}),
-          name: '宋体',
-          sz: 11,
-        },
-        alignment: {
-          ...(ws[cellRef].s?.alignment || {}),
-          horizontal: 'center',
-          vertical: 'center',
-        },
-      }
+    if (group.hourlyWage == null && employee?.hourly_wage != null) {
+      group.hourlyWage = roundToTwo(normalizeNumber(employee.hourly_wage))
     }
-  }
-}
 
-function getEmployeeJobName(orders: ProductionOrderForExportRecord[]) {
-  return (
-    orders.find(order => order.employee?.job_name)?.employee?.job_name || ''
-  )
-}
+    if (group.coefficient == null && employee?.coefficient != null) {
+      group.coefficient = roundToTwo(Number(employee.coefficient))
+    }
 
-function getEmployeeHourlyWage(orders: ProductionOrderForExportRecord[]) {
-  return roundToTwo(
-    normalizeNumber(
-      orders.find(order => order.employee?.hourly_wage != null)?.employee?.hourly_wage,
-    ),
-  )
-}
+    if (employee?.is_external === true) {
+      group.isExternal = true
+    }
 
-function getEmployeeCoefficient(orders: ProductionOrderForExportRecord[]) {
-  const value = orders.find(order => order.employee?.coefficient != null)
-    ?.employee
-    ?.coefficient
-
-  return roundToTwo(value == null ? 1 : Number(value))
-}
-
-function compareEmployeeGroupsByMissingJobFirst(
-  [, leftOrders]: [string, ProductionOrderForExportRecord[]],
-  [, rightOrders]: [string, ProductionOrderForExportRecord[]],
-) {
-  const leftHasJobName = Boolean(getEmployeeJobName(leftOrders).trim())
-  const rightHasJobName = Boolean(getEmployeeJobName(rightOrders).trim())
-
-  if (leftHasJobName === rightHasJobName) {
-    return 0
+    group.workHoursSum += normalizeNumber(order.work_hours)
+    group.positiveHoursSum += positiveQualifiedHours
+    group.extraHoursSum += normalizeNumber(order.extra_qualified_hours)
+    group.totalHoursSum += normalizeNumber(order.total_qualified_hours)
+    group.orders.push({ order, positiveQualifiedHours })
   }
 
-  return leftHasJobName ? 1 : -1
-}
-
-function getExcelColumnName(columnIndex: number) {
-  let dividend = columnIndex + 1
-  let columnName = ''
-
-  while (dividend > 0) {
-    const modulo = (dividend - 1) % 26
-    columnName = String.fromCharCode(65 + modulo) + columnName
-    dividend = Math.floor((dividend - modulo) / 26)
-  }
-
-  return columnName
+  return Array.from(groupMap.values()).sort((left, right) => {
+    if (left.hasJobName === right.hasJobName) {
+      return 0
+    }
+    return left.hasJobName ? 1 : -1
+  })
 }
 
 function setFormulaCell(
@@ -283,7 +337,7 @@ function setFormulaCell(
   formula: string,
   numberFormat = '0.00',
 ) {
-  const cellRef = XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex })
+  const cellRef = `${SUMMARY_COL_LETTERS[columnIndex]}${rowIndex + 1}`
 
   worksheet[cellRef] = {
     t: 'n',
@@ -297,6 +351,9 @@ function applySummarySheetFormulas(
   employeeCount: number,
 ) {
   const dataStartRowIndex = 2
+  const totalHoursColumn = SUMMARY_COL_LETTERS[SUMMARY_TOTAL_HOURS_COLUMN_INDEX]
+  const hourlyWageColumn = SUMMARY_COL_LETTERS[SUMMARY_HOURLY_WAGE_COLUMN_INDEX]
+  const coefficientColumn = SUMMARY_COL_LETTERS[SUMMARY_COEFFICIENT_COLUMN_INDEX]
 
   for (
     let rowIndex = dataStartRowIndex;
@@ -304,15 +361,6 @@ function applySummarySheetFormulas(
     rowIndex += 1
   ) {
     const excelRowNumber = rowIndex + 1
-    const totalHoursColumn = getExcelColumnName(
-      SUMMARY_TOTAL_HOURS_COLUMN_INDEX,
-    )
-    const hourlyWageColumn = getExcelColumnName(
-      SUMMARY_HOURLY_WAGE_COLUMN_INDEX,
-    )
-    const coefficientColumn = getExcelColumnName(
-      SUMMARY_COEFFICIENT_COLUMN_INDEX,
-    )
 
     setFormulaCell(
       worksheet,
@@ -322,13 +370,13 @@ function applySummarySheetFormulas(
     )
   }
 
-  const totalRowIndex = dataStartRowIndex + employeeCount
-  const dataStartExcelRow = dataStartRowIndex + 1
-  const dataEndExcelRow = dataStartRowIndex + employeeCount
-
   if (employeeCount === 0) {
     return
   }
+
+  const totalRowIndex = dataStartRowIndex + employeeCount
+  const dataStartExcelRow = dataStartRowIndex + 1
+  const dataEndExcelRow = dataStartRowIndex + employeeCount
 
   ;[
     SUMMARY_WORK_HOURS_COLUMN_INDEX,
@@ -337,7 +385,7 @@ function applySummarySheetFormulas(
     SUMMARY_TOTAL_HOURS_COLUMN_INDEX,
     SUMMARY_SALARY_COLUMN_INDEX,
   ].forEach((columnIndex) => {
-    const excelColumnName = getExcelColumnName(columnIndex)
+    const excelColumnName = SUMMARY_COL_LETTERS[columnIndex]
 
     setFormulaCell(
       worksheet,
@@ -346,14 +394,6 @@ function applySummarySheetFormulas(
       `SUM(${excelColumnName}${dataStartExcelRow}:${excelColumnName}${dataEndExcelRow})`,
     )
   })
-}
-
-function getOrderPositiveQualifiedHours(order: ProductionOrderForExportRecord) {
-  return Number(
-    order.items
-      .reduce((total, item) => total + normalizeNumber(item.qualified_hours), 0)
-      .toFixed(2),
-  )
 }
 
 function buildExportRow(
@@ -393,8 +433,10 @@ function buildExportRow(
   ]
 }
 
-function buildEmptyExportRow(order: ProductionOrderForExportRecord): ExportRow {
-  const positiveQualifiedHours = getOrderPositiveQualifiedHours(order)
+function buildEmptyExportRow(
+  order: ProductionOrderForExportRecord,
+  positiveQualifiedHours: number,
+): ExportRow {
   const efficiency
     = order.efficiency === null || order.efficiency === undefined
       ? ''
@@ -435,16 +477,16 @@ function shouldMergeOrderRemark(rows: ExportRow[]) {
 }
 
 function buildOrderSheetRows(
-  order: ProductionOrderForExportRecord,
+  entry: EmployeeOrderEntry,
   startRowIndex: number,
 ) {
-  const positiveQualifiedHours = getOrderPositiveQualifiedHours(order)
+  const { order, positiveQualifiedHours } = entry
   const rawRows
     = order.items.length > 0
       ? order.items.map(item =>
           buildExportRow(order, item, positiveQualifiedHours),
         )
-      : [buildEmptyExportRow(order)]
+      : [buildEmptyExportRow(order, positiveQualifiedHours)]
   const mergeRemark = shouldMergeOrderRemark(rawRows)
 
   const rows = rawRows.map((row, index) => {
@@ -516,63 +558,23 @@ function buildOrderSheetRows(
   return { rows, merges }
 }
 
-function sanitizeSheetName(name: string, index: number) {
-  const normalized = (name || `员工${index + 1}`)
-    .replaceAll('[', ' ')
-    .replaceAll(']', ' ')
-    .replace(/[\\/?*:]/g, ' ')
-    .trim()
-
-  return (normalized || `员工${index + 1}`).slice(0, 31)
-}
-
-function buildSummarySheetRows(
-  employeeGroups: Array<[string, ProductionOrderForExportRecord[]]>,
-) {
+function buildSummarySheetRows(groups: EmployeeOrderGroup[]) {
   const rows: Array<Array<string | number | null | undefined>> = [
     [SUMMARY_TITLE],
     [...SUMMARY_HEADERS],
   ]
 
-  employeeGroups.forEach(([employeeName, employeeOrders], index) => {
-    const jobName = getEmployeeJobName(employeeOrders)
-    const hourlyWage = getEmployeeHourlyWage(employeeOrders)
-    const coefficient = getEmployeeCoefficient(employeeOrders)
-    const workHours = roundToTwo(
-      employeeOrders.reduce(
-        (total, order) => total + normalizeNumber(order.work_hours),
-        0,
-      ),
-    )
-    const positiveHours = roundToTwo(
-      employeeOrders.reduce(
-        (total, order) => total + getOrderPositiveQualifiedHours(order),
-        0,
-      ),
-    )
-    const extraHours = roundToTwo(
-      employeeOrders.reduce(
-        (total, order) => total + normalizeNumber(order.extra_qualified_hours),
-        0,
-      ),
-    )
-    const totalHours = roundToTwo(
-      employeeOrders.reduce(
-        (total, order) => total + normalizeNumber(order.total_qualified_hours),
-        0,
-      ),
-    )
-
+  groups.forEach((group, index) => {
     const row: SummaryRow = [
       index + 1,
-      employeeName,
-      jobName,
-      workHours,
-      positiveHours,
-      extraHours,
-      totalHours,
-      hourlyWage,
-      coefficient,
+      group.employeeName,
+      group.jobName,
+      roundToTwo(group.workHoursSum),
+      roundToTwo(group.positiveHoursSum),
+      roundToTwo(group.extraHoursSum),
+      roundToTwo(group.totalHoursSum),
+      group.hourlyWage ?? 0,
+      group.coefficient ?? 1,
       0,
       '',
     ]
@@ -590,34 +592,30 @@ function applySheetStyles(
   rows: Array<Array<string | number | null | undefined>>,
 ) {
   autoFitColumnWidths(worksheet, rows)
-  centerAllCells(worksheet, rows)
   setRowHeight(worksheet, 22, rows.length)
 
-  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1')
+  const colCount = EXPORT_HEADERS.length
+  const rowCount = rows.length
 
-  for (let column = range.s.c; column <= range.e.c; column += 1) {
-    const headerCellRef = XLSX.utils.encode_cell({ r: 0, c: column })
-    if (!worksheet[headerCellRef]) {
-      continue
-    }
+  for (let row = 0; row < rowCount; row += 1) {
+    const rowSuffix = row + 1
+    const baseStyle = row === 0 ? DETAIL_HEADER_STYLE : DETAIL_BODY_STYLE
 
-    worksheet[headerCellRef].s = {
-      ...(worksheet[headerCellRef].s || {}),
-      font: {
-        ...(worksheet[headerCellRef].s?.font || {}),
-        bold: true,
-        name: '宋体',
-        sz: 11,
-      },
-      fill: {
-        fgColor: { rgb: 'D9EAF7' },
-      },
-      border: {
-        top: { style: 'thin', color: { rgb: 'B7C9D6' } },
-        bottom: { style: 'thin', color: { rgb: 'B7C9D6' } },
-        left: { style: 'thin', color: { rgb: 'B7C9D6' } },
-        right: { style: 'thin', color: { rgb: 'B7C9D6' } },
-      },
+    for (let col = 0; col < colCount; col += 1) {
+      const cellRef = `${DETAIL_COL_LETTERS[col]}${rowSuffix}`
+      let cell = worksheet[cellRef]
+      if (!cell) {
+        cell = { v: '' }
+        worksheet[cellRef] = cell
+      }
+
+      if (row > 0 && col === TOTAL_HOURS_COLUMN_INDEX) {
+        cell.z = '0.000000000'
+        cell.s = withStyleNumberFormat(baseStyle, '0.000000000')
+      }
+      else {
+        cell.s = baseStyle
+      }
     }
   }
 
@@ -628,74 +626,40 @@ function applySummarySheetStyles(
   worksheet: XLSX.WorkSheet,
   rows: Array<Array<string | number | null | undefined>>,
 ) {
-  centerAllCells(worksheet, rows)
-  setRowHeight(worksheet, 22, rows.length)
   worksheet['!rows'] = rows.map((_, index) => ({ hpt: index === 0 ? 26 : 22 }))
-  worksheet['!cols'] = [
-    { wch: 8 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 10 },
-    { wch: 10 },
-    { wch: 12 },
-    { wch: 18 },
-  ]
+  worksheet['!cols'] = SUMMARY_COLS
 
-  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1')
+  const rowCount = rows.length
+  const colCount = SUMMARY_HEADERS.length
+  const lastRowIndex = rowCount - 1
 
-  for (let row = range.s.r; row <= range.e.r; row += 1) {
-    for (let column = range.s.c; column <= range.e.c; column += 1) {
-      const cellRef = XLSX.utils.encode_cell({ r: row, c: column })
-      if (!worksheet[cellRef]) {
-        continue
+  for (let row = 0; row < rowCount; row += 1) {
+    const rowSuffix = row + 1
+    let rowBaseStyle: Record<string, unknown> = SUMMARY_BODY_STYLE
+    if (row === 0) {
+      rowBaseStyle = SUMMARY_TITLE_STYLE
+    }
+    else if (row === 1) {
+      rowBaseStyle = SUMMARY_HEADER_STYLE
+    }
+    else if (row === lastRowIndex) {
+      rowBaseStyle = SUMMARY_TOTAL_STYLE
+    }
+
+    for (let column = 0; column < colCount; column += 1) {
+      const cellRef = `${SUMMARY_COL_LETTERS[column]}${rowSuffix}`
+      let cell = worksheet[cellRef]
+      if (!cell) {
+        cell = { v: '' }
+        worksheet[cellRef] = cell
       }
 
-      worksheet[cellRef].s = {
-        ...(worksheet[cellRef].s || {}),
-        alignment: {
-          horizontal: 'center',
-          vertical: 'center',
-        },
-        font: {
-          ...(worksheet[cellRef].s?.font || {}),
-          name: '宋体',
-          sz: row === 0 ? 14 : 11,
-          bold: row <= 1,
-        },
-        border: {
-          top: { style: 'thin', color: { rgb: '000000' } },
-          bottom: { style: 'thin', color: { rgb: '000000' } },
-          left: { style: 'thin', color: { rgb: '000000' } },
-          right: { style: 'thin', color: { rgb: '000000' } },
-        },
+      if (cell.z) {
+        applyCellNumberFormat(cell, String(cell.z))
+        cell.s = withStyleNumberFormat(rowBaseStyle, String(cell.z))
       }
-
-      if (row === 1) {
-        worksheet[cellRef].s = {
-          ...(worksheet[cellRef].s || {}),
-          fill: {
-            fgColor: { rgb: 'D9EAF7' },
-          },
-        }
-      }
-
-      if (row === rows.length - 1) {
-        worksheet[cellRef].s = {
-          ...(worksheet[cellRef].s || {}),
-          fill: {
-            fgColor: { rgb: 'FFF2CC' },
-          },
-          font: {
-            ...(worksheet[cellRef].s?.font || {}),
-            name: '宋体',
-            sz: 11,
-            bold: true,
-          },
-        }
+      else {
+        cell.s = rowBaseStyle
       }
     }
   }
@@ -703,27 +667,15 @@ function applySummarySheetStyles(
   worksheet['!freeze'] = { xSplit: 0, ySplit: 2 }
 }
 
-function createProductionOrderWorkbook(
-  orders: ProductionOrderForExportRecord[],
+function appendSummarySheet(
+  workbook: XLSX.WorkBook,
+  sheetName: string,
+  groups: EmployeeOrderGroup[],
 ) {
-  const workbook = XLSX.utils.book_new()
-  const employeeGroups = new Map<string, ProductionOrderForExportRecord[]>()
-
-  orders.forEach((order) => {
-    const employeeName = order.employee?.name || '未分配员工'
-    const employeeOrders = employeeGroups.get(employeeName) || []
-
-    employeeOrders.push(order)
-    employeeGroups.set(employeeName, employeeOrders)
-  })
-
-  const employeeGroupEntries = Array.from(employeeGroups.entries()).sort(
-    compareEmployeeGroupsByMissingJobFirst,
-  )
-  const summaryRows = buildSummarySheetRows(employeeGroupEntries)
+  const summaryRows = buildSummarySheetRows(groups)
   const summaryWorksheet = XLSX.utils.aoa_to_sheet(summaryRows)
 
-  applySummarySheetFormulas(summaryWorksheet, employeeGroupEntries.length)
+  applySummarySheetFormulas(summaryWorksheet, groups.length)
 
   summaryWorksheet['!merges'] = [
     {
@@ -737,17 +689,44 @@ function createProductionOrderWorkbook(
   ]
 
   applySummarySheetStyles(summaryWorksheet, summaryRows)
-  XLSX.utils.book_append_sheet(workbook, summaryWorksheet, SUMMARY_SHEET_NAME)
+  XLSX.utils.book_append_sheet(workbook, summaryWorksheet, sheetName)
+}
 
-  employeeGroupEntries.forEach(([employeeName, employeeOrders], index) => {
+function createProductionOrderWorkbook(
+  orders: ProductionOrderForExportRecord[],
+) {
+  const workbook = XLSX.utils.book_new()
+  const employeeGroups = buildEmployeeGroups(orders)
+  const internalGroups: EmployeeOrderGroup[] = []
+  const externalGroups: EmployeeOrderGroup[] = []
+
+  for (let index = 0; index < employeeGroups.length; index += 1) {
+    const group = employeeGroups[index]
+    if (group.isExternal) {
+      externalGroups.push(group)
+    }
+    else {
+      internalGroups.push(group)
+    }
+  }
+
+  appendSummarySheet(workbook, INTERNAL_SUMMARY_SHEET_NAME, internalGroups)
+  appendSummarySheet(workbook, EXTERNAL_SUMMARY_SHEET_NAME, externalGroups)
+
+  const usedSheetNames = new Set<string>([
+    INTERNAL_SUMMARY_SHEET_NAME.toLowerCase(),
+    EXTERNAL_SUMMARY_SHEET_NAME.toLowerCase(),
+  ])
+
+  employeeGroups.forEach((group, index) => {
     const sheetRows: Array<Array<string | number | null | undefined>> = [
       [...EXPORT_HEADERS],
     ]
     const merges: NonNullable<XLSX.WorkSheet['!merges']> = []
 
-    employeeOrders.forEach((order) => {
+    group.orders.forEach((entry) => {
       const { rows, merges: orderMerges } = buildOrderSheetRows(
-        order,
+        entry,
         sheetRows.length,
       )
 
@@ -761,22 +740,15 @@ function createProductionOrderWorkbook(
       worksheet['!merges'] = merges
     }
 
-    for (let rowIndex = 1; rowIndex < sheetRows.length; rowIndex += 1) {
-      const cellRef = XLSX.utils.encode_cell({
-        r: rowIndex,
-        c: TOTAL_HOURS_COLUMN_INDEX,
-      })
-
-      if (worksheet[cellRef]) {
-        worksheet[cellRef].z = '0.000000000'
-      }
-    }
-
     applySheetStyles(worksheet, sheetRows)
     XLSX.utils.book_append_sheet(
       workbook,
       worksheet,
-      sanitizeSheetName(employeeName, index),
+      toUniqueExcelSheetName(
+        group.employeeName,
+        usedSheetNames,
+        `员工${index + 1}`,
+      ),
     )
   })
   ;(
@@ -793,7 +765,7 @@ function createProductionOrderWorkbook(
 }
 
 export function getProductionOrderExportFilename() {
-  return `生产工单导出_${new Date().toISOString().slice(0, 10)}.xlsx`
+  return `生产工单导出_${formatChinaDateYmd()}.xlsx`
 }
 
 export function buildProductionOrderExcelBuffer(

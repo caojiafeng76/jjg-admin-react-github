@@ -1,10 +1,13 @@
 import type { ProductionDailyReportRow } from '@/services/apiProductionDailyReport'
 
 import {
+  applyCellNumberFormat,
   autoFitColumnWidths,
   centerAllCells,
   EXCEL_WRITE_OPTIONS,
+  formatLocalDateYmd,
   setRowHeight,
+  withStyleNumberFormat,
 } from '@utils/excelStyleUtils'
 import XLSX from 'xlsx-js-style'
 import {
@@ -101,12 +104,65 @@ function buildWorksheetData(rows: ProductionDailyReportRow[]) {
   ]
 }
 
+const TITLE_STYLE = Object.freeze({
+  font: Object.freeze({ bold: true, name: '宋体', sz: 14 }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'FFFFFF' }) }),
+})
+
+const HEADER_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: 'B7C9D6' }),
+})
+
+const HEADER_STYLE = Object.freeze({
+  font: Object.freeze({ bold: true, name: '宋体', sz: 11 }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D9EAF7' }) }),
+  border: Object.freeze({
+    top: HEADER_BORDER_SIDE,
+    bottom: HEADER_BORDER_SIDE,
+    left: HEADER_BORDER_SIDE,
+    right: HEADER_BORDER_SIDE,
+  }),
+})
+
+const SUMMARY_BORDER_SIDE = Object.freeze({
+  style: 'thin',
+  color: Object.freeze({ rgb: 'D6B656' }),
+})
+
+const SUMMARY_ROW_STYLE = Object.freeze({
+  font: Object.freeze({ bold: true, name: '宋体', sz: 11 }),
+  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
+  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'FFF2CC' }) }),
+  border: Object.freeze({
+    top: SUMMARY_BORDER_SIDE,
+    bottom: SUMMARY_BORDER_SIDE,
+    left: SUMMARY_BORDER_SIDE,
+    right: SUMMARY_BORDER_SIDE,
+  }),
+})
+
+const WEIGHT_COLUMN_INDEXES = [
+  RAW_MATERIAL_DEFECT_WEIGHT_COLUMN_INDEX,
+  PROCESSING_DEFECT_WEIGHT_COLUMN_INDEX,
+  OUTSOURCE_DEFECT_WEIGHT_COLUMN_INDEX,
+  SETUP_DEFECT_WEIGHT_COLUMN_INDEX,
+] as const
+
+const TWO_DECIMAL_SUMMARY_COLUMNS = new Set<number>([
+  WORK_HOURS_COLUMN_INDEX,
+  ...WEIGHT_COLUMN_INDEXES,
+])
+
 function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
   const worksheetData = buildWorksheetData(rows)
   const firstDataRow = 3
   const lastDataRow = rows.length + 2
   const summaryRowIndex = worksheetData.length + 1
-  const numericColumnIndexes = [
+  const hasDataRows = rows.length > 0
+  const numericColumnIndexSet = new Set<number>([
     WORK_HOURS_COLUMN_INDEX,
     INCOMING_QUALIFIED_COUNT_COLUMN_INDEX,
     QUALIFIED_COUNT_COLUMN_INDEX,
@@ -115,11 +171,9 @@ function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
     PROCESSING_DEFECT_COUNT_COLUMN_INDEX,
     OUTSOURCE_DEFECT_COUNT_COLUMN_INDEX,
     SETUP_DEFECT_COUNT_COLUMN_INDEX,
-    RAW_MATERIAL_DEFECT_WEIGHT_COLUMN_INDEX,
-    PROCESSING_DEFECT_WEIGHT_COLUMN_INDEX,
-    OUTSOURCE_DEFECT_WEIGHT_COLUMN_INDEX,
-    SETUP_DEFECT_WEIGHT_COLUMN_INDEX,
-  ]
+    ...WEIGHT_COLUMN_INDEXES,
+  ])
+  const numericColumnIndexes = Array.from(numericColumnIndexSet)
   const summaryRow = REPORT_HEADERS.map((_header, columnIndex) =>
     columnIndex === 0 ? '汇总' : '',
   )
@@ -142,20 +196,21 @@ function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
       r: summaryRowIndex - 1,
       c: columnIndex,
     })
+    const numFmt = TWO_DECIMAL_SUMMARY_COLUMNS.has(columnIndex) ? '0.00' : '0'
 
-    worksheet[cellRef] = {
-      t: 'n',
-      f: `SUM(${columnLetter}${firstDataRow}:${columnLetter}${lastDataRow})`,
-      z:
-        columnIndex === WORK_HOURS_COLUMN_INDEX
-        || columnIndex === RAW_MATERIAL_DEFECT_WEIGHT_COLUMN_INDEX
-        || columnIndex === PROCESSING_DEFECT_WEIGHT_COLUMN_INDEX
-        || columnIndex === OUTSOURCE_DEFECT_WEIGHT_COLUMN_INDEX
-        || columnIndex === SETUP_DEFECT_WEIGHT_COLUMN_INDEX
-          ? '0.00'
-          : '0',
-      s: worksheet[cellRef]?.s,
-    }
+    worksheet[cellRef] = hasDataRows
+      ? {
+          t: 'n',
+          f: `SUM(${columnLetter}${firstDataRow}:${columnLetter}${lastDataRow})`,
+          z: numFmt,
+          s: worksheet[cellRef]?.s,
+        }
+      : {
+          t: 'n',
+          v: 0,
+          z: numFmt,
+          s: worksheet[cellRef]?.s,
+        }
   })
 
   const qualifiedRateCellRef = XLSX.utils.encode_cell({
@@ -169,12 +224,19 @@ function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
     QUALIFIED_COUNT_COLUMN_INDEX,
   )
 
-  worksheet[qualifiedRateCellRef] = {
-    t: 'n',
-    f: `IFERROR(${qualifiedCountColumnLetter}${summaryRowIndex}/${incomingQualifiedCountColumnLetter}${summaryRowIndex},0)`,
-    z: '0.00%',
-    s: worksheet[qualifiedRateCellRef]?.s,
-  }
+  worksheet[qualifiedRateCellRef] = hasDataRows
+    ? {
+        t: 'n',
+        f: `IFERROR(${qualifiedCountColumnLetter}${summaryRowIndex}/${incomingQualifiedCountColumnLetter}${summaryRowIndex},0)`,
+        z: '0.00%',
+        s: worksheet[qualifiedRateCellRef]?.s,
+      }
+    : {
+        t: 'n',
+        v: 0,
+        z: '0.00%',
+        s: worksheet[qualifiedRateCellRef]?.s,
+      }
 
   autoFitColumnWidths(worksheet, worksheetData)
   centerAllCells(worksheet, worksheetData)
@@ -184,86 +246,45 @@ function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
   const titleCellRef = XLSX.utils.encode_cell({ r: 0, c: 0 })
 
   if (worksheet[titleCellRef]) {
-    worksheet[titleCellRef].s = {
-      ...(worksheet[titleCellRef].s || {}),
-      font: {
-        ...(worksheet[titleCellRef].s?.font || {}),
-        bold: true,
-        name: '宋体',
-        sz: 14,
-      },
-      alignment: {
-        ...(worksheet[titleCellRef].s?.alignment || {}),
-        horizontal: 'center',
-        vertical: 'center',
-      },
-      fill: {
-        fgColor: { rgb: 'FFFFFF' },
-      },
-    }
+    worksheet[titleCellRef].s = TITLE_STYLE
   }
 
   for (let column = range.s.c; column <= range.e.c; column += 1) {
-    const cellRef = XLSX.utils.encode_cell({ r: 1, c: column })
-
-    if (worksheet[cellRef]) {
-      worksheet[cellRef].s = {
-        ...(worksheet[cellRef].s || {}),
-        font: {
-          ...(worksheet[cellRef].s?.font || {}),
-          bold: true,
-          name: '宋体',
-          sz: 11,
-        },
-        fill: {
-          fgColor: { rgb: 'D9EAF7' },
-        },
-        border: {
-          top: { style: 'thin', color: { rgb: 'B7C9D6' } },
-          bottom: { style: 'thin', color: { rgb: 'B7C9D6' } },
-          left: { style: 'thin', color: { rgb: 'B7C9D6' } },
-          right: { style: 'thin', color: { rgb: 'B7C9D6' } },
-        },
-      }
+    const headerRef = XLSX.utils.encode_cell({ r: 1, c: column })
+    if (worksheet[headerRef]) {
+      worksheet[headerRef].s = HEADER_STYLE
     }
-  }
 
-  for (let column = range.s.c; column <= range.e.c; column += 1) {
-    const cellRef = XLSX.utils.encode_cell({
+    const summaryRef = XLSX.utils.encode_cell({
       r: summaryRowIndex - 1,
       c: column,
     })
-
-    if (worksheet[cellRef]) {
-      worksheet[cellRef].s = {
-        ...(worksheet[cellRef].s || {}),
-        font: {
-          ...(worksheet[cellRef].s?.font || {}),
-          bold: true,
-          name: '宋体',
-          sz: 11,
-        },
-        fill: {
-          fgColor: { rgb: 'FFF2CC' },
-        },
-        border: {
-          top: { style: 'thin', color: { rgb: 'D6B656' } },
-          bottom: { style: 'thin', color: { rgb: 'D6B656' } },
-          left: { style: 'thin', color: { rgb: 'D6B656' } },
-          right: { style: 'thin', color: { rgb: 'D6B656' } },
-        },
+    if (worksheet[summaryRef]) {
+      if (column === QUALIFIED_RATE_COLUMN_INDEX) {
+        worksheet[summaryRef].s = withStyleNumberFormat(SUMMARY_ROW_STYLE, '0.00%')
+      }
+      else if (TWO_DECIMAL_SUMMARY_COLUMNS.has(column)) {
+        worksheet[summaryRef].s = withStyleNumberFormat(SUMMARY_ROW_STYLE, '0.00')
+      }
+      else if (numericColumnIndexSet.has(column)) {
+        worksheet[summaryRef].s = withStyleNumberFormat(SUMMARY_ROW_STYLE, '0')
+      }
+      else {
+        worksheet[summaryRef].s = SUMMARY_ROW_STYLE
       }
     }
   }
 
   for (let rowIndex = 2; rowIndex < summaryRowIndex - 1; rowIndex += 1) {
-    const cellRef = XLSX.utils.encode_cell({
+    const rateCellRef = XLSX.utils.encode_cell({
       r: rowIndex,
       c: QUALIFIED_RATE_COLUMN_INDEX,
     })
+    applyCellNumberFormat(worksheet[rateCellRef], '0.00%')
 
-    if (worksheet[cellRef]) {
-      worksheet[cellRef].z = '0.00%'
+    for (const weightCol of WEIGHT_COLUMN_INDEXES) {
+      const weightCellRef = XLSX.utils.encode_cell({ r: rowIndex, c: weightCol })
+      applyCellNumberFormat(worksheet[weightCellRef], '0.00')
     }
   }
 
@@ -294,7 +315,7 @@ function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
 }
 
 export function getProductionDailyReportExportFilename() {
-  return `生产日报表_${new Date().toISOString().slice(0, 10)}.xlsx`
+  return `生产日报表_${formatLocalDateYmd()}.xlsx`
 }
 
 export function buildProductionDailyReportExcelBuffer(

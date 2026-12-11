@@ -1,7 +1,10 @@
 import type { StandardTime } from '@/services/apiStandardTimes'
 
 import * as XLSX from 'xlsx-js-style'
-import { EXCEL_WRITE_OPTIONS } from '@/utils/excelStyleUtils'
+import {
+  EXCEL_WRITE_OPTIONS,
+  formatLocalDateYmd,
+} from '@/utils/excelStyleUtils'
 
 const EXPORT_TITLE = '精加工产品成本核算表'
 
@@ -289,7 +292,7 @@ export function createCostAccountingWorkbook(
 }
 
 export function getCostAccountingExportFilename(): string {
-  return `成本核算导出_${new Date().toISOString().slice(0, 10)}.xlsx`
+  return `成本核算导出_${formatLocalDateYmd()}.xlsx`
 }
 
 export function buildCostAccountingExcelBuffer(

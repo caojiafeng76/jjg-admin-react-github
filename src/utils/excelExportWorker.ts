@@ -11,9 +11,13 @@ import type {
   OrderStatusDashboardItem,
   OrderStatusJobColumn,
 } from '@/services/apiOrderStatusDashboard'
-import type { ProductionDailyReportRow } from '@/services/apiProductionDailyReport'
+import type { PackagingWorkOrder } from '@/services/apiPackagingWorkOrders'
+import type {
+  ProductionDailyReportRow,
+} from '@/services/apiProductionDailyReport'
 import type { ProductionOrderForExport } from '@/services/apiProductionOrders'
 import type { ProductionSchedulingOrder } from '@/services/apiProductionScheduling'
+import type { QualityIssueRecord } from '@/services/apiQualityIssueRecords'
 import type { StandardTime } from '@/services/apiStandardTimes'
 import type { YoumaiFinishedGoodsStockOut } from '@/services/apiYoumaiFinishedGoodsStockOut'
 
@@ -23,6 +27,11 @@ export interface OrderStatusDashboardExportWorkerOptions {
 }
 
 export interface AttendanceLateEarlyDateRange {
+  startDate?: string
+  endDate?: string
+}
+
+export interface PackagingWorkOrdersExportSearchParams {
   startDate?: string
   endDate?: string
 }
@@ -63,6 +72,15 @@ export type ExcelExportWorkerRequest
       kind: 'youmaiDelayApplication'
       items: YoumaiFinishedGoodsStockOut[]
       input: YoumaiDelayApplicationFormInput
+    }
+    | {
+      kind: 'packagingWorkOrders'
+      orders: PackagingWorkOrder[]
+      searchParams?: PackagingWorkOrdersExportSearchParams
+    }
+    | {
+      kind: 'qualityIssueRecords'
+      records: QualityIssueRecord[]
     }
 
 export interface ExcelExportWorkerResult {
