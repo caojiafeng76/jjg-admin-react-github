@@ -156,20 +156,24 @@ export function setRowHeight(
   worksheet['!rows'] = rows
 }
 
-const CENTER_FONT = Object.freeze({
-  name: '宋体',
-  sz: 11,
-})
-
-const CENTER_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-})
-
-const CENTER_STYLE = Object.freeze({
-  font: CENTER_FONT,
-  alignment: CENTER_ALIGNMENT,
-})
+function createCenterStyles() {
+  const font = {
+    name: '宋体',
+    sz: 11,
+  }
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+  }
+  return {
+    font,
+    alignment,
+    style: {
+      font,
+      alignment,
+    },
+  }
+}
 
 const STYLE_WITH_NUMFMT_CACHE = new WeakMap<
   Record<string, unknown>,
@@ -191,10 +195,10 @@ export function withStyleNumberFormat<T extends Record<string, unknown>>(
     return cached as T & { numFmt: string }
   }
 
-  const next = Object.freeze({
+  const next = {
     ...baseStyle,
     numFmt,
-  })
+  }
   byFmt.set(numFmt, next)
   return next as T & { numFmt: string }
 }
@@ -237,6 +241,7 @@ export function centerAllCells(
 
   const colLetters = Array.from({ length: columnCount }, (_, idx) =>
     getColumnLetter(idx))
+  const centerStyles = createCenterStyles()
 
   for (let rowIndex = 0; rowIndex < data.length; rowIndex += 1) {
     const rowSuffix = rowIndex + 1
@@ -250,17 +255,17 @@ export function centerAllCells(
 
       if (!cell.s) {
         cell.s = cell.z
-          ? withStyleNumberFormat(CENTER_STYLE, String(cell.z))
-          : CENTER_STYLE
+          ? withStyleNumberFormat(centerStyles.style, String(cell.z))
+          : centerStyles.style
         continue
       }
 
       cell.s = {
         ...cell.s,
-        font: cell.s.font ? { ...cell.s.font, ...CENTER_FONT } : CENTER_FONT,
+        font: cell.s.font ? { ...cell.s.font, ...centerStyles.font } : centerStyles.font,
         alignment: cell.s.alignment
-          ? { ...cell.s.alignment, ...CENTER_ALIGNMENT }
-          : CENTER_ALIGNMENT,
+          ? { ...cell.s.alignment, ...centerStyles.alignment }
+          : centerStyles.alignment,
         ...(cell.z && !cell.s.numFmt ? { numFmt: String(cell.z) } : {}),
       }
     }

@@ -94,114 +94,103 @@ function aggregateByEmployee(
   return map
 }
 
-const BORDER_THIN = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
+function createAttendanceSheetStyles() {
+  const borderThin = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const cellBorder = {
+    top: borderThin,
+    bottom: borderThin,
+    left: borderThin,
+    right: borderThin,
+  }
+  const centerWrapAlignment = {
+    horizontal: 'center',
+    vertical: 'center',
+    wrapText: true,
+  }
+  const centerAlignment = {
+    horizontal: 'center',
+    vertical: 'center',
+  }
+  const leftAlignment = {
+    horizontal: 'left',
+    vertical: 'center',
+    wrapText: false,
+  }
+  const leftWrapAlignment = {
+    horizontal: 'left',
+    vertical: 'center',
+    wrapText: true,
+  }
+  /** 夜班单元格的黄色填充 */
+  const nightShiftFill = {
+    patternType: 'solid',
+    fgColor: { rgb: 'FFFF00' },
+  }
+  const headerFill = {
+    patternType: 'solid',
+    fgColor: { rgb: 'D9E1F2' },
+  }
+  const regularFont = { name: '宋体', sz: 11 }
+  const headerFont = { name: '宋体', sz: 11, bold: true }
 
-const CELL_BORDER = Object.freeze({
-  top: BORDER_THIN,
-  bottom: BORDER_THIN,
-  left: BORDER_THIN,
-  right: BORDER_THIN,
-})
+  const monthlyBodyStyle = {
+    font: regularFont,
+    alignment: centerWrapAlignment,
+    border: cellBorder,
+  }
 
-const CENTER_WRAP_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-  wrapText: true,
-})
-
-const CENTER_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-})
-
-const LEFT_ALIGNMENT = Object.freeze({
-  horizontal: 'left',
-  vertical: 'center',
-  wrapText: false,
-})
-
-const LEFT_WRAP_ALIGNMENT = Object.freeze({
-  horizontal: 'left',
-  vertical: 'center',
-  wrapText: true,
-})
-
-/** 夜班单元格的黄色填充 */
-const NIGHT_SHIFT_FILL = Object.freeze({
-  patternType: 'solid',
-  fgColor: Object.freeze({ rgb: 'FFFF00' }),
-})
-
-const HEADER_FILL = Object.freeze({
-  patternType: 'solid',
-  fgColor: Object.freeze({ rgb: 'D9E1F2' }),
-})
-
-const REGULAR_FONT = Object.freeze({ name: '宋体', sz: 11 })
-const HEADER_FONT = Object.freeze({ name: '宋体', sz: 11, bold: true })
-
-const MONTHLY_TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 14, bold: true }),
-  alignment: CENTER_ALIGNMENT,
-  border: CELL_BORDER,
-})
-
-const MONTHLY_HEADER_STYLE = Object.freeze({
-  font: HEADER_FONT,
-  alignment: CENTER_WRAP_ALIGNMENT,
-  border: CELL_BORDER,
-  fill: HEADER_FILL,
-})
-
-const MONTHLY_BODY_STYLE = Object.freeze({
-  font: REGULAR_FONT,
-  alignment: CENTER_WRAP_ALIGNMENT,
-  border: CELL_BORDER,
-})
-
-const MONTHLY_NIGHT_STYLE = Object.freeze({
-  font: REGULAR_FONT,
-  alignment: CENTER_WRAP_ALIGNMENT,
-  border: CELL_BORDER,
-  fill: NIGHT_SHIFT_FILL,
-})
-
-const LATE_EARLY_TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 13, bold: true }),
-  alignment: CENTER_ALIGNMENT,
-  border: CELL_BORDER,
-})
-
-const LATE_EARLY_CENTER_STYLE = MONTHLY_BODY_STYLE
-
-const LATE_EARLY_LEFT_WRAP_STYLE = Object.freeze({
-  font: REGULAR_FONT,
-  alignment: LEFT_WRAP_ALIGNMENT,
-  border: CELL_BORDER,
-})
-
-const LATE_EARLY_LEFT_STYLE = Object.freeze({
-  font: REGULAR_FONT,
-  alignment: LEFT_ALIGNMENT,
-  border: CELL_BORDER,
-})
-
-const LATE_EARLY_COUNT_STYLE = Object.freeze({
-  font: REGULAR_FONT,
-  alignment: CENTER_WRAP_ALIGNMENT,
-  border: CELL_BORDER,
-  fill: Object.freeze({ patternType: 'solid', fgColor: Object.freeze({ rgb: 'FFE0B2' }) }),
-})
-
-const EARLY_LEAVE_COUNT_STYLE = Object.freeze({
-  font: REGULAR_FONT,
-  alignment: CENTER_WRAP_ALIGNMENT,
-  border: CELL_BORDER,
-  fill: Object.freeze({ patternType: 'solid', fgColor: Object.freeze({ rgb: 'FFCCBC' }) }),
-})
+  return {
+    monthlyTitleStyle: {
+      font: { name: '宋体', sz: 14, bold: true },
+      alignment: centerAlignment,
+      border: cellBorder,
+    },
+    monthlyHeaderStyle: {
+      font: headerFont,
+      alignment: centerWrapAlignment,
+      border: cellBorder,
+      fill: headerFill,
+    },
+    monthlyBodyStyle,
+    monthlyNightStyle: {
+      font: regularFont,
+      alignment: centerWrapAlignment,
+      border: cellBorder,
+      fill: nightShiftFill,
+    },
+    lateEarlyTitleStyle: {
+      font: { name: '宋体', sz: 13, bold: true },
+      alignment: centerAlignment,
+      border: cellBorder,
+    },
+    lateEarlyCenterStyle: monthlyBodyStyle,
+    lateEarlyLeftWrapStyle: {
+      font: regularFont,
+      alignment: leftWrapAlignment,
+      border: cellBorder,
+    },
+    lateEarlyLeftStyle: {
+      font: regularFont,
+      alignment: leftAlignment,
+      border: cellBorder,
+    },
+    lateEarlyCountStyle: {
+      font: regularFont,
+      alignment: centerWrapAlignment,
+      border: cellBorder,
+      fill: { patternType: 'solid', fgColor: { rgb: 'FFE0B2' } },
+    },
+    earlyLeaveCountStyle: {
+      font: regularFont,
+      alignment: centerWrapAlignment,
+      border: cellBorder,
+      fill: { patternType: 'solid', fgColor: { rgb: 'FFCCBC' } },
+    },
+  }
+}
 
 function appendAttendanceMonthlyWorksheet(
   wb: XLSX.WorkBook,
@@ -272,6 +261,7 @@ function appendAttendanceMonthlyWorksheet(
     e: { r: sheetData.length - 1, c: totalCols - 1 },
   })
   ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } }]
+  const styles = createAttendanceSheetStyles()
 
   for (let rowIdx = 0; rowIdx < sheetData.length; rowIdx += 1) {
     const rowData = sheetData[rowIdx]
@@ -282,7 +272,7 @@ function appendAttendanceMonthlyWorksheet(
         ws[`${colLetters[colIdx]}1`] = {
           v: rowData[colIdx] ?? '',
           t: 's',
-          s: MONTHLY_TITLE_STYLE,
+          s: styles.monthlyTitleStyle,
         }
       }
       continue
@@ -294,7 +284,7 @@ function appendAttendanceMonthlyWorksheet(
         ws[`${colLetters[colIdx]}2`] = {
           v: cellVal ?? '',
           t: typeof cellVal === 'number' ? 'n' : 's',
-          s: MONTHLY_HEADER_STYLE,
+          s: styles.monthlyHeaderStyle,
         }
       }
       continue
@@ -312,7 +302,7 @@ function appendAttendanceMonthlyWorksheet(
       ws[`${colLetters[colIdx]}${rowSuffix}`] = {
         v: cellVal ?? '',
         t: cellVal === null ? 's' : typeof cellVal === 'number' ? 'n' : 's',
-        s: isNightShift ? MONTHLY_NIGHT_STYLE : MONTHLY_BODY_STYLE,
+        s: isNightShift ? styles.monthlyNightStyle : styles.monthlyBodyStyle,
       }
     }
   }
@@ -445,6 +435,7 @@ export function createAttendanceLateEarlyWorkbook(
     e: { r: allRows.length - 1, c: colCount - 1 },
   })
   ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }]
+  const styles = createAttendanceSheetStyles()
 
   for (let rowIdx = 0; rowIdx < allRows.length; rowIdx += 1) {
     const rowData = allRows[rowIdx]
@@ -458,7 +449,7 @@ export function createAttendanceLateEarlyWorkbook(
         ws[cellRef] = {
           v: cellVal ?? '',
           t: 's',
-          s: LATE_EARLY_TITLE_STYLE,
+          s: styles.lateEarlyTitleStyle,
         }
         continue
       }
@@ -467,7 +458,7 @@ export function createAttendanceLateEarlyWorkbook(
         ws[cellRef] = {
           v: cellVal ?? '',
           t: 's',
-          s: MONTHLY_HEADER_STYLE,
+          s: styles.monthlyHeaderStyle,
         }
         continue
       }
@@ -475,14 +466,14 @@ export function createAttendanceLateEarlyWorkbook(
       const isLateCount = colIdx === 2 && (cellVal as number) > 0
       const isEarlyCount = colIdx === 4 && (cellVal as number) > 0
       const style = isLateCount
-        ? LATE_EARLY_COUNT_STYLE
+        ? styles.lateEarlyCountStyle
         : isEarlyCount
-          ? EARLY_LEAVE_COUNT_STYLE
+          ? styles.earlyLeaveCountStyle
           : colIdx === 3 || colIdx === 5
-            ? LATE_EARLY_LEFT_WRAP_STYLE
+            ? styles.lateEarlyLeftWrapStyle
             : colIdx > 5
-              ? LATE_EARLY_LEFT_STYLE
-              : LATE_EARLY_CENTER_STYLE
+              ? styles.lateEarlyLeftStyle
+              : styles.lateEarlyCenterStyle
 
       ws[cellRef] = {
         v: cellVal ?? '',

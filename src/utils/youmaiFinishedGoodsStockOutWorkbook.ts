@@ -56,48 +56,47 @@ const PRINT_SETUP: ExcelPrintSetupOptions = {
   margins: PRINT_MARGINS,
 }
 
-const BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
+function createStockOutSheetStyles() {
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const cellBorder = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
+  const bodyStyle = {
+    font: { name: '宋体', sz: 10 },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border: cellBorder,
+  }
 
-const CELL_BORDER = Object.freeze({
-  top: BORDER_SIDE,
-  bottom: BORDER_SIDE,
-  left: BORDER_SIDE,
-  right: BORDER_SIDE,
-})
-
-const TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 18, bold: true }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
-})
-
-const INFO_LEFT_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 11 }),
-  alignment: Object.freeze({ horizontal: 'left', vertical: 'center' }),
-})
-
-const INFO_RIGHT_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 11 }),
-  alignment: Object.freeze({ horizontal: 'right', vertical: 'center' }),
-})
-
-const HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10, bold: true }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center', wrapText: true }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'FFFFFF' }) }),
-  border: CELL_BORDER,
-})
-
-const BODY_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10 }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center', wrapText: true }),
-  border: CELL_BORDER,
-})
-
-const BODY_INT_STYLE = withStyleNumberFormat(BODY_STYLE, '0')
-const BODY_WEIGHT_STYLE = withStyleNumberFormat(BODY_STYLE, '0.000')
+  return {
+    titleStyle: {
+      font: { name: '宋体', sz: 18, bold: true },
+      alignment: { horizontal: 'center', vertical: 'center' },
+    },
+    infoLeftStyle: {
+      font: { name: '宋体', sz: 11 },
+      alignment: { horizontal: 'left', vertical: 'center' },
+    },
+    infoRightStyle: {
+      font: { name: '宋体', sz: 11 },
+      alignment: { horizontal: 'right', vertical: 'center' },
+    },
+    headerStyle: {
+      font: { name: '宋体', sz: 10, bold: true },
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+      fill: { fgColor: { rgb: 'FFFFFF' } },
+      border: cellBorder,
+    },
+    bodyStyle,
+    bodyIntStyle: withStyleNumberFormat(bodyStyle, '0'),
+    bodyWeightStyle: withStyleNumberFormat(bodyStyle, '0.000'),
+  }
+}
 
 function formatCellText(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === '') {
@@ -248,22 +247,24 @@ export function buildWorkbook(items: YoumaiFinishedGoodsStockOut[]) {
     ...bodyRowHeights,
   ]
 
+  const styles = createStockOutSheetStyles()
+
   if (ws.A1) {
-    ws.A1.s = TITLE_STYLE
+    ws.A1.s = styles.titleStyle
   }
   if (ws.A2) {
-    ws.A2.s = INFO_LEFT_STYLE
+    ws.A2.s = styles.infoLeftStyle
   }
   const dateRef = `${COL_LETTERS[halfCol]}2`
   if (ws[dateRef]) {
-    ws[dateRef].s = INFO_RIGHT_STYLE
+    ws[dateRef].s = styles.infoRightStyle
   }
 
   for (let c = 0; c < colCount; c += 1) {
     const ref = `${COL_LETTERS[c]}3`
     if (!ws[ref])
       ws[ref] = { v: '' }
-    ws[ref].s = HEADER_STYLE
+    ws[ref].s = styles.headerStyle
   }
 
   const totalRows = data.length
@@ -279,14 +280,14 @@ export function buildWorkbook(items: YoumaiFinishedGoodsStockOut[]) {
 
       if ((c === 9 || c === 11) && typeof cell.v === 'number') {
         cell.z = '0'
-        cell.s = BODY_INT_STYLE
+        cell.s = styles.bodyIntStyle
       }
       else if (c === 10 && typeof cell.v === 'number') {
         cell.z = '0.000'
-        cell.s = BODY_WEIGHT_STYLE
+        cell.s = styles.bodyWeightStyle
       }
       else {
-        cell.s = BODY_STYLE
+        cell.s = styles.bodyStyle
       }
     }
   }
@@ -300,6 +301,12 @@ export function buildWorkbook(items: YoumaiFinishedGoodsStockOut[]) {
 
 export function getYoumaiFinishedGoodsStockOutExportFilename(itemCount: number): string {
   return `优迈成品出库_${itemCount}条_${dayjs(new Date()).format('YYYY-MM-DD_HH-mm-ss')}.xlsx`
+}
+
+export function createYoumaiFinishedGoodsStockOutWorkbook(
+  items: YoumaiFinishedGoodsStockOut[],
+) {
+  return buildWorkbook(items)
 }
 
 export async function buildWorkbookBuffer(

@@ -98,115 +98,117 @@ const DYNAMIC_COLUMN_WIDTH_BOUNDS: Record<string, [number, number]> = {
   接收车间: [12, 24],
 }
 
-const BANNER_TITLE_STYLE = Object.freeze({
-  font: Object.freeze({
+function createBannerStyles() {
+  const metaFont = {
     name: FONT_NAME,
-    sz: 15,
-    bold: true,
-    color: Object.freeze({ rgb: PALETTE.textPrimary }),
-  }),
-  fill: Object.freeze({
+    sz: 9.5,
+    color: { rgb: PALETTE.subtitleText },
+  }
+  const metaFill = {
     patternType: 'solid',
-    fgColor: Object.freeze({ rgb: PALETTE.bannerBg }),
-  }),
-  alignment: Object.freeze({
-    horizontal: 'center',
-    vertical: 'center',
-  }),
-})
-
-const BANNER_META_FONT = Object.freeze({
-  name: FONT_NAME,
-  sz: 9.5,
-  color: Object.freeze({ rgb: PALETTE.subtitleText }),
-})
-
-const BANNER_META_FILL = Object.freeze({
-  patternType: 'solid',
-  fgColor: Object.freeze({ rgb: PALETTE.bannerBg }),
-})
-
-const BANNER_META_BORDER = Object.freeze({
-  bottom: Object.freeze({
-    style: 'medium',
-    color: Object.freeze({ rgb: PALETTE.bannerBorder }),
-  }),
-})
-
-const BANNER_META_LEFT_STYLE = Object.freeze({
-  font: BANNER_META_FONT,
-  fill: BANNER_META_FILL,
-  alignment: Object.freeze({ horizontal: 'left', vertical: 'center', indent: 1 }),
-  border: BANNER_META_BORDER,
-})
-
-const BANNER_META_RIGHT_STYLE = Object.freeze({
-  font: BANNER_META_FONT,
-  fill: BANNER_META_FILL,
-  alignment: Object.freeze({ horizontal: 'right', vertical: 'center', indent: 0 }),
-  border: BANNER_META_BORDER,
-})
-
-const CELL_STYLE_CACHE = new Map<string, Record<string, unknown>>()
-
-function getCachedCellStyle(options: {
-  sz: number
-  isBold: boolean
-  fontColor: string
-  fillRgb: string
-  horizontal: 'left' | 'center' | 'right'
-  indent: number
-  topStyle: 'thin' | 'medium'
-  topColor: string
-  bottomStyle: 'thin' | 'medium'
-  bottomColor: string
-  sideColor: string
-  numFmt?: string
-}): Record<string, unknown> {
-  const cacheKey = `${options.sz}|${options.isBold ? 1 : 0}|${options.fontColor}|${options.fillRgb}|${options.horizontal}|${options.indent}|${options.topStyle}:${options.topColor}|${options.bottomStyle}:${options.bottomColor}|${options.sideColor}|${options.numFmt ?? ''}`
-  const existing = CELL_STYLE_CACHE.get(cacheKey)
-  if (existing) {
-    return existing
+    fgColor: { rgb: PALETTE.bannerBg },
+  }
+  const metaBorder = {
+    bottom: {
+      style: 'medium',
+      color: { rgb: PALETTE.bannerBorder },
+    },
   }
 
-  const sideBorder = Object.freeze({
-    style: 'thin',
-    color: Object.freeze({ rgb: options.sideColor }),
-  })
-  const style = Object.freeze({
-    font: Object.freeze({
-      name: FONT_NAME,
-      sz: options.sz,
-      bold: options.isBold,
-      color: Object.freeze({ rgb: options.fontColor }),
-    }),
-    fill: Object.freeze({
-      patternType: 'solid',
-      fgColor: Object.freeze({ rgb: options.fillRgb }),
-    }),
-    alignment: Object.freeze({
-      horizontal: options.horizontal,
-      vertical: 'center',
-      wrapText: true,
-      ...(options.indent > 0 ? { indent: options.indent } : {}),
-    }),
-    border: Object.freeze({
-      top: Object.freeze({
-        style: options.topStyle,
-        color: Object.freeze({ rgb: options.topColor }),
-      }),
-      bottom: Object.freeze({
-        style: options.bottomStyle,
-        color: Object.freeze({ rgb: options.bottomColor }),
-      }),
-      left: sideBorder,
-      right: sideBorder,
-    }),
-    ...(options.numFmt ? { numFmt: options.numFmt } : {}),
-  })
+  return {
+    titleStyle: {
+      font: {
+        name: FONT_NAME,
+        sz: 15,
+        bold: true,
+        color: { rgb: PALETTE.textPrimary },
+      },
+      fill: {
+        patternType: 'solid',
+        fgColor: { rgb: PALETTE.bannerBg },
+      },
+      alignment: {
+        horizontal: 'center',
+        vertical: 'center',
+      },
+    },
+    metaLeftStyle: {
+      font: metaFont,
+      fill: metaFill,
+      alignment: { horizontal: 'left', vertical: 'center', indent: 1 },
+      border: metaBorder,
+    },
+    metaRightStyle: {
+      font: metaFont,
+      fill: metaFill,
+      alignment: { horizontal: 'right', vertical: 'center', indent: 0 },
+      border: metaBorder,
+    },
+  }
+}
 
-  CELL_STYLE_CACHE.set(cacheKey, style)
-  return style
+function createCellStyleResolver() {
+  const styleCache = new Map<string, Record<string, unknown>>()
+
+  return (options: {
+    sz: number
+    isBold: boolean
+    fontColor: string
+    fillRgb: string
+    horizontal: 'left' | 'center' | 'right'
+    indent: number
+    topStyle: 'thin' | 'medium'
+    topColor: string
+    bottomStyle: 'thin' | 'medium'
+    bottomColor: string
+    sideColor: string
+    numFmt?: string
+  }): Record<string, unknown> => {
+    const cacheKey = `${options.sz}|${options.isBold ? 1 : 0}|${options.fontColor}|${options.fillRgb}|${options.horizontal}|${options.indent}|${options.topStyle}:${options.topColor}|${options.bottomStyle}:${options.bottomColor}|${options.sideColor}|${options.numFmt ?? ''}`
+    const existing = styleCache.get(cacheKey)
+    if (existing) {
+      return existing
+    }
+
+    const sideBorder = {
+      style: 'thin',
+      color: { rgb: options.sideColor },
+    }
+    const style = {
+      font: {
+        name: FONT_NAME,
+        sz: options.sz,
+        bold: options.isBold,
+        color: { rgb: options.fontColor },
+      },
+      fill: {
+        patternType: 'solid',
+        fgColor: { rgb: options.fillRgb },
+      },
+      alignment: {
+        horizontal: options.horizontal,
+        vertical: 'center',
+        wrapText: true,
+        ...(options.indent > 0 ? { indent: options.indent } : {}),
+      },
+      border: {
+        top: {
+          style: options.topStyle,
+          color: { rgb: options.topColor },
+        },
+        bottom: {
+          style: options.bottomStyle,
+          color: { rgb: options.bottomColor },
+        },
+        left: sideBorder,
+        right: sideBorder,
+      },
+      ...(options.numFmt ? { numFmt: options.numFmt } : {}),
+    }
+
+    styleCache.set(cacheKey, style)
+    return style
+  }
 }
 
 function formatCellText(value: unknown) {
@@ -390,16 +392,18 @@ function applyBannerStyles(
   columnCount: number,
   halfCol: number,
 ): void {
+  const bannerStyles = createBannerStyles()
+
   for (let columnIndex = 0; columnIndex < columnCount; columnIndex += 1) {
     const colLetter = colLetters[columnIndex]
     const titleAddress = `${colLetter}1`
     worksheet[titleAddress] = worksheet[titleAddress] ?? { t: 's', v: '' }
-    worksheet[titleAddress].s = BANNER_TITLE_STYLE
+    worksheet[titleAddress].s = bannerStyles.titleStyle
 
     const metaAddress = `${colLetter}2`
     worksheet[metaAddress] = worksheet[metaAddress] ?? { t: 's', v: '' }
     worksheet[metaAddress].s
-      = columnIndex >= halfCol ? BANNER_META_RIGHT_STYLE : BANNER_META_LEFT_STYLE
+      = columnIndex >= halfCol ? bannerStyles.metaRightStyle : bannerStyles.metaLeftStyle
   }
 }
 
@@ -425,6 +429,7 @@ function applyExportStyles(
     { hpt: 22, hpx: 22 },
   ]
   applyBannerStyles(worksheet, colLetters, columnCount, halfCol)
+  const getCachedCellStyle = createCellStyleResolver()
 
   for (let tableRowIndex = 0; tableRowIndex < tableRows.length; tableRowIndex += 1) {
     const row = tableRows[tableRowIndex]

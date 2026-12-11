@@ -72,32 +72,33 @@ const FIELD_MAP: Record<string, keyof VillaLiftOrder> = {
 
 const DATA_HEADERS = Array.from(EXCEL_HEADERS)
 
-const CELL_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
+function createVillaLiftSheetStyles() {
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const border = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
 
-const CELL_BORDER = Object.freeze({
-  top: CELL_BORDER_SIDE,
-  bottom: CELL_BORDER_SIDE,
-  left: CELL_BORDER_SIDE,
-  right: CELL_BORDER_SIDE,
-})
+  return {
+    headerCellStyle: {
+      font: { name: '宋体', sz: 11, bold: true },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      fill: { fgColor: { rgb: 'D8E4F1' } },
+      border,
+    },
+    bodyCellStyle: {
+      font: { name: '宋体', sz: 10 },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      border,
+    },
+  }
+}
 
-const HEADER_CELL_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D8E4F1' }) }),
-  border: CELL_BORDER,
-})
-
-const BODY_CELL_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10 }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
-  border: CELL_BORDER,
-})
-
-const FREEZE_HEADER = Object.freeze({ xSplit: 0, ySplit: 1 })
 const EXCEL_COL_LETTERS = buildColumnLetters(EXCEL_HEADERS.length)
 
 function applySheetStyles(
@@ -105,11 +106,13 @@ function applySheetStyles(
   rowCount: number,
   colCount: number,
 ) {
+  const { headerCellStyle, bodyCellStyle } = createVillaLiftSheetStyles()
+
   for (let col = 0; col < colCount; col++) {
     const cellRef = `${EXCEL_COL_LETTERS[col]}1`
     if (!ws[cellRef])
       ws[cellRef] = { v: '' }
-    ws[cellRef].s = HEADER_CELL_STYLE
+    ws[cellRef].s = headerCellStyle
   }
 
   for (let row = 1; row < rowCount; row++) {
@@ -118,14 +121,14 @@ function applySheetStyles(
       const cellRef = `${EXCEL_COL_LETTERS[col]}${rowSuffix}`
       if (!ws[cellRef])
         ws[cellRef] = { v: '' }
-      ws[cellRef].s = BODY_CELL_STYLE
+      ws[cellRef].s = bodyCellStyle
     }
   }
 }
 
-export function exportVillaLiftOrdersAsExcel(orders: VillaLiftOrder[]) {
+export function createVillaLiftOrdersWorkbook(orders: VillaLiftOrder[]) {
   if (!orders || orders.length === 0)
-    return false
+    return null
 
   const wb = utils.book_new()
   const rows: (string | number)[][] = []
@@ -165,9 +168,17 @@ export function exportVillaLiftOrdersAsExcel(orders: VillaLiftOrder[]) {
 
   applySheetStyles(ws, rows.length + 1, EXCEL_HEADERS.length)
 
-  ws['!freeze'] = { ...FREEZE_HEADER }
+  ws['!freeze'] = { xSplit: 0, ySplit: 1 }
 
   utils.book_append_sheet(wb, ws, '别墅梯订单')
+  return wb
+}
+
+export function exportVillaLiftOrdersAsExcel(orders: VillaLiftOrder[]) {
+  const wb = createVillaLiftOrdersWorkbook(orders)
+  if (!wb)
+    return false
+
   writeFile(
     wb,
     `别墅梯订单_${formatLocalDateYmd()}.xlsx`,

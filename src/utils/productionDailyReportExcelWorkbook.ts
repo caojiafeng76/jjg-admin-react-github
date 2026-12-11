@@ -104,45 +104,46 @@ function buildWorksheetData(rows: ProductionDailyReportRow[]) {
   ]
 }
 
-const TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ bold: true, name: '宋体', sz: 14 }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'FFFFFF' }) }),
-})
+function createProductionDailyReportStyles() {
+  const headerBorderSide = {
+    style: 'thin',
+    color: { rgb: 'B7C9D6' },
+  }
+  const summaryBorderSide = {
+    style: 'thin',
+    color: { rgb: 'D6B656' },
+  }
 
-const HEADER_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: 'B7C9D6' }),
-})
-
-const HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ bold: true, name: '宋体', sz: 11 }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D9EAF7' }) }),
-  border: Object.freeze({
-    top: HEADER_BORDER_SIDE,
-    bottom: HEADER_BORDER_SIDE,
-    left: HEADER_BORDER_SIDE,
-    right: HEADER_BORDER_SIDE,
-  }),
-})
-
-const SUMMARY_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: 'D6B656' }),
-})
-
-const SUMMARY_ROW_STYLE = Object.freeze({
-  font: Object.freeze({ bold: true, name: '宋体', sz: 11 }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'FFF2CC' }) }),
-  border: Object.freeze({
-    top: SUMMARY_BORDER_SIDE,
-    bottom: SUMMARY_BORDER_SIDE,
-    left: SUMMARY_BORDER_SIDE,
-    right: SUMMARY_BORDER_SIDE,
-  }),
-})
+  return {
+    titleStyle: {
+      font: { bold: true, name: '宋体', sz: 14 },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      fill: { fgColor: { rgb: 'FFFFFF' } },
+    },
+    headerStyle: {
+      font: { bold: true, name: '宋体', sz: 11 },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      fill: { fgColor: { rgb: 'D9EAF7' } },
+      border: {
+        top: headerBorderSide,
+        bottom: headerBorderSide,
+        left: headerBorderSide,
+        right: headerBorderSide,
+      },
+    },
+    summaryRowStyle: {
+      font: { bold: true, name: '宋体', sz: 11 },
+      alignment: { horizontal: 'center', vertical: 'center' },
+      fill: { fgColor: { rgb: 'FFF2CC' } },
+      border: {
+        top: summaryBorderSide,
+        bottom: summaryBorderSide,
+        left: summaryBorderSide,
+        right: summaryBorderSide,
+      },
+    },
+  }
+}
 
 const WEIGHT_COLUMN_INDEXES = [
   RAW_MATERIAL_DEFECT_WEIGHT_COLUMN_INDEX,
@@ -156,7 +157,7 @@ const TWO_DECIMAL_SUMMARY_COLUMNS = new Set<number>([
   ...WEIGHT_COLUMN_INDEXES,
 ])
 
-function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
+export function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
   const worksheetData = buildWorksheetData(rows)
   const firstDataRow = 3
   const lastDataRow = rows.length + 2
@@ -244,15 +245,16 @@ function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
 
   const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1')
   const titleCellRef = XLSX.utils.encode_cell({ r: 0, c: 0 })
+  const styles = createProductionDailyReportStyles()
 
   if (worksheet[titleCellRef]) {
-    worksheet[titleCellRef].s = TITLE_STYLE
+    worksheet[titleCellRef].s = styles.titleStyle
   }
 
   for (let column = range.s.c; column <= range.e.c; column += 1) {
     const headerRef = XLSX.utils.encode_cell({ r: 1, c: column })
     if (worksheet[headerRef]) {
-      worksheet[headerRef].s = HEADER_STYLE
+      worksheet[headerRef].s = styles.headerStyle
     }
 
     const summaryRef = XLSX.utils.encode_cell({
@@ -261,16 +263,16 @@ function createProductionDailyReportWorkbook(rows: ProductionDailyReportRow[]) {
     })
     if (worksheet[summaryRef]) {
       if (column === QUALIFIED_RATE_COLUMN_INDEX) {
-        worksheet[summaryRef].s = withStyleNumberFormat(SUMMARY_ROW_STYLE, '0.00%')
+        worksheet[summaryRef].s = withStyleNumberFormat(styles.summaryRowStyle, '0.00%')
       }
       else if (TWO_DECIMAL_SUMMARY_COLUMNS.has(column)) {
-        worksheet[summaryRef].s = withStyleNumberFormat(SUMMARY_ROW_STYLE, '0.00')
+        worksheet[summaryRef].s = withStyleNumberFormat(styles.summaryRowStyle, '0.00')
       }
       else if (numericColumnIndexSet.has(column)) {
-        worksheet[summaryRef].s = withStyleNumberFormat(SUMMARY_ROW_STYLE, '0')
+        worksheet[summaryRef].s = withStyleNumberFormat(styles.summaryRowStyle, '0')
       }
       else {
-        worksheet[summaryRef].s = SUMMARY_ROW_STYLE
+        worksheet[summaryRef].s = styles.summaryRowStyle
       }
     }
   }

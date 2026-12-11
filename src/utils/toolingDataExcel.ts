@@ -101,66 +101,62 @@ const MONTHLY_SUMMARY_GROUP_HEADERS = [
 ] as const
 const MONTHLY_SUMMARY_COL_LETTERS = buildColumnLetters(MONTHLY_SUMMARY_HEADERS.length)
 
-const MONTHLY_SUMMARY_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
+function createToolingMonthlySummaryStyles() {
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const border = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+    wrapText: true,
+  }
+  const whiteFill = {
+    fgColor: { rgb: 'FFFFFF' },
+  }
+  const headerFill = {
+    fgColor: { rgb: 'D8E4F1' },
+  }
 
-const MONTHLY_SUMMARY_BORDER = Object.freeze({
-  top: MONTHLY_SUMMARY_BORDER_SIDE,
-  bottom: MONTHLY_SUMMARY_BORDER_SIDE,
-  left: MONTHLY_SUMMARY_BORDER_SIDE,
-  right: MONTHLY_SUMMARY_BORDER_SIDE,
-})
-
-const MONTHLY_SUMMARY_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-  wrapText: true,
-})
-
-const MONTHLY_SUMMARY_WHITE_FILL = Object.freeze({
-  fgColor: Object.freeze({ rgb: 'FFFFFF' }),
-})
-
-const MONTHLY_SUMMARY_HEADER_FILL = Object.freeze({
-  fgColor: Object.freeze({ rgb: 'D8E4F1' }),
-})
-
-const MONTHLY_SUMMARY_TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 16, bold: true }),
-  alignment: MONTHLY_SUMMARY_ALIGNMENT,
-  fill: MONTHLY_SUMMARY_WHITE_FILL,
-  border: MONTHLY_SUMMARY_BORDER,
-})
-
-const MONTHLY_SUMMARY_GROUP_HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10.5, bold: true }),
-  alignment: MONTHLY_SUMMARY_ALIGNMENT,
-  fill: MONTHLY_SUMMARY_WHITE_FILL,
-  border: MONTHLY_SUMMARY_BORDER,
-})
-
-const MONTHLY_SUMMARY_HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10.5, bold: true }),
-  alignment: MONTHLY_SUMMARY_ALIGNMENT,
-  fill: MONTHLY_SUMMARY_HEADER_FILL,
-  border: MONTHLY_SUMMARY_BORDER,
-})
-
-const MONTHLY_SUMMARY_TOTAL_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10.5, bold: true }),
-  alignment: MONTHLY_SUMMARY_ALIGNMENT,
-  fill: MONTHLY_SUMMARY_WHITE_FILL,
-  border: MONTHLY_SUMMARY_BORDER,
-})
-
-const MONTHLY_SUMMARY_BODY_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10.5, bold: false }),
-  alignment: MONTHLY_SUMMARY_ALIGNMENT,
-  fill: MONTHLY_SUMMARY_WHITE_FILL,
-  border: MONTHLY_SUMMARY_BORDER,
-})
+  return {
+    titleStyle: {
+      font: { name: '宋体', sz: 16, bold: true },
+      alignment,
+      fill: whiteFill,
+      border,
+    },
+    groupHeaderStyle: {
+      font: { name: '宋体', sz: 10.5, bold: true },
+      alignment,
+      fill: whiteFill,
+      border,
+    },
+    headerStyle: {
+      font: { name: '宋体', sz: 10.5, bold: true },
+      alignment,
+      fill: headerFill,
+      border,
+    },
+    totalStyle: {
+      font: { name: '宋体', sz: 10.5, bold: true },
+      alignment,
+      fill: whiteFill,
+      border,
+    },
+    bodyStyle: {
+      font: { name: '宋体', sz: 10.5, bold: false },
+      alignment,
+      fill: whiteFill,
+      border,
+    },
+  }
+}
 
 function toSafeUnitPrice(value: unknown): number {
   if (typeof value === 'number') {
@@ -423,20 +419,22 @@ function applyMonthlySummaryStyles(
     ...Array.from({ length: rowCount - 3 }, () => ({ hpt: 26, hpx: 26 })),
   ]
 
+  const styles = createToolingMonthlySummaryStyles()
+
   for (let row = 0; row < rowCount; row += 1) {
     const rowSuffix = row + 1
-    let rowStyle: Record<string, unknown> = MONTHLY_SUMMARY_BODY_STYLE
+    let rowStyle: Record<string, unknown> = styles.bodyStyle
     if (row === 0) {
-      rowStyle = MONTHLY_SUMMARY_TITLE_STYLE
+      rowStyle = styles.titleStyle
     }
     else if (row === 1) {
-      rowStyle = MONTHLY_SUMMARY_GROUP_HEADER_STYLE
+      rowStyle = styles.groupHeaderStyle
     }
     else if (row === 2) {
-      rowStyle = MONTHLY_SUMMARY_HEADER_STYLE
+      rowStyle = styles.headerStyle
     }
     else if (row === totalRowIndex) {
-      rowStyle = MONTHLY_SUMMARY_TOTAL_STYLE
+      rowStyle = styles.totalStyle
     }
 
     for (let column = 0; column < columnCount; column += 1) {

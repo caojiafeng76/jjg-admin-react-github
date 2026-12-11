@@ -10,7 +10,7 @@ import {
 } from './excelStyleUtils'
 
 describe('excelStyleUtils', () => {
-  it('applyRegisterSheetStyles reuses shared immutable styles and fills jagged rows', () => {
+  it('applyRegisterSheetStyles reuses shared writable styles per sheet and fills jagged rows', () => {
     const data = [
       ['标题'],
       ['列A', '列B', '列C'],
@@ -25,10 +25,17 @@ describe('excelStyleUtils', () => {
     expect(ws.A1.s).toBe(ws.B1.s)
     expect(ws.A2.s).toBe(ws.C2.s)
     expect(ws.B3.s).toBe(ws.C4.s)
-    expect(Object.isFrozen(ws.B3.s)).toBe(true)
+    expect(Object.isFrozen(ws.B3.s)).toBe(false)
+    expect(Object.isFrozen(ws.A2.s.fill)).toBe(false)
+    expect(Object.isFrozen(ws.A2.s.fill.fgColor)).toBe(false)
     expect(ws.A3.s.numFmt).toBe('0.00')
     expect(ws.A3.s.border).toEqual(ws.B3.s.border)
     expect(ws['!rows']).toHaveLength(4)
+
+    const wsSecond = XLSX.utils.aoa_to_sheet(data)
+    applyRegisterSheetStyles(wsSecond, data)
+    expect(wsSecond.A2.s).not.toBe(ws.A2.s)
+    expect(wsSecond.A2.s.fill.fgColor).not.toBe(ws.A2.s.fill.fgColor)
   })
 
   it('autoFitColumnWidths handles maxRowLength and startRow skipping merged title row', () => {

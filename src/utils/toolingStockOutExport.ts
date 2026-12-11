@@ -33,47 +33,46 @@ const TABLE_HEADERS = [
 const COLUMN_WIDTHS = [4, 12, 14, 22, 12, 16, 18, 18, 18, 18, 14, 12, 12, 24]
 const COL_LETTERS = buildColumnLetters(TABLE_HEADERS.length)
 
-const BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
+function createToolingStockOutStyles() {
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const cellBorder = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
+  const bodyStyle = {
+    font: { name: '宋体', sz: 10.5 },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border: cellBorder,
+  }
 
-const CELL_BORDER = Object.freeze({
-  top: BORDER_SIDE,
-  bottom: BORDER_SIDE,
-  left: BORDER_SIDE,
-  right: BORDER_SIDE,
-})
-
-const TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 18, bold: true }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
-})
-
-const INFO_LEFT_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 11 }),
-  alignment: Object.freeze({ horizontal: 'left', vertical: 'center' }),
-})
-
-const INFO_RIGHT_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 11 }),
-  alignment: Object.freeze({ horizontal: 'right', vertical: 'center' }),
-})
-
-const HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center', wrapText: true }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'F2F2F2' }) }),
-  border: CELL_BORDER,
-})
-
-const BODY_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10.5 }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center', wrapText: true }),
-  border: CELL_BORDER,
-})
-
-const BODY_INT_STYLE = withStyleNumberFormat(BODY_STYLE, '0')
+  return {
+    titleStyle: {
+      font: { name: '宋体', sz: 18, bold: true },
+      alignment: { horizontal: 'center', vertical: 'center' },
+    },
+    infoLeftStyle: {
+      font: { name: '宋体', sz: 11 },
+      alignment: { horizontal: 'left', vertical: 'center' },
+    },
+    infoRightStyle: {
+      font: { name: '宋体', sz: 11 },
+      alignment: { horizontal: 'right', vertical: 'center' },
+    },
+    headerStyle: {
+      font: { name: '宋体', sz: 11, bold: true },
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+      fill: { fgColor: { rgb: 'F2F2F2' } },
+      border: cellBorder,
+    },
+    bodyStyle,
+    bodyIntStyle: withStyleNumberFormat(bodyStyle, '0'),
+  }
+}
 
 function formatCellText(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === '') {
@@ -140,22 +139,24 @@ function buildWorkbook(items: ToolingStockOut[]) {
     ...bodyRows.map(() => ({ hpt: 22, hpx: 22 })),
   ]
 
+  const styles = createToolingStockOutStyles()
+
   if (ws.A1) {
-    ws.A1.s = TITLE_STYLE
+    ws.A1.s = styles.titleStyle
   }
   if (ws.A2) {
-    ws.A2.s = INFO_LEFT_STYLE
+    ws.A2.s = styles.infoLeftStyle
   }
   const dateRef = `${COL_LETTERS[halfCol]}2`
   if (ws[dateRef]) {
-    ws[dateRef].s = INFO_RIGHT_STYLE
+    ws[dateRef].s = styles.infoRightStyle
   }
 
   for (let c = 0; c < colCount; c += 1) {
     const ref = `${COL_LETTERS[c]}3`
     if (!ws[ref])
       ws[ref] = { v: '' }
-    ws[ref].s = HEADER_STYLE
+    ws[ref].s = styles.headerStyle
   }
 
   const totalRows = data.length
@@ -171,10 +172,10 @@ function buildWorkbook(items: ToolingStockOut[]) {
 
       if ((c === 11 || c === 12) && typeof cell.v === 'number') {
         cell.z = '0'
-        cell.s = BODY_INT_STYLE
+        cell.s = styles.bodyIntStyle
       }
       else {
-        cell.s = BODY_STYLE
+        cell.s = styles.bodyStyle
       }
     }
   }
@@ -184,6 +185,10 @@ function buildWorkbook(items: ToolingStockOut[]) {
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, SHEET_NAME)
   return wb
+}
+
+export function createToolingStockOutWorkbook(items: ToolingStockOut[]) {
+  return buildWorkbook(items)
 }
 
 export function exportToolingStockOutToExcel(items: ToolingStockOut[]) {

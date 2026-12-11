@@ -36,41 +36,47 @@ const BORDER_COLOR = '000000'
 const HEADER_FILL = 'D8E4F1'
 const TOTAL_FILL = 'FFF2CC'
 const SAW_BLADE_SUMMARY_CATEGORY_KEYWORDS = ['锯片', '切割油', '切削液'] as const
-const BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: BORDER_COLOR }),
-})
-const CELL_BORDER = Object.freeze({
-  top: BORDER_SIDE,
-  bottom: BORDER_SIDE,
-  left: BORDER_SIDE,
-  right: BORDER_SIDE,
-})
-const STYLE_TEMPLATE_CACHE = new Map<string, Record<string, unknown>>()
-
-function getBorderedCenterStyle(options: {
+interface BorderedStyleOptions {
   bold?: boolean
   sz?: number
   fill?: string
   align?: 'left' | 'center' | 'right'
   numFmt?: string
-} = {}): Record<string, unknown> {
-  const { bold = false, sz = 10.5, fill, align = 'center', numFmt } = options
-  const cacheKey = `${bold ? 1 : 0}|${sz}|${fill ?? ''}|${align}|${numFmt ?? ''}`
-  const existing = STYLE_TEMPLATE_CACHE.get(cacheKey)
-  if (existing) {
-    return existing
-  }
+}
 
-  const style = Object.freeze({
-    font: Object.freeze({ name: '宋体', sz, bold }),
-    alignment: Object.freeze({ horizontal: align, vertical: 'center', wrapText: true }),
-    ...(fill ? { fill: Object.freeze({ fgColor: Object.freeze({ rgb: fill }) }) } : {}),
-    border: CELL_BORDER,
-    ...(numFmt ? { numFmt } : {}),
-  })
-  STYLE_TEMPLATE_CACHE.set(cacheKey, style)
-  return style
+type BorderedStyleResolver = (options?: BorderedStyleOptions) => Record<string, unknown>
+
+function createBorderedCenterStyleResolver(): BorderedStyleResolver {
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: BORDER_COLOR },
+  }
+  const cellBorder = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
+  const styleTemplateCache = new Map<string, Record<string, unknown>>()
+
+  return (options: BorderedStyleOptions = {}): Record<string, unknown> => {
+    const { bold = false, sz = 10.5, fill, align = 'center', numFmt } = options
+    const cacheKey = `${bold ? 1 : 0}|${sz}|${fill ?? ''}|${align}|${numFmt ?? ''}`
+    const existing = styleTemplateCache.get(cacheKey)
+    if (existing) {
+      return existing
+    }
+
+    const style = {
+      font: { name: '宋体', sz, bold },
+      alignment: { horizontal: align, vertical: 'center', wrapText: true },
+      ...(fill ? { fill: { fgColor: { rgb: fill } } } : {}),
+      border: cellBorder,
+      ...(numFmt ? { numFmt } : {}),
+    }
+    styleTemplateCache.set(cacheKey, style)
+    return style
+  }
 }
 
 function colLetter(index: number) {
@@ -173,13 +179,8 @@ function buildFilterText(filters: FilterInfo) {
 function setBorderedCenterStyle(
   ws: XLSX.WorkSheet,
   ref: string,
-  options: {
-    bold?: boolean
-    sz?: number
-    fill?: string
-    align?: 'left' | 'center' | 'right'
-    numFmt?: string
-  } = {},
+  getBorderedCenterStyle: BorderedStyleResolver,
+  options: BorderedStyleOptions = {},
 ) {
   const style = getBorderedCenterStyle(options)
   if (!ws[ref])
@@ -214,15 +215,19 @@ function buildHeaderRows(
   return { data, merges }
 }
 
-function applyHeaderStyles(ws: XLSX.WorkSheet, colCount: number) {
+function applyHeaderStyles(
+  ws: XLSX.WorkSheet,
+  colCount: number,
+  getBorderedCenterStyle: BorderedStyleResolver,
+) {
   if (ws.A1) {
     ws.A1.s = {
       font: { name: '宋体', sz: 16, bold: true },
       alignment: { horizontal: 'center', vertical: 'center' },
     }
   }
-  setBorderedCenterStyle(ws, 'A2', { sz: 11, align: 'left' })
-  setBorderedCenterStyle(ws, `${colLetter(colCount - 1)}2`, {
+  setBorderedCenterStyle(ws, 'A2', getBorderedCenterStyle, { sz: 11, align: 'left' })
+  setBorderedCenterStyle(ws, `${colLetter(colCount - 1)}2`, getBorderedCenterStyle, {
     sz: 11,
     align: 'right',
   })
@@ -291,9 +296,10 @@ function buildDetailSheet(
   }
   ws['!rows'] = rows
 
-  applyHeaderStyles(ws, colCount)
+  const getBorderedCenterStyle = createBorderedCenterStyleResolver()
+  applyHeaderStyles(ws, colCount, getBorderedCenterStyle)
   for (let c = 0; c < colCount; c += 1) {
-    setBorderedCenterStyle(ws, `${colLetters[c]}${headerRowIdx + 1}`, {
+    setBorderedCenterStyle(ws, `${colLetters[c]}${headerRowIdx + 1}`, getBorderedCenterStyle, {
       bold: true,
       sz: 11,
       fill: HEADER_FILL,
@@ -302,14 +308,14 @@ function buildDetailSheet(
   for (let r = startIdx; r <= endIdx; r += 1) {
     const rowSuffix = r + 1
     for (let c = 0; c < colCount; c += 1) {
-      setBorderedCenterStyle(ws, `${colLetters[c]}${rowSuffix}`, {
+      setBorderedCenterStyle(ws, `${colLetters[c]}${rowSuffix}`, getBorderedCenterStyle, {
         sz: 10.5,
         numFmt: c === 5 ? '0' : undefined,
       })
     }
   }
   for (let c = 0; c < colCount; c += 1) {
-    setBorderedCenterStyle(ws, `${colLetters[c]}${totalRowIdx + 1}`, {
+    setBorderedCenterStyle(ws, `${colLetters[c]}${totalRowIdx + 1}`, getBorderedCenterStyle, {
       bold: true,
       sz: 11,
       fill: TOTAL_FILL,
@@ -369,9 +375,10 @@ function buildSummarySheet(
   }
   ws['!rows'] = rows
 
-  applyHeaderStyles(ws, colCount)
+  const getBorderedCenterStyle = createBorderedCenterStyleResolver()
+  applyHeaderStyles(ws, colCount, getBorderedCenterStyle)
   for (let c = 0; c < colCount; c += 1) {
-    setBorderedCenterStyle(ws, `${colLetters[c]}${headerRowIdx + 1}`, {
+    setBorderedCenterStyle(ws, `${colLetters[c]}${headerRowIdx + 1}`, getBorderedCenterStyle, {
       bold: true,
       sz: 11,
       fill: HEADER_FILL,
@@ -380,14 +387,14 @@ function buildSummarySheet(
   for (let r = startIdx; r <= endIdx; r += 1) {
     const rowSuffix = r + 1
     for (let c = 0; c < colCount; c += 1) {
-      setBorderedCenterStyle(ws, `${colLetters[c]}${rowSuffix}`, {
+      setBorderedCenterStyle(ws, `${colLetters[c]}${rowSuffix}`, getBorderedCenterStyle, {
         sz: 10.5,
         numFmt: c === 2 || c === 3 ? '0' : undefined,
       })
     }
   }
   for (let c = 0; c < colCount; c += 1) {
-    setBorderedCenterStyle(ws, `${colLetters[c]}${totalRowIdx + 1}`, {
+    setBorderedCenterStyle(ws, `${colLetters[c]}${totalRowIdx + 1}`, getBorderedCenterStyle, {
       bold: true,
       sz: 11,
       fill: TOTAL_FILL,
@@ -438,6 +445,13 @@ function buildWorkbook(
     )
   }
   return wb
+}
+
+export function createLaborProtectionRequisitionsWorkbook(
+  items: LaborProtectionRequisition[],
+  filters: FilterInfo,
+) {
+  return buildWorkbook(items, filters)
 }
 
 export function exportLaborProtectionRequisitionsToExcel(

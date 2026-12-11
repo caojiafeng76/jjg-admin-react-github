@@ -23,34 +23,35 @@ const NIGHT_SNACK_STANDARD_AMOUNT = 10
 const NIGHT_SNACK_EXCLUDED_REMARK_KEYWORDS = ['休息', '请假', '放假', '转班']
 const NIGHT_SNACK_COL_LETTERS = buildColumnLetters(NIGHT_SNACK_HEADERS.length)
 
-const NIGHT_SNACK_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
+function createNightSnackSheetStyles() {
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const border = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+  }
 
-const NIGHT_SNACK_BORDER = Object.freeze({
-  top: NIGHT_SNACK_BORDER_SIDE,
-  bottom: NIGHT_SNACK_BORDER_SIDE,
-  left: NIGHT_SNACK_BORDER_SIDE,
-  right: NIGHT_SNACK_BORDER_SIDE,
-})
-
-const NIGHT_SNACK_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-})
-
-const NIGHT_SNACK_TITLE_STYLE = Object.freeze({
-  alignment: NIGHT_SNACK_ALIGNMENT,
-  font: Object.freeze({ name: '宋体', sz: 16, bold: true }),
-  border: NIGHT_SNACK_BORDER,
-})
-
-const NIGHT_SNACK_BODY_STYLE = Object.freeze({
-  alignment: NIGHT_SNACK_ALIGNMENT,
-  font: Object.freeze({ name: '宋体', sz: 11, bold: false }),
-  border: NIGHT_SNACK_BORDER,
-})
+  return {
+    titleStyle: {
+      alignment,
+      font: { name: '宋体', sz: 16, bold: true },
+      border,
+    },
+    bodyStyle: {
+      alignment,
+      font: { name: '宋体', sz: 11, bold: false },
+      border,
+    },
+  }
+}
 
 type NightSnackRow = Array<string | number>
 
@@ -215,10 +216,11 @@ function applyNightSnackSheetStyles(
 
   const rowCount = rows.length
   const colCount = NIGHT_SNACK_HEADERS.length
+  const styles = createNightSnackSheetStyles()
 
   for (let row = 0; row < rowCount; row += 1) {
     const rowSuffix = row + 1
-    const baseStyle = row === 0 ? NIGHT_SNACK_TITLE_STYLE : NIGHT_SNACK_BODY_STYLE
+    const baseStyle = row === 0 ? styles.titleStyle : styles.bodyStyle
 
     for (let column = 0; column < colCount; column += 1) {
       const cellRef = `${NIGHT_SNACK_COL_LETTERS[column]}${rowSuffix}`
@@ -260,15 +262,20 @@ function downloadExcel(buffer: ArrayBuffer, filename: string) {
   }, 0)
 }
 
-export function exportProductionOrderNightSnackDetailsToExcel(
+export function createProductionOrderNightSnackWorkbook(
   orders: ProductionOrderForExport[],
   options: { statistician?: string } = {},
-): ProductionOrderNightSnackExportResult {
+) {
   const { employeeCount, filename, nightShiftCount, rows }
     = buildNightSnackRows(orders, options.statistician || '')
 
   if (nightShiftCount === 0) {
-    return { employeeCount, nightShiftCount }
+    return {
+      employeeCount,
+      filename,
+      nightShiftCount,
+      workbook: null as XLSX.WorkBook | null,
+    }
   }
 
   const workbook = XLSX.utils.book_new()
@@ -276,6 +283,25 @@ export function exportProductionOrderNightSnackDetailsToExcel(
 
   applyNightSnackSheetStyles(worksheet, rows)
   XLSX.utils.book_append_sheet(workbook, worksheet, NIGHT_SNACK_SHEET_NAME)
+
+  return {
+    employeeCount,
+    filename,
+    nightShiftCount,
+    workbook,
+  }
+}
+
+export function exportProductionOrderNightSnackDetailsToExcel(
+  orders: ProductionOrderForExport[],
+  options: { statistician?: string } = {},
+): ProductionOrderNightSnackExportResult {
+  const { employeeCount, filename, nightShiftCount, workbook }
+    = createProductionOrderNightSnackWorkbook(orders, options)
+
+  if (nightShiftCount === 0 || !workbook) {
+    return { employeeCount, nightShiftCount }
+  }
 
   const buffer = XLSX.write(workbook, {
     ...EXCEL_WRITE_OPTIONS,

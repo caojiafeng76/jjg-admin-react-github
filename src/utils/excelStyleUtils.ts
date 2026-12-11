@@ -170,20 +170,24 @@ export function setRowHeight(
   ws['!rows'] = rows
 }
 
-const CENTER_DEFAULT_FONT = Object.freeze({
-  name: '宋体',
-  sz: 11,
-})
-
-const CENTER_DEFAULT_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-})
-
-const CENTER_DEFAULT_STYLE = Object.freeze({
-  font: CENTER_DEFAULT_FONT,
-  alignment: CENTER_DEFAULT_ALIGNMENT,
-})
+function createCenterDefaultStyles() {
+  const font = {
+    name: '宋体',
+    sz: 11,
+  }
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+  }
+  return {
+    font,
+    alignment,
+    style: {
+      font,
+      alignment,
+    },
+  }
+}
 
 const STYLE_WITH_NUMFMT_CACHE = new WeakMap<
   Record<string, unknown>,
@@ -191,8 +195,8 @@ const STYLE_WITH_NUMFMT_CACHE = new WeakMap<
 >()
 
 /**
- * 返回携带指定 numFmt 的冻结样式模板（按基样式 + numFmt 缓存），
- * 避免 xlsx-js-style 在写入阶段因尝试写入只读 cell.s.numFmt 而丢失数字格式。
+ * 返回携带指定 numFmt 的可写共享样式模板（按基样式 + numFmt 缓存），
+ * 避免修改共用基样式对象，同时兼容 xlsx-js-style 严格模式写入阶段的样式字段原地规范化。
  */
 export function withStyleNumberFormat<T extends Record<string, unknown>>(
   baseStyle: T,
@@ -209,16 +213,16 @@ export function withStyleNumberFormat<T extends Record<string, unknown>>(
     return cached as T & { numFmt: string }
   }
 
-  const next = Object.freeze({
+  const next = {
     ...baseStyle,
     numFmt,
-  })
+  }
   byFmt.set(numFmt, next)
   return next as T & { numFmt: string }
 }
 
 /**
- * 为单元格同时设置 `.z` 与样式 `numFmt`，兼容冻结样式模板与 xlsx-js-style 导出。
+ * 为单元格同时设置 `.z` 与样式 `numFmt`，避免共享基样式被污染并兼容 xlsx-js-style 导出。
  */
 export function applyCellNumberFormat(
   cell: CellObject | undefined,
@@ -237,52 +241,50 @@ export function applyCellNumberFormat(
   }
 }
 
-const REGISTER_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-  wrapText: true,
-})
+function createRegisterSheetStyles() {
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+    wrapText: true,
+  }
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const border = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
+  const whiteFill = {
+    fgColor: { rgb: 'FFFFFF' },
+  }
+  const headerFill = {
+    fgColor: { rgb: 'D8E4F1' },
+  }
 
-const REGISTER_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
-
-const REGISTER_BORDER = Object.freeze({
-  top: REGISTER_BORDER_SIDE,
-  bottom: REGISTER_BORDER_SIDE,
-  left: REGISTER_BORDER_SIDE,
-  right: REGISTER_BORDER_SIDE,
-})
-
-const REGISTER_WHITE_FILL = Object.freeze({
-  fgColor: Object.freeze({ rgb: 'FFFFFF' }),
-})
-
-const REGISTER_HEADER_FILL = Object.freeze({
-  fgColor: Object.freeze({ rgb: 'D8E4F1' }),
-})
-
-const REGISTER_TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 16, bold: true }),
-  alignment: REGISTER_ALIGNMENT,
-  fill: REGISTER_WHITE_FILL,
-  border: REGISTER_BORDER,
-})
-
-const REGISTER_HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
-  alignment: REGISTER_ALIGNMENT,
-  fill: REGISTER_HEADER_FILL,
-  border: REGISTER_BORDER,
-})
-
-const REGISTER_BODY_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 10.5, bold: false }),
-  alignment: REGISTER_ALIGNMENT,
-  fill: REGISTER_WHITE_FILL,
-  border: REGISTER_BORDER,
-})
+  return {
+    titleStyle: {
+      font: { name: '宋体', sz: 16, bold: true },
+      alignment,
+      fill: whiteFill,
+      border,
+    },
+    headerStyle: {
+      font: { name: '宋体', sz: 11, bold: true },
+      alignment,
+      fill: headerFill,
+      border,
+    },
+    bodyStyle: {
+      font: { name: '宋体', sz: 10.5, bold: false },
+      alignment,
+      fill: whiteFill,
+      border,
+    },
+  }
+}
 
 export function buildColumnLetters(colCount: number): string[] {
   return Array.from({ length: colCount }, (_, col) => getColumnLetter(col))
@@ -308,6 +310,7 @@ export function centerAllCells(
   }
 
   const colLetters = buildColumnLetters(colCount)
+  const centerDefaults = createCenterDefaultStyles()
 
   for (let row = 0; row < rowCount; row += 1) {
     const rowSuffix = row + 1
@@ -322,19 +325,19 @@ export function centerAllCells(
       const existingStyle = cell.s
       if (!existingStyle) {
         cell.s = cell.z
-          ? withStyleNumberFormat(CENTER_DEFAULT_STYLE, String(cell.z))
-          : CENTER_DEFAULT_STYLE
+          ? withStyleNumberFormat(centerDefaults.style, String(cell.z))
+          : centerDefaults.style
         continue
       }
 
       cell.s = {
         ...existingStyle,
         font: existingStyle.font
-          ? { ...existingStyle.font, ...CENTER_DEFAULT_FONT }
-          : CENTER_DEFAULT_FONT,
+          ? { ...existingStyle.font, ...centerDefaults.font }
+          : centerDefaults.font,
         alignment: existingStyle.alignment
-          ? { ...existingStyle.alignment, ...CENTER_DEFAULT_ALIGNMENT }
-          : CENTER_DEFAULT_ALIGNMENT,
+          ? { ...existingStyle.alignment, ...centerDefaults.alignment }
+          : centerDefaults.alignment,
         ...(cell.z && !existingStyle.numFmt ? { numFmt: String(cell.z) } : {}),
       }
     }
@@ -394,15 +397,16 @@ export function applyRegisterSheetStyles(
   }
 
   const colLetters = buildColumnLetters(colCount)
+  const registerStyles = createRegisterSheetStyles()
 
   for (let row = 0; row < rowCount; row += 1) {
     const rowSuffix = row + 1
     const template
       = row === 0
-        ? REGISTER_TITLE_STYLE
+        ? registerStyles.titleStyle
         : row === 1
-          ? REGISTER_HEADER_STYLE
-          : REGISTER_BODY_STYLE
+          ? registerStyles.headerStyle
+          : registerStyles.bodyStyle
 
     for (let col = 0; col < colCount; col += 1) {
       const cellRef = `${colLetters[col]}${rowSuffix}`

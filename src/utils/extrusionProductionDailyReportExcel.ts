@@ -74,39 +74,39 @@ const INTEGER_COLUMNS = new Set([10, 13, 15, 17, 18])
 const TWO_DECIMAL_COLUMNS = new Set([14, 19, 20, 21, 22, 23])
 const FOUR_DECIMAL_COLUMNS = new Set([11, 16])
 
-const EXTRUSION_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
+function createExtrusionSheetStyles() {
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const border = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+  }
 
-const EXTRUSION_BORDER = Object.freeze({
-  top: EXTRUSION_BORDER_SIDE,
-  bottom: EXTRUSION_BORDER_SIDE,
-  left: EXTRUSION_BORDER_SIDE,
-  right: EXTRUSION_BORDER_SIDE,
-})
-
-const EXTRUSION_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-})
-
-const EXTRUSION_TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ bold: true, sz: 14 }),
-  alignment: EXTRUSION_ALIGNMENT,
-})
-
-const EXTRUSION_HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ bold: true }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'E0E0E0' }) }),
-  alignment: EXTRUSION_ALIGNMENT,
-  border: EXTRUSION_BORDER,
-})
-
-const EXTRUSION_DATA_STYLE = Object.freeze({
-  alignment: EXTRUSION_ALIGNMENT,
-  border: EXTRUSION_BORDER,
-})
+  return {
+    titleStyle: {
+      font: { bold: true, sz: 14 },
+      alignment,
+    },
+    headerStyle: {
+      font: { bold: true },
+      fill: { fgColor: { rgb: 'E0E0E0' } },
+      alignment,
+      border,
+    },
+    dataStyle: {
+      alignment,
+      border,
+    },
+  }
+}
 
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) {
@@ -143,11 +143,12 @@ function applyWorksheetStyles(
   worksheet: XLSX.WorkSheet,
   rowCount: number,
   colCount: number,
+  styles: ReturnType<typeof createExtrusionSheetStyles>,
 ) {
   for (let col = 0; col < colCount; col += 1) {
     const headerRef = `${EXTRUSION_COL_LETTERS[col]}2`
     if (worksheet[headerRef]) {
-      worksheet[headerRef].s = EXTRUSION_HEADER_STYLE
+      worksheet[headerRef].s = styles.headerStyle
     }
   }
 
@@ -163,10 +164,10 @@ function applyWorksheetStyles(
       const numFmt = typeof cell.v === 'number' ? getColumnNumberFormat(col) : undefined
       if (numFmt) {
         cell.z = numFmt
-        cell.s = withStyleNumberFormat(EXTRUSION_DATA_STYLE, numFmt)
+        cell.s = withStyleNumberFormat(styles.dataStyle, numFmt)
       }
       else {
-        cell.s = EXTRUSION_DATA_STYLE
+        cell.s = styles.dataStyle
       }
     }
   }
@@ -226,10 +227,11 @@ export function createExtrusionProductionDailyReportWorkbook(
 
   worksheet['!cols'] = EXPORT_COLUMN_WIDTHS.map(w => ({ wch: w }))
 
-  applyWorksheetStyles(worksheet, worksheetData.length, EXPORT_HEADERS.length)
+  const styles = createExtrusionSheetStyles()
+  applyWorksheetStyles(worksheet, worksheetData.length, EXPORT_HEADERS.length, styles)
 
   if (worksheet.A1) {
-    worksheet.A1.s = EXTRUSION_TITLE_STYLE
+    worksheet.A1.s = styles.titleStyle
   }
 
   XLSX.utils.book_append_sheet(workbook, worksheet, SHEET_TITLE)

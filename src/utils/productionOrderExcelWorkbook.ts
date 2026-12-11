@@ -77,75 +77,76 @@ const EFFICIENCY_COLUMN_INDEX = EXPORT_HEADERS.indexOf('工时效率')
 const SHIFT_COLUMN_INDEX = EXPORT_HEADERS.indexOf('班别')
 const REMARK_COLUMN_INDEX = EXPORT_HEADERS.indexOf('备注')
 
-const DETAIL_CENTER_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-})
+function createProductionOrderDetailStyles() {
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+  }
+  const headerBorderSide = {
+    style: 'thin',
+    color: { rgb: 'B7C9D6' },
+  }
 
-const DETAIL_BODY_FONT = Object.freeze({
-  name: '宋体',
-  sz: 11,
-})
+  return {
+    bodyStyle: {
+      font: { name: '宋体', sz: 11 },
+      alignment,
+    },
+    headerStyle: {
+      font: { bold: true, name: '宋体', sz: 11 },
+      alignment,
+      fill: { fgColor: { rgb: 'D9EAF7' } },
+      border: {
+        top: headerBorderSide,
+        bottom: headerBorderSide,
+        left: headerBorderSide,
+        right: headerBorderSide,
+      },
+    },
+  }
+}
 
-const DETAIL_BODY_STYLE = Object.freeze({
-  font: DETAIL_BODY_FONT,
-  alignment: DETAIL_CENTER_ALIGNMENT,
-})
+function createProductionOrderSummaryStyles() {
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+  }
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: '000000' },
+  }
+  const border = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
 
-const DETAIL_HEADER_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: 'B7C9D6' }),
-})
-
-const DETAIL_HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ bold: true, name: '宋体', sz: 11 }),
-  alignment: DETAIL_CENTER_ALIGNMENT,
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D9EAF7' }) }),
-  border: Object.freeze({
-    top: DETAIL_HEADER_BORDER_SIDE,
-    bottom: DETAIL_HEADER_BORDER_SIDE,
-    left: DETAIL_HEADER_BORDER_SIDE,
-    right: DETAIL_HEADER_BORDER_SIDE,
-  }),
-})
-
-const SUMMARY_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: '000000' }),
-})
-
-const SUMMARY_BORDER = Object.freeze({
-  top: SUMMARY_BORDER_SIDE,
-  bottom: SUMMARY_BORDER_SIDE,
-  left: SUMMARY_BORDER_SIDE,
-  right: SUMMARY_BORDER_SIDE,
-})
-
-const SUMMARY_TITLE_STYLE = Object.freeze({
-  alignment: DETAIL_CENTER_ALIGNMENT,
-  font: Object.freeze({ name: '宋体', sz: 14, bold: true }),
-  border: SUMMARY_BORDER,
-})
-
-const SUMMARY_HEADER_STYLE = Object.freeze({
-  alignment: DETAIL_CENTER_ALIGNMENT,
-  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D9EAF7' }) }),
-  border: SUMMARY_BORDER,
-})
-
-const SUMMARY_BODY_STYLE = Object.freeze({
-  alignment: DETAIL_CENTER_ALIGNMENT,
-  font: Object.freeze({ name: '宋体', sz: 11, bold: false }),
-  border: SUMMARY_BORDER,
-})
-
-const SUMMARY_TOTAL_STYLE = Object.freeze({
-  alignment: DETAIL_CENTER_ALIGNMENT,
-  font: Object.freeze({ name: '宋体', sz: 11, bold: true }),
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'FFF2CC' }) }),
-  border: SUMMARY_BORDER,
-})
+  return {
+    titleStyle: {
+      alignment,
+      font: { name: '宋体', sz: 14, bold: true },
+      border,
+    },
+    headerStyle: {
+      alignment,
+      font: { name: '宋体', sz: 11, bold: true },
+      fill: { fgColor: { rgb: 'D9EAF7' } },
+      border,
+    },
+    bodyStyle: {
+      alignment,
+      font: { name: '宋体', sz: 11, bold: false },
+      border,
+    },
+    totalStyle: {
+      alignment,
+      font: { name: '宋体', sz: 11, bold: true },
+      fill: { fgColor: { rgb: 'FFF2CC' } },
+      border,
+    },
+  }
+}
 
 const SUMMARY_COLS = [
   { wch: 8 },
@@ -530,10 +531,11 @@ function applySheetStyles(
 
   const colCount = EXPORT_HEADERS.length
   const rowCount = rows.length
+  const detailStyles = createProductionOrderDetailStyles()
 
   for (let row = 0; row < rowCount; row += 1) {
     const rowSuffix = row + 1
-    const baseStyle = row === 0 ? DETAIL_HEADER_STYLE : DETAIL_BODY_STYLE
+    const baseStyle = row === 0 ? detailStyles.headerStyle : detailStyles.bodyStyle
 
     for (let col = 0; col < colCount; col += 1) {
       const cellRef = `${DETAIL_COL_LETTERS[col]}${rowSuffix}`
@@ -566,18 +568,19 @@ function applySummarySheetStyles(
   const rowCount = rows.length
   const colCount = SUMMARY_HEADERS.length
   const lastRowIndex = rowCount - 1
+  const summaryStyles = createProductionOrderSummaryStyles()
 
   for (let row = 0; row < rowCount; row += 1) {
     const rowSuffix = row + 1
-    let rowBaseStyle: Record<string, unknown> = SUMMARY_BODY_STYLE
+    let rowBaseStyle: Record<string, unknown> = summaryStyles.bodyStyle
     if (row === 0) {
-      rowBaseStyle = SUMMARY_TITLE_STYLE
+      rowBaseStyle = summaryStyles.titleStyle
     }
     else if (row === 1) {
-      rowBaseStyle = SUMMARY_HEADER_STYLE
+      rowBaseStyle = summaryStyles.headerStyle
     }
     else if (row === lastRowIndex) {
-      rowBaseStyle = SUMMARY_TOTAL_STYLE
+      rowBaseStyle = summaryStyles.totalStyle
     }
 
     for (let column = 0; column < colCount; column += 1) {
@@ -629,7 +632,7 @@ function appendSummarySheet(
   XLSX.utils.book_append_sheet(workbook, summaryWorksheet, sheetName)
 }
 
-function createProductionOrderWorkbook(orders: ProductionOrderForExport[]) {
+export function createProductionOrderWorkbook(orders: ProductionOrderForExport[]) {
   const workbook = XLSX.utils.book_new()
   const employeeGroups = buildEmployeeGroups(orders)
   const internalGroups: EmployeeOrderGroup[] = []

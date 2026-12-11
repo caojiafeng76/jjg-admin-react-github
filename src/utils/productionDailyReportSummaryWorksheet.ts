@@ -19,51 +19,50 @@ const SUMMARY_HEADERS = [
   '备注',
 ] as const
 
-const SUMMARY_BORDER_SIDE = Object.freeze({
-  style: 'thin',
-  color: Object.freeze({ rgb: 'B7C9D6' }),
-})
+function createSummaryWorksheetStyles() {
+  const borderSide = {
+    style: 'thin',
+    color: { rgb: 'B7C9D6' },
+  }
+  const border = {
+    top: borderSide,
+    bottom: borderSide,
+    left: borderSide,
+    right: borderSide,
+  }
+  const alignment = {
+    horizontal: 'center',
+    vertical: 'center',
+    wrapText: true,
+  }
+  const bodyStyle = {
+    font: { name: '宋体', sz: 11 },
+    alignment,
+    border,
+  }
 
-const SUMMARY_BORDER = Object.freeze({
-  top: SUMMARY_BORDER_SIDE,
-  bottom: SUMMARY_BORDER_SIDE,
-  left: SUMMARY_BORDER_SIDE,
-  right: SUMMARY_BORDER_SIDE,
-})
-
-const SUMMARY_ALIGNMENT = Object.freeze({
-  horizontal: 'center',
-  vertical: 'center',
-  wrapText: true,
-})
-
-const SUMMARY_TITLE_STYLE = Object.freeze({
-  font: Object.freeze({ bold: true, name: '宋体', sz: 14 }),
-  alignment: Object.freeze({ horizontal: 'center', vertical: 'center' }),
-})
-
-const SUMMARY_HEADER_STYLE = Object.freeze({
-  font: Object.freeze({ bold: true, name: '宋体', sz: 11 }),
-  alignment: SUMMARY_ALIGNMENT,
-  fill: Object.freeze({ fgColor: Object.freeze({ rgb: 'D9EAF7' }) }),
-  border: SUMMARY_BORDER,
-})
-
-const SUMMARY_BODY_STYLE = Object.freeze({
-  font: Object.freeze({ name: '宋体', sz: 11 }),
-  alignment: SUMMARY_ALIGNMENT,
-  border: SUMMARY_BORDER,
-})
-
-const SUMMARY_BODY_PERCENT_STYLE = Object.freeze({
-  ...SUMMARY_BODY_STYLE,
-  numFmt: '0.00%',
-})
-
-const SUMMARY_BODY_TWO_DECIMAL_STYLE = Object.freeze({
-  ...SUMMARY_BODY_STYLE,
-  numFmt: '0.00',
-})
+  return {
+    titleStyle: {
+      font: { bold: true, name: '宋体', sz: 14 },
+      alignment: { horizontal: 'center', vertical: 'center' },
+    },
+    headerStyle: {
+      font: { bold: true, name: '宋体', sz: 11 },
+      alignment,
+      fill: { fgColor: { rgb: 'D9EAF7' } },
+      border,
+    },
+    bodyStyle,
+    bodyPercentStyle: {
+      ...bodyStyle,
+      numFmt: '0.00%',
+    },
+    bodyTwoDecimalStyle: {
+      ...bodyStyle,
+      numFmt: '0.00',
+    },
+  }
+}
 
 function formatSummaryTitleFromDates(dates: Set<string>): string {
   if (dates.size !== 1) {
@@ -197,15 +196,16 @@ function styleSummaryWorksheet(
   centerAllCells(worksheet, worksheetData)
   setRowHeight(worksheet, 22, worksheetData.length)
 
+  const styles = createSummaryWorksheetStyles()
   const titleCellRef = XLSX.utils.encode_cell({ r: 0, c: 0 })
   if (worksheet[titleCellRef]) {
-    worksheet[titleCellRef].s = SUMMARY_TITLE_STYLE
+    worksheet[titleCellRef].s = styles.titleStyle
   }
 
   for (let column = 0; column < SUMMARY_HEADERS.length; column += 1) {
     const headerRef = XLSX.utils.encode_cell({ r: 1, c: column })
     if (worksheet[headerRef]) {
-      worksheet[headerRef].s = SUMMARY_HEADER_STYLE
+      worksheet[headerRef].s = styles.headerStyle
     }
   }
 
@@ -213,7 +213,7 @@ function styleSummaryWorksheet(
     for (let column = 0; column < SUMMARY_HEADERS.length; column += 1) {
       const cellRef = XLSX.utils.encode_cell({ r: row, c: column })
       if (worksheet[cellRef]) {
-        worksheet[cellRef].s = SUMMARY_BODY_STYLE
+        worksheet[cellRef].s = styles.bodyStyle
       }
     }
   }
@@ -224,14 +224,14 @@ function styleSummaryWorksheet(
   })
   if (worksheet[qualifiedRateCellRef]) {
     worksheet[qualifiedRateCellRef].z = '0.00%'
-    worksheet[qualifiedRateCellRef].s = SUMMARY_BODY_PERCENT_STYLE
+    worksheet[qualifiedRateCellRef].s = styles.bodyPercentStyle
   }
 
   for (const rowIndex of WEIGHT_SUMMARY_ROW_INDEXES) {
     const weightCellRef = XLSX.utils.encode_cell({ r: rowIndex, c: 2 })
     if (worksheet[weightCellRef]) {
       worksheet[weightCellRef].z = '0.00'
-      worksheet[weightCellRef].s = SUMMARY_BODY_TWO_DECIMAL_STYLE
+      worksheet[weightCellRef].s = styles.bodyTwoDecimalStyle
     }
   }
 
