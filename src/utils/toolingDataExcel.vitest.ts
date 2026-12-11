@@ -205,4 +205,34 @@ describe('createToolingDataMonthlySummaryWorkbook', () => {
     expect(Number.isNaN(worksheet.I5?.v)).toBe(false)
     expect(Number.isNaN(worksheet.O5?.v)).toBe(false)
   })
+
+  it('preserves adjusted closing quantity without an inconsistent H+J-L formula', () => {
+    const workbook = createToolingDataMonthlySummaryWorkbook(
+      [
+        {
+          id: 'tooling-data-adjusted',
+          tool_code: 'T-004',
+          tool_name: '铰刀',
+          tool_spec: 'D8',
+          material: '钨钢',
+          unit_price: 30,
+          usage: '精铰',
+          remarks: '盘盈调整 +5',
+          created_at: '2026-12-01T08:00:00',
+          updated_at: '2026-12-11T09:00:00',
+          opening_quantity: 10,
+          stock_in_quantity: 2,
+          stock_out_quantity: 1,
+          closing_quantity: 16,
+        },
+      ] satisfies ToolingDataMonthlySummary[],
+      '2026-12',
+    )
+
+    const worksheet = workbook.Sheets[workbook.SheetNames[0]]
+    expect(worksheet.N4?.v).toBe(16)
+    expect(worksheet.N4?.f).toBeUndefined()
+    expect(worksheet.O4?.f).toBe('N4*$F4')
+    expect(worksheet.O4?.v).toBe(480)
+  })
 })

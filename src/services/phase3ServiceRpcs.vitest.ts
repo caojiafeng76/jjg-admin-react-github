@@ -10,7 +10,10 @@ import {
 } from './apiMaterialTransfers'
 import { getPrecisionCuttingTransferQuantityStats } from './apiPrecisionCuttingTransfers'
 import { getProductionDailyReportProductModels } from './apiProductionDailyReport'
-import { getProductionSchedulingOrders } from './apiProductionScheduling'
+import {
+  getProductionSchedulingLengthOptions,
+  getProductionSchedulingOrders,
+} from './apiProductionScheduling'
 import { getToolingDataMonthlySummary } from './apiToolingData'
 import { getWorkshopOrders } from './apiWorkshopOrders'
 import { getPrecisionFinishingCuttingQuantityStats } from './precisionFinishingCuttings/queries'
@@ -394,38 +397,51 @@ describe('Phase 3 service RPC adapters', () => {
     mockRpc
       .mockReturnValueOnce(
         createRpcQuery({
-          data: [{ project_no: '2601-01', total_qualified_quantity: 40 }],
+          data: {
+            items: [
+              {
+                ...orderRow,
+                processed_quantity: 40,
+                transfer_quantity: 25,
+                transfer_record_count: 2,
+                transfer_latest_date: '2026-12-02T00:00:00Z',
+                transfer_latest_workshop: '仓库',
+              },
+            ],
+            total: 1,
+          },
           error: null,
         }),
       )
       .mockReturnValueOnce(
         createRpcQuery({
-          data: [
-            {
-              project_no: '2601-01',
-              record_count: 2,
-              total_transfer_quantity: 25,
-              latest_created_at: '2026-12-02T00:00:00Z',
-              latest_workshop: '仓库',
-            },
-          ],
+          data: [2000, 1000],
           error: null,
         }),
       )
 
     const schedRes = await getProductionSchedulingOrders({
+      filters: { progressStatus: '进行中' },
       page: 1,
       pageSize: 20,
     })
-    expect(mockRpc).toHaveBeenCalledWith('get_production_quantities_by_projects', {
-      p_project_nos: ['2601-01'],
-    })
     expect(mockRpc).toHaveBeenCalledWith(
-      'get_material_transfer_summaries_by_projects',
-      { p_project_nos: ['2601-01'] },
+      'get_production_scheduling_orders_page',
+      expect.objectContaining({
+        p_page: 1,
+        p_page_size: 20,
+        p_progress_status: '进行中',
+      }),
     )
+    expect(schedRes.total).toBe(1)
     expect(schedRes.orders[0]?.processed_quantity).toBe(40)
     expect(schedRes.orders[0]?.transfer_quantity).toBe(25)
+
+    const lengths = await getProductionSchedulingLengthOptions()
+    expect(mockRpc).toHaveBeenCalledWith(
+      'get_production_scheduling_length_options',
+    )
+    expect(lengths).toEqual([1000, 2000])
 
     mockRpc.mockReturnValueOnce(
       createRpcQuery({

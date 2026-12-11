@@ -160,7 +160,7 @@ describe('apiPermissions', () => {
     ])
   })
 
-  it('loads role permission ids and replaces both nonempty and empty sets', async () => {
+  it('loads role permission ids and syncs diffs via set_role_permissions RPC', async () => {
     enqueue({
       data: [
         { permission_id: 'permission-1' },
@@ -173,22 +173,22 @@ describe('apiPermissions', () => {
       'permission-2',
     ])
 
-    enqueue({ error: null }, { error: null })
+    database.rpc.mockResolvedValueOnce({ error: null })
     await setRolePermissions('operator', ['permission-2'])
-    expect(callsFor('insert').at(-1)).toEqual(
-      expect.objectContaining({
-        args: [[{ permission_id: 'permission-2', role: 'operator' }]],
-        table: 'role_permissions',
-      }),
-    )
+    expect(database.rpc).toHaveBeenLastCalledWith('set_role_permissions', {
+      p_permission_ids: ['permission-2'],
+      p_role: 'operator',
+    })
 
-    const insertCount = callsFor('insert').length
-    enqueue({ error: null })
+    database.rpc.mockResolvedValueOnce({ error: null })
     await setRolePermissions('operator', [])
-    expect(callsFor('insert')).toHaveLength(insertCount)
+    expect(database.rpc).toHaveBeenLastCalledWith('set_role_permissions', {
+      p_permission_ids: [],
+      p_role: 'operator',
+    })
   })
 
-  it('loads and replaces user-specific permission overrides', async () => {
+  it('loads and replaces user-specific permission overrides via set_user_permission_overrides RPC', async () => {
     const override = {
       created_at: '2026-07-13T00:00:00Z',
       employee_id: 'employee-1',
@@ -201,42 +201,39 @@ describe('apiPermissions', () => {
       override,
     ])
 
-    enqueue({ error: null }, { error: null })
+    database.rpc.mockResolvedValueOnce({ error: null })
     await setUserPermissionOverrides('employee-1', [
       { enabled: true, permissionId: 'permission-2' },
     ])
 
-    expect(callsFor('insert').at(-1)).toEqual(
-      expect.objectContaining({
-        args: [
-          [
-            {
-              employee_id: 'employee-1',
-              enabled: true,
-              permission_id: 'permission-2',
-            },
-          ],
-        ],
-        table: 'user_permission_overrides',
-      }),
+    expect(database.rpc).toHaveBeenLastCalledWith(
+      'set_user_permission_overrides',
+      {
+        p_employee_id: 'employee-1',
+        p_overrides: [{ enabled: true, permissionId: 'permission-2' }],
+      },
     )
   })
 
-  it('stops replacements when deleting old bindings fails', async () => {
-    enqueue({ error: { message: 'delete denied' } })
+  it('surfaces RPC failures on atomic role and user permission updates', async () => {
+    database.rpc.mockResolvedValueOnce({
+      error: { message: 'role rpc denied' },
+    })
     await expect(
       setRolePermissions('operator', ['permission-1']),
-    ).rejects.toThrow('角色权限更新失败（清除旧记录）: delete denied')
+    ).rejects.toThrow('角色权限更新失败: role rpc denied')
 
-    enqueue({ error: { message: 'delete denied' } })
+    database.rpc.mockResolvedValueOnce({
+      error: { message: 'override rpc denied' },
+    })
     await expect(
       setUserPermissionOverrides('employee-1', [
         { enabled: true, permissionId: 'permission-1' },
       ]),
-    ).rejects.toThrow('用户权限覆盖更新失败（清除旧记录）: delete denied')
+    ).rejects.toThrow('用户权限覆盖更新失败: override rpc denied')
   })
 
-  it('surfaces RPC, registry, read, and insert failures', async () => {
+  it('surfaces RPC, registry, and read failures', async () => {
     database.rpc.mockResolvedValue({
       data: null,
       error: { message: 'rpc denied' },
@@ -261,17 +258,5 @@ describe('apiPermissions', () => {
     await expect(getAllPermissions()).rejects.toThrow(
       '权限列表加载失败: read denied',
     )
-
-    enqueue({ error: null }, { error: { message: 'insert denied' } })
-    await expect(
-      setRolePermissions('operator', ['permission-1']),
-    ).rejects.toThrow('角色权限更新失败（写入新记录）: insert denied')
-
-    enqueue({ error: null }, { error: { message: 'insert denied' } })
-    await expect(
-      setUserPermissionOverrides('employee-1', [
-        { enabled: false, permissionId: 'permission-1' },
-      ]),
-    ).rejects.toThrow('用户权限覆盖更新失败（写入新记录）: insert denied')
   })
 })

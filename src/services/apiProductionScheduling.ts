@@ -7,14 +7,9 @@ import type {
 } from './apiProductionSchedulingTypes'
 import type { Database } from './database.types'
 import type { WorkshopOrder } from '@/features/workshop/OrderList'
-import dayjs from 'dayjs'
 import { normalizeWorkshopOrderStatus } from '@/features/workshop/OrderList/orderStatus'
 import { handleApiError } from '@/utils/errorHandler'
-import { escapeLikeLiteral } from '@/utils/postgrestFilters'
-import {
-  buildOrIlikeFilter,
-  normalizeSearchKeywords,
-} from '@/utils/searchKeywords'
+import { normalizeSearchKeywords } from '@/utils/searchKeywords'
 import {
   getMatchedDailyStandardCapacity,
   getOrderScheduleRows,
@@ -25,15 +20,10 @@ import {
   normalizeNullableText,
   normalizeProcessSchedules,
   percent,
-  resolveSchedulingProgressStatus,
   roundQuantity,
   toQuantity,
 } from './apiProductionSchedulingCalculations'
 import { fetchAllByInChunks } from './chunkedQuery'
-import {
-  isProductionSchedulingMaterialCode,
-  PRODUCTION_SCHEDULING_MATERIAL_CODE_OR_FILTER,
-} from './productionSchedulingMaterialFilter'
 import supabase from './supabase'
 
 export {
@@ -47,7 +37,6 @@ export {
 export * from './apiProductionSchedulingTypes'
 
 const METRIC_PAGE_SIZE = 1000
-const PROJECT_NO_CHUNK_SIZE = 300
 
 type SalesOrderUpdatePayload
   = Database['public']['Tables']['sales_orders']['Update']
@@ -76,95 +65,17 @@ type SalesOrderDateField = Extract<
   | 'planned_finish_date'
 >
 
-type ProductionQuantityRpcRow
-  = Database['public']['Functions']['get_production_quantities_by_projects']['Returns'][number]
-
-type TransferSummaryRpcRow
-  = Database['public']['Functions']['get_material_transfer_summaries_by_projects']['Returns'][number]
-
-interface TransferSummary {
-  latestDate: string | null
-  latestWorkshop: string | null
-  recordCount: number
-  totalQuantity: number
+interface ProductionSchedulingRpcOrderRow extends WorkshopOrder {
+  processed_quantity?: number | string | null
+  transfer_quantity?: number | string | null
+  transfer_record_count?: number | string | null
+  transfer_latest_date?: string | null
+  transfer_latest_workshop?: string | null
 }
 
-function chunkValues(values: string[]) {
-  const chunks: string[][] = []
-  for (let index = 0; index < values.length; index += PROJECT_NO_CHUNK_SIZE) {
-    chunks.push(values.slice(index, index + PROJECT_NO_CHUNK_SIZE))
-  }
-  return chunks
-}
-
-async function fetchProductionQuantities(
-  projectNos: string[],
-  signal?: AbortSignal,
-) {
-  const quantities = new Map<string, number>()
-
-  for (const projectNoChunk of chunkValues(projectNos)) {
-    let query = supabase.rpc('get_production_quantities_by_projects', {
-      p_project_nos: projectNoChunk,
-    })
-
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error) {
-      throw handleApiError(error, '获取已加工数量失败')
-    }
-
-    for (const row of (data || []) as ProductionQuantityRpcRow[]) {
-      const projectNo = row.project_no?.trim()
-      if (!projectNo)
-        continue
-      quantities.set(projectNo, toQuantity(row.total_qualified_quantity))
-    }
-  }
-
-  return quantities
-}
-
-async function fetchTransferSummaries(
-  projectNos: string[],
-  signal?: AbortSignal,
-) {
-  const summaries = new Map<string, TransferSummary>()
-
-  for (const projectNoChunk of chunkValues(projectNos)) {
-    let query = supabase.rpc('get_material_transfer_summaries_by_projects', {
-      p_project_nos: projectNoChunk,
-    })
-
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error) {
-      throw handleApiError(error, '获取转移数量失败')
-    }
-
-    for (const row of (data || []) as TransferSummaryRpcRow[]) {
-      const projectNo = row.project_no?.trim()
-      if (!projectNo)
-        continue
-
-      summaries.set(projectNo, {
-        latestDate: row.latest_created_at ?? null,
-        latestWorkshop: row.latest_workshop ?? null,
-        recordCount: Number(row.record_count || 0),
-        totalQuantity: toQuantity(row.total_transfer_quantity),
-      })
-    }
-  }
-
-  return summaries
+interface ProductionSchedulingOrdersPageRpcPayload {
+  items?: ProductionSchedulingRpcOrderRow[] | null
+  total?: number | string | null
 }
 
 async function fetchProcessStandardCapacityRows(
@@ -228,89 +139,8 @@ export async function getProductionSchedulingOrderStandardCapacity({
 }
 
 /**
- * 从 project_no 中提取订单日期。
- * 约定：前 6 位为 YYMMDD（世纪基准 2000），例如 25052702-01 → 2025-05-27。
- * 长度不足、含非数字或日期越界时返回 null。
+ * 按筛选条件分页查询订单排产数据（progressStatus、总数统计与转移/已加工汇总已下推至数据库 RPC）。
  */
-function applySchedulingFilters(
-  filters: ProductionSchedulingFilters | undefined,
-) {
-  let query = supabase
-    .from('sales_orders')
-    .select(
-      'id, project_no, customer, product_model, customer_model, material_name, material_code, length_mm, color_name, order_quantity, capacity_per_day, process_flow, process_schedules, process_requirement, order_date, planned_start_date, planned_finish_date, product_delivery_date, tooling_status, responsible_person, responsible_person_ids, responsible_person_names, progress_status, progress_percent, scheduling_remark, status',
-      { count: 'exact' },
-    )
-    .or(PRODUCTION_SCHEDULING_MATERIAL_CODE_OR_FILTER)
-  const projectNoKeywords = normalizeSearchKeywords(filters?.projectNo)
-  const materialCodeKeywords = normalizeSearchKeywords(filters?.materialCode)
-  const modelKeywords = normalizeSearchKeywords(filters?.model)
-  const customer = normalizeNullableText(filters?.customer)
-  const lengthMm = (filters?.lengthMm ?? []).filter(value =>
-    Number.isFinite(value),
-  )
-
-  if (filters?.status && filters.status !== '全部') {
-    query = query.filter(
-      'status',
-      'eq',
-      normalizeWorkshopOrderStatus(filters.status),
-    )
-  }
-
-  if (projectNoKeywords?.length) {
-    query = query.or(buildOrIlikeFilter(['project_no'], projectNoKeywords))
-  }
-
-  if (modelKeywords?.length) {
-    query = query.or(
-      buildOrIlikeFilter(['product_model', 'customer_model'], modelKeywords),
-    )
-  }
-
-  if (materialCodeKeywords?.length) {
-    query = query.or(
-      buildOrIlikeFilter(['material_code'], materialCodeKeywords),
-    )
-  }
-
-  if (customer) {
-    query = query.ilike('customer', `%${escapeLikeLiteral(customer)}%`)
-  }
-
-  if (lengthMm.length) {
-    query = query.in('length_mm', lengthMm)
-  }
-
-  if (filters?.plannedStartDateFrom) {
-    query = query.gte('planned_start_date', filters.plannedStartDateFrom)
-  }
-
-  if (filters?.plannedStartDateTo) {
-    query = query.lte('planned_start_date', filters.plannedStartDateTo)
-  }
-
-  if (filters?.orderDateFrom || filters?.orderDateTo) {
-    // 订单日期筛选用 project_no 前 6 位 YYMMDD 翻译成 SQL 字符串范围：
-    // 约定 project_no 前缀为 YYMMDD（世纪基准 2000），例如 25052702-01 → 2025-05-27
-    const fromStr = filters.orderDateFrom
-      ? dayjs(filters.orderDateFrom).format('YYMMDD')
-      : null
-    const toNextStr = filters.orderDateTo
-      ? dayjs(filters.orderDateTo).add(1, 'day').format('YYMMDD')
-      : null
-    if (fromStr) {
-      query = query.gte('project_no', fromStr)
-    }
-    if (toNextStr) {
-      query = query.lt('project_no', toNextStr)
-    }
-  }
-
-  // progressStatus 需要基于转移数据动态计算，在查询后过滤
-  return query
-}
-
 export async function getProductionSchedulingOrders({
   filters,
   page,
@@ -324,153 +154,124 @@ export async function getProductionSchedulingOrders({
 }): Promise<ProductionSchedulingOrdersResult> {
   const currentPage = Math.max(page, 1)
   const currentPageSize = Math.max(pageSize, 1)
-  const from = (currentPage - 1) * currentPageSize
-  const to = from + currentPageSize - 1
-  let query = applySchedulingFilters(filters)
-    .order('order_date', { ascending: false, nullsFirst: false })
-    .order('project_no', { ascending: true })
-    .order('id', { ascending: true })
-    .range(from, to)
+  const projectNoKeywords = normalizeSearchKeywords(filters?.projectNo)
+  const materialCodeKeywords = normalizeSearchKeywords(filters?.materialCode)
+  const modelKeywords = normalizeSearchKeywords(filters?.model)
+  const customer = normalizeNullableText(filters?.customer)
+  const lengthMm = (filters?.lengthMm ?? []).filter(value =>
+    Number.isFinite(value),
+  )
+
+  let query = supabase.rpc('get_production_scheduling_orders_page', {
+    p_page: currentPage,
+    p_page_size: currentPageSize,
+    p_status:
+      filters?.status && filters.status !== '全部'
+        ? normalizeWorkshopOrderStatus(filters.status)
+        : undefined,
+    p_progress_status: filters?.progressStatus?.trim() || undefined,
+    p_project_no_keywords: projectNoKeywords,
+    p_material_code_keywords: materialCodeKeywords,
+    p_model_keywords: modelKeywords,
+    p_customer: customer ?? undefined,
+    p_length_mms: lengthMm.length ? lengthMm : undefined,
+    p_planned_start_date_from: filters?.plannedStartDateFrom || undefined,
+    p_planned_start_date_to: filters?.plannedStartDateTo || undefined,
+    p_order_date_from: filters?.orderDateFrom || undefined,
+    p_order_date_to: filters?.orderDateTo || undefined,
+  })
 
   if (signal) {
     query = query.abortSignal(signal)
   }
 
-  const { data, error, count } = await query
+  const { data, error } = await query
 
   if (error) {
     throw handleApiError(error, '获取订单排产数据失败')
   }
 
-  const rows = ((data || []) as unknown as WorkshopOrder[]).filter(order =>
-    isProductionSchedulingMaterialCode(order.material_code),
-  )
+  const payload = (data || {}) as ProductionSchedulingOrdersPageRpcPayload
+  const rows = Array.isArray(payload.items) ? payload.items : []
+  const standardCapacityRows = await fetchProcessStandardCapacityRows(rows, signal)
 
-  const projectNos = Array.from(
-    new Set(
-      rows
-        .map(order => order.project_no?.trim())
-        .filter((projectNo): projectNo is string => Boolean(projectNo)),
-    ),
-  )
-  const [productionQuantities, transferSummaries, standardCapacityRows]
-    = await Promise.all([
-      fetchProductionQuantities(projectNos, signal),
-      fetchTransferSummaries(projectNos, signal),
-      fetchProcessStandardCapacityRows(rows, signal),
-    ])
+  const orders = rows.map((row) => {
+    const {
+      processed_quantity: rawProcessedQuantity,
+      transfer_quantity: rawTransferQuantity,
+      transfer_record_count: rawTransferRecordCount,
+      transfer_latest_date: transferLatestDate,
+      transfer_latest_workshop: transferLatestWorkshop,
+      ...order
+    } = row
+    const orderQuantity = toQuantity(order.order_quantity)
+    const processSchedules = getOrderScheduleRows(order)
+    const scheduledQuantity = getScheduledQuantityFromRows(
+      orderQuantity,
+      processSchedules,
+    )
+    const existingCapacity = toQuantity(order.capacity_per_day)
+    const matchedDailyStandardCapacity = existingCapacity > 0
+      ? null
+      : getMatchedDailyStandardCapacity({
+          order,
+          standardRows: standardCapacityRows,
+        })
+    const remainingScheduleQuantity = Math.max(
+      orderQuantity - scheduledQuantity,
+      0,
+    )
+    const processedQuantity = roundQuantity(toQuantity(rawProcessedQuantity))
+    const transferQuantity = roundQuantity(toQuantity(rawTransferQuantity))
 
-  const orders = rows
-    .map((order) => {
-      const projectNo = order.project_no?.trim() || ''
-      const orderQuantity = toQuantity(order.order_quantity)
-      const processSchedules = getOrderScheduleRows(order)
-      const scheduledQuantity = getScheduledQuantityFromRows(
+    return {
+      ...order,
+      capacity_per_day:
+        existingCapacity || matchedDailyStandardCapacity,
+      process_schedules: processSchedules,
+      total_pending_quantity: orderQuantity,
+      scheduled_quantity: scheduledQuantity,
+      remaining_schedule_quantity: roundQuantity(remainingScheduleQuantity),
+      processed_quantity: processedQuantity,
+      transfer_latest_date: transferLatestDate ?? null,
+      transfer_latest_workshop: transferLatestWorkshop ?? null,
+      transfer_quantity: transferQuantity,
+      transfer_record_count: Number(rawTransferRecordCount || 0),
+      scheduled_rate: percent(scheduledQuantity, orderQuantity),
+      remaining_schedule_rate: percent(
+        remainingScheduleQuantity,
         orderQuantity,
-        processSchedules,
-      )
-      const existingCapacity = toQuantity(order.capacity_per_day)
-      const matchedDailyStandardCapacity = existingCapacity > 0
-        ? null
-        : getMatchedDailyStandardCapacity({
-            order,
-            standardRows: standardCapacityRows,
-          })
-      const remainingScheduleQuantity = Math.max(
-        orderQuantity - scheduledQuantity,
-        0,
-      )
-      const processedQuantity = roundQuantity(
-        productionQuantities.get(projectNo) || 0,
-      )
-      const transferSummary = transferSummaries.get(projectNo)
-      const transferQuantity = roundQuantity(
-        transferSummary?.totalQuantity || 0,
-      )
-
-      return {
-        ...order,
-        capacity_per_day:
-          existingCapacity || matchedDailyStandardCapacity,
-        process_schedules: processSchedules,
-        total_pending_quantity: orderQuantity,
-        scheduled_quantity: scheduledQuantity,
-        remaining_schedule_quantity: roundQuantity(remainingScheduleQuantity),
-        processed_quantity: processedQuantity,
-        transfer_latest_date: transferSummary?.latestDate ?? null,
-        transfer_latest_workshop: transferSummary?.latestWorkshop ?? null,
-        transfer_quantity: transferQuantity,
-        transfer_record_count: transferSummary?.recordCount ?? 0,
-        scheduled_rate: percent(scheduledQuantity, orderQuantity),
-        remaining_schedule_rate: percent(
-          remainingScheduleQuantity,
-          orderQuantity,
-        ),
-        processed_rate: percent(processedQuantity, orderQuantity),
-        transfer_rate: percent(transferQuantity, orderQuantity),
-      } satisfies ProductionSchedulingOrder
-    })
-    .filter((order) => {
-      if (!filters?.progressStatus)
-        return true
-
-      return resolveSchedulingProgressStatus(order) === filters.progressStatus
-    })
-
-  // 仅 progressStatus 是客户端后过滤；订单日期已走 SQL，count 准确
-  const effectiveTotal = filters?.progressStatus
-    ? orders.length
-    : (count ?? orders.length)
+      ),
+      processed_rate: percent(processedQuantity, orderQuantity),
+      transfer_rate: percent(transferQuantity, orderQuantity),
+    } satisfies ProductionSchedulingOrder
+  })
 
   return {
     orders,
-    total: effectiveTotal,
+    total: Number(payload.total || 0),
   }
 }
 
 export async function getProductionSchedulingLengthOptions(
   signal?: AbortSignal,
 ) {
-  const lengths = new Set<number>()
-  let from = 0
+  let query = supabase.rpc('get_production_scheduling_length_options')
 
-  while (true) {
-    const to = from + METRIC_PAGE_SIZE - 1
-    let query = supabase
-      .from('sales_orders')
-      .select('length_mm')
-      .not('length_mm', 'is', null)
-      .or(PRODUCTION_SCHEDULING_MATERIAL_CODE_OR_FILTER)
-      .order('length_mm', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, to)
-
-    if (signal) {
-      query = query.abortSignal(signal)
-    }
-
-    const { data, error } = await query
-
-    if (error) {
-      throw handleApiError(error, '获取订单排产长度选项失败')
-    }
-
-    const rows = data || []
-
-    rows.forEach((item) => {
-      if (item.length_mm !== null) {
-        lengths.add(item.length_mm)
-      }
-    })
-
-    if (rows.length < METRIC_PAGE_SIZE) {
-      break
-    }
-
-    from += METRIC_PAGE_SIZE
+  if (signal) {
+    query = query.abortSignal(signal)
   }
 
-  return Array.from(lengths).sort((left, right) => left - right)
+  const { data, error } = await query
+
+  if (error) {
+    throw handleApiError(error, '获取订单排产长度选项失败')
+  }
+
+  return ((data || []) as Array<number | string>)
+    .map(Number)
+    .filter(Number.isFinite)
+    .sort((left, right) => left - right)
 }
 
 export async function updateProductionSchedulingOrder({

@@ -3323,6 +3323,55 @@ export type Database = {
           },
         ]
       }
+      tooling_inventory_adjustments: {
+        Row: {
+          created_at: string
+          difference: number | null
+          id: string
+          inventory_id: string
+          material: string
+          operator_name: string
+          quantity_after: number
+          quantity_before: number
+          remarks: string
+          tool_code: string
+          tool_name: string
+          tool_spec: string
+          tooling_data_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          difference?: never
+          id?: string
+          inventory_id: string
+          material?: string
+          operator_name?: string
+          quantity_after: number
+          quantity_before: number
+          remarks?: string
+          tool_code?: string
+          tool_name?: string
+          tool_spec?: string
+          tooling_data_id: string
+        }
+        Update: {
+          created_at?: string
+          difference?: never
+          id?: string
+          inventory_id?: string
+          material?: string
+          operator_name?: string
+          quantity_after?: number
+          quantity_before?: number
+          remarks?: string
+          tool_code?: string
+          tool_name?: string
+          tool_spec?: string
+          tooling_data_id?: string
+        }
+        Relationships: []
+      }
       tooling_stock_in: {
         Row: {
           created_at: string
@@ -4946,6 +4995,28 @@ export type Database = {
           total_qualified_quantity: number
         }[]
       }
+      get_production_scheduling_length_options: {
+        Args: Record<PropertyKey, never>
+        Returns: number[]
+      }
+      get_production_scheduling_orders_page: {
+        Args: {
+          p_customer?: string
+          p_length_mms?: number[]
+          p_material_code_keywords?: string[]
+          p_model_keywords?: string[]
+          p_order_date_from?: string
+          p_order_date_to?: string
+          p_page?: number
+          p_page_size?: number
+          p_planned_start_date_from?: string
+          p_planned_start_date_to?: string
+          p_progress_status?: string
+          p_project_no_keywords?: string[]
+          p_status?: string
+        }
+        Returns: Json
+      }
       get_syney_materials_monthly_report: {
         Args: { p_month: string }
         Returns: {
@@ -5022,6 +5093,15 @@ export type Database = {
           stock_out_quantity: number
         }[]
       }
+      get_workshop_order_delete_blockers: {
+        Args: { p_project_nos: string[] }
+        Returns: {
+          extrusion_production_item_count: number
+          order_dates: string[]
+          production_item_count: number
+          project_no: string
+        }[]
+      }
       get_workshop_order_options: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5076,6 +5156,14 @@ export type Database = {
       save_packaging_work_order_batch: {
         Args: { p_input_batch_id: string; p_values: Json }
         Returns: string
+      }
+      set_role_permissions: {
+        Args: { p_permission_ids: string[]; p_role: string }
+        Returns: undefined
+      }
+      set_user_permission_overrides: {
+        Args: { p_employee_id: string; p_overrides: Json }
+        Returns: undefined
       }
       update_syney_po_items: {
         Args: { p_ids: number[]; p_values: Json }

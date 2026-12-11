@@ -496,11 +496,15 @@ function applyMonthlySummaryFormulas(
     setAmountFormulaCell(worksheet, `K${rowNumber}`, `J${rowNumber}`, safeUnitPrice)
     setQuantityCell(worksheet, `L${rowNumber}`, stockOutQuantity)
     setAmountFormulaCell(worksheet, `M${rowNumber}`, `L${rowNumber}`, safeUnitPrice)
+    const expectedClosingQuantity
+      = openingQuantity + stockInQuantity - stockOutQuantity
     setQuantityCell(
       worksheet,
       `N${rowNumber}`,
       closingQuantity,
-      `H${rowNumber}+J${rowNumber}-L${rowNumber}`,
+      closingQuantity === expectedClosingQuantity
+        ? `H${rowNumber}+J${rowNumber}-L${rowNumber}`
+        : undefined,
     )
     setAmountFormulaCell(worksheet, `O${rowNumber}`, `N${rowNumber}`, safeUnitPrice)
 

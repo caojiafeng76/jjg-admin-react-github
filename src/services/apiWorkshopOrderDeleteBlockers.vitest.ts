@@ -3,18 +3,12 @@ import { getWorkshopOrderDeleteBlockers } from './apiWorkshopOrderDeleteBlockers
 
 const dbMock = vi.hoisted(() => ({
   salesOrders: [] as Array<{ id: string, project_no: string | null }>,
-  productionOrderItems: [] as Array<{
-    id: string
-    project_no: string
-    order_id: string
-    production_orders: { order_date: string } | null
-  }>,
-  extrusionItems: [] as Array<{ id: string, project_no: string | null }>,
+  rpc: vi.fn(),
 }))
 
 vi.mock('./supabase', () => ({
   default: {
-    from: (table: string) => {
+    from: (_table: string) => {
       let chunk: string[] = []
       let from = 0
       let to = 999
@@ -31,57 +25,56 @@ vi.mock('./supabase', () => ({
           return chain
         },
         then: (resolve: (val: unknown) => unknown) => {
-          if (table === 'sales_orders') {
-            const rows = dbMock.salesOrders.filter(row => chunk.includes(row.id))
-            return resolve({ data: rows.slice(from, to + 1), error: null })
-          }
-          if (table === 'production_order_items') {
-            const rows = dbMock.productionOrderItems.filter(row =>
-              chunk.includes(row.project_no),
-            )
-            return resolve({ data: rows.slice(from, to + 1), error: null })
-          }
-          const rows = dbMock.extrusionItems.filter(
-            row => row.project_no && chunk.includes(row.project_no),
-          )
+          const rows = dbMock.salesOrders.filter(row => chunk.includes(row.id))
           return resolve({ data: rows.slice(from, to + 1), error: null })
         },
       }
       return chain
     },
+    rpc: dbMock.rpc,
   },
 }))
 
 describe('apiWorkshopOrderDeleteBlockers', () => {
   beforeEach(() => {
     dbMock.salesOrders.length = 0
-    dbMock.productionOrderItems.length = 0
-    dbMock.extrusionItems.length = 0
+    dbMock.rpc.mockReset()
   })
 
-  it('分页拉取超过 1000 条关联工单明细，不会遗漏第 1001 条后的拦截记录', async () => {
+  it('通过 get_workshop_order_delete_blockers RPC 服务端聚合并返回拦截详情', async () => {
     dbMock.salesOrders.push(
       { id: 'order-1', project_no: 'P-1' },
-      { id: 'order-2', project_no: 'P-2' },
+      { id: 'order-2', project_no: ' P-2 ' },
+      { id: 'order-3', project_no: null },
     )
 
-    for (let i = 0; i < 1000; i++) {
-      dbMock.productionOrderItems.push({
-        id: `item-${i}`,
-        project_no: 'P-1',
-        order_id: 'po-1',
-        production_orders: { order_date: '2026-12-01' },
-      })
-    }
-    // 第 1001 条才出现 P-2 的生产工单明细
-    dbMock.productionOrderItems.push({
-      id: 'item-1000',
-      project_no: 'P-2',
-      order_id: 'po-2',
-      production_orders: { order_date: '2026-12-02' },
+    dbMock.rpc.mockResolvedValueOnce({
+      data: [
+        {
+          project_no: 'P-1',
+          production_item_count: 1000,
+          extrusion_production_item_count: 0,
+          order_dates: ['2026-12-01'],
+        },
+        {
+          project_no: 'P-2',
+          production_item_count: '1',
+          extrusion_production_item_count: '2',
+          order_dates: ['2026-12-02'],
+        },
+      ],
+      error: null,
     })
 
-    const blockers = await getWorkshopOrderDeleteBlockers(['order-1', 'order-2'])
+    const blockers = await getWorkshopOrderDeleteBlockers([
+      'order-1',
+      'order-2',
+      'order-3',
+    ])
+    expect(dbMock.rpc).toHaveBeenCalledWith(
+      'get_workshop_order_delete_blockers',
+      { p_project_nos: ['P-1', 'P-2'] },
+    )
     expect(blockers).toEqual([
       {
         orderId: 'order-1',
@@ -94,9 +87,16 @@ describe('apiWorkshopOrderDeleteBlockers', () => {
         orderId: 'order-2',
         projectNo: 'P-2',
         productionItemCount: 1,
-        extrusionProductionItemCount: 0,
+        extrusionProductionItemCount: 2,
         orderDates: ['2026-12-02'],
       },
     ])
+  })
+
+  it('空 project_no 时直接跳过 RPC 调用', async () => {
+    dbMock.salesOrders.push({ id: 'order-3', project_no: '  ' })
+    const blockers = await getWorkshopOrderDeleteBlockers(['order-3'])
+    expect(dbMock.rpc).not.toHaveBeenCalled()
+    expect(blockers).toEqual([])
   })
 })

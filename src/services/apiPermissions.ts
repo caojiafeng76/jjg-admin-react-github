@@ -1,3 +1,4 @@
+import type { Json } from './database.types'
 import type { PermissionDefinition, PermissionMap } from '@/types/permission'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
@@ -81,27 +82,17 @@ export async function getRolePermissionIds(role: string): Promise<string[]> {
   return (data ?? []).map(r => r.permission_id)
 }
 
-/** 批量替换角色权限（先删除旧绑定，再插入新绑定） */
+/** 原子差异同步角色权限 */
 export async function setRolePermissions(
   role: string,
   permissionIds: string[],
 ): Promise<void> {
-  const { error: delError } = await supabase
-    .from('role_permissions')
-    .delete()
-    .eq('role', role)
-  if (delError)
-    throw handleApiError(delError, '角色权限更新失败（清除旧记录）')
-
-  if (permissionIds.length === 0)
-    return
-
-  const rows = permissionIds.map(permission_id => ({ role, permission_id }))
-  const { error: insError } = await supabase
-    .from('role_permissions')
-    .insert(rows)
-  if (insError)
-    throw handleApiError(insError, '角色权限更新失败（写入新记录）')
+  const { error } = await supabase.rpc('set_role_permissions', {
+    p_permission_ids: permissionIds,
+    p_role: role,
+  })
+  if (error)
+    throw handleApiError(error, '角色权限更新失败')
 }
 
 /** 获取某员工的权限覆盖记录 */
@@ -117,29 +108,15 @@ export async function getUserPermissionOverrides(
   return data ?? []
 }
 
-/** 批量替换用户权限覆盖（先删除旧记录，再插入新记录） */
+/** 原子差异同步用户权限覆盖 */
 export async function setUserPermissionOverrides(
   employeeId: string,
   overrides: Array<{ permissionId: string, enabled: boolean }>,
 ): Promise<void> {
-  const { error: delError } = await supabase
-    .from('user_permission_overrides')
-    .delete()
-    .eq('employee_id', employeeId)
-  if (delError)
-    throw handleApiError(delError, '用户权限覆盖更新失败（清除旧记录）')
-
-  if (overrides.length === 0)
-    return
-
-  const rows = overrides.map(({ permissionId, enabled }) => ({
-    employee_id: employeeId,
-    permission_id: permissionId,
-    enabled,
-  }))
-  const { error: insError } = await supabase
-    .from('user_permission_overrides')
-    .insert(rows)
-  if (insError)
-    throw handleApiError(insError, '用户权限覆盖更新失败（写入新记录）')
+  const { error } = await supabase.rpc('set_user_permission_overrides', {
+    p_employee_id: employeeId,
+    p_overrides: overrides as unknown as Json,
+  })
+  if (error)
+    throw handleApiError(error, '用户权限覆盖更新失败')
 }
