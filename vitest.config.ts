@@ -4,7 +4,6 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 const fullSourceCoverage = {
-  all: true,
   include: ['src/**/*.{ts,tsx}'],
   exclude: [
     'src/**/*.d.ts',
@@ -42,6 +41,7 @@ export default defineConfig({
       'scripts/**/*.vitest.{ts,tsx}',
     ],
     environment: 'jsdom',
+    maxWorkers: 4,
     setupFiles: ['./src/test/setup.ts'],
     css: true,
     coverage: {

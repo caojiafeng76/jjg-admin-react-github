@@ -8,7 +8,8 @@
 | --------------------- | -------------------------------------------------------- |
 | 连接与工具检查        | `bun run db:doctor`                                      |
 | 只读查询              | `bun run db:query -- "select now();"`                    |
-| SQL 文件执行          | `bun run db:query -- --file docs/sql-drafts/example.sql` |
+| 只读 SQL 文件          | `bun run db:query -- --file docs/sql-drafts/example.sql` |
+| 一次性数据修复        | `bun run db:query -- --write --file <sql-file>`           |
 | 迁移预演              | `bun run db:push:dry-run`                                |
 | 正式迁移              | `bun run db:push`                                        |
 | 历史命令兼容          | `bun run db:push:api -- --dry-run`                       |
@@ -16,15 +17,15 @@
 
 首次使用先 `bunx supabase login`，再 `bunx supabase link --project-ref <project-ref>`。连接池入口需要 `SUPABASE_ACCESS_TOKEN`，优先当前进程，其次 Windows 用户环境变量或 CLI 本地 token 文件；只有系统钥匙串登录态时请额外配置此变量。移除 MCP 后仍保留该凭据，不能把 token 写进仓库。
 
-`db:query` 默认通过 `--linked` 调用 Management API；`db:push` 默认读取已绑定项目的 Session Pooler（5432），获取临时 CLI 登录角色，将密码仅传入子进程 `PGPASSWORD`。这避免 Sparkle/mihomo Fake-IP 让 CLI 误判仅有 IPv6 的数据库地址可直连。无需修改 hosts、关闭代理或安装 Docker。
+Supabase CLI 固定为 3.6.0。仓库的 `db:query` 默认将 `--remote` 指向已绑定项目，附加 `--read-only` 使用只读事务。`db:push` 默认读取已绑定项目的 Session Pooler（5432），获取临时 CLI 登录角色，将密码仅传入子进程 `PGPASSWORD`。这避免 Sparkle/mihomo Fake-IP 让 CLI 误判仅有 IPv6 的数据库地址可直连。无需修改 hosts、关闭代理或安装 Docker。
 
-显式 `--db-url`、`SUPABASE_DB_URL` 或 `--local` 保持指定目标。`db:push -- --no-fallback` 保留原生 linked 连接选择，不提供无保护的 API 回退。连接失败先运行 doctor，不绕过仓库入口。
+显式目标优先于 `SUPABASE_DB_URL`。旧参数 `--db-url <url>` 转为 `--remote=<url>`，`--local` 使用 CLI 本地默认目标。旧 `--linked` 指向绑定项目，推送时保留连接池模式。显式 `--remote` 或 `--no-fallback` 可使用原生远程连接。还可用 `--remote=<ref|branch|url>`，不能混用或重复指定目标。连接失败先运行 doctor，不绕过仓库入口。
 
 ## migration 流程
 
 结构、RLS、索引、函数等改动放入 `supabase/migrations/`。先预演，再通过标准 Supabase CLI 执行；由标准迁移机制管理版本与历史，不再使用自制表格解析、同名跳过或“执行 SQL 后单独补历史”的脚本。`db:push:api` 是同一入口的兼容别名，保留传入参数和失败退出码。
 
-正式 `db:push` 自动先运行结构化 dry-run，检查待执行文件的实际内容；预演结果无法解析时停止，不猜测成功。文件在预演或确认期间变化会停止。`--include-seed` / `--include-roles` 的正式执行不支持，请拆成可审查 migration。dry-run 不执行 SQL，也不要求删除确认。
+入口使用 `--skip-vault` 避免隐式更新 Vault。正式 `db:push` 自动先运行结构化 dry-run，检查待执行文件的实际内容；预演结果无法解析时停止，不猜测成功。文件在预演或确认期间变化会停止。`--include-seed` / `--include-roles` 的正式执行不支持，请拆成可审查 migration。dry-run 不执行 SQL，也不要求删除确认。
 
 ## SQL 内容保护和用户确认
 
@@ -38,7 +39,7 @@
 2. 按提示依次输入 `确认 <指纹> 第1次`、`确认 <指纹> 第2次`、`确认 <指纹> 第3次`。
 3. 任一次不匹配即取消。确认仅用于当次内容与目标，不能复用。
 
-非交互调用直接拦截，不能用 `--yes`、环境变量、旧 hook 状态或管道跳过；助手不得代填用户确认。普通 SELECT、INSERT 和 UPDATE 不额外询问，但执行范围仍须符合用户授权。数据库 reset 不提供自动执行入口。
+非交互调用直接拦截，不能用 `--yes`、环境变量、旧 hook 状态或管道跳过；助手不得代填用户确认。默认查询可显式指定 `--read-only`，不能与 `--write` 并用。INSERT、UPDATE 等一次性写入须显式加 `--write`。远程写入和正式推送由 CLI 在交互终端请求确认，危险 SQL 另需完成上述三次确认。若 CLI 无法询问（如自动化环境或机器可读输出），请由本人在普通交互终端使用默认输出执行。数据库 reset 不提供自动执行入口。
 
 `.github/hooks/db-destructive-guard.json` 只是可选辅助 hook，提示使用仓库入口；CLI 保护不依赖客户端加载 hook，也不依赖之前的聊天确认计数。
 

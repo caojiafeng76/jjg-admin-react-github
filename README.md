@@ -51,7 +51,8 @@ Supabase 数据库命令补充：
 - `bun run db:push`: 默认通过已绑定项目的 Session Pooler 运行标准 CLI migration
 - `bun run db:push:dry-run`: 预演待执行 migration
 - `bun run db:push:api`: 兼容别名，执行与 `db:push` 相同的标准迁移流程
-- `bun run db:query -- --file <sql-file>`: 检查实际 SQL 后执行；危险操作必须由用户在交互终端核对并连续确认三次，非交互直接拦截
+- `bun run db:query -- --file <sql-file>`: 默认以只读事务执行，可显式加 `--read-only`
+- `bun run db:query -- --write --file <sql-file>` 用于一次性数据修复。远程写入需本人在交互终端确认，危险 SQL 另需连续确认三次
 - `bun run db:doctor`: 检查 CLI、登录、query 链路、push 链路分别是否正常
 - `bun run db:types`: 执行 schema 变更后，从 linked 项目重新生成 `src/services/database.types.ts`
 
@@ -251,7 +252,7 @@ src/
    | `VITE_REACT_APP_SUPABASE_KEY` | Supabase 匿名密钥 (公开密钥)  | `eyJhbGci...`               |
    | `SUPABASE_DB_URL`             | Supabase CLI 远程数据库连接串 | `postgresql://...`          |
 
-   > `SUPABASE_DB_URL` 可选：仅供 Supabase CLI 使用。如果 `bun run db:push` 的 linked 直连失败（如 WARP/代理环境 TLS 拦截），配置该回退值即可；一次性 SQL 仍可继续使用 `bun run db:query -- --file <sql-file>`。
+   > `SUPABASE_DB_URL` 可选：仅供 Supabase CLI 使用。如果 `bun run db:push` 的 linked 直连失败（如 WARP/代理环境 TLS 拦截），配置该回退值即可；只读查询可使用 `bun run db:query -- --file <sql-file>`。
 
 3. 启动开发服务器验证：`bun dev`；数据库 CLI 链路验证：`bun run db:doctor`。
 

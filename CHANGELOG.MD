@@ -15,6 +15,47 @@
 - **验证**：执行过的检查、测试或构建命令；未执行时说明原因
 ```
 
+## 2026-12-14
+
+- **类别**：变更
+- **范围**：`package.json`、`bun.lock`、`deno.lock`、工程守卫、西尼采购订单选择框与回归测试、车间订单状态看板测试
+- **摘要**：升级 24 个直接依赖，同步 DOMPurify 守卫。Ant Design 选择框使用 `suffix={null}` 保持隐藏箭头，测试按中文无障碍名称操作行复选框和分页按钮。保留 TypeScript 双版本及既有检查标准，业务流程未变，未更新首页日志。
+  - 运行时升级 React / React DOM 19.3.0 → 19.3.1、React Router DOM 7.18.4 → 7.18.7、Supabase JS 2.117.3 → 2.120.0、TanStack React Query 及 Devtools 5.104.2 → 5.108.7、Zustand 5.0.15 → 5.1.0、jspdf-autotable 5.0.8 → 5.0.9。
+  - 组件和样式升级 antd / @ant-design/cli 6.6.6 → 6.7.3、@ant-design/cssinjs 2.1.2 → 2.2.0、Tailwind CSS 及其 PostCSS 插件 4.3.3 → 4.3.5、PostCSS 8.5.30 → 8.5.35。
+  - 工具升级 Vite 8.3.4 → 8.4.2、@vitejs/plugin-react 6.1.2 → 6.3.1、ESLint 10.12.0 → 10.17.0、@eslint-react/eslint-plugin 5.28.2 → 5.30.9、eslint-plugin-better-tailwindcss 4.10.0 → 4.12.0、eslint-plugin-react-refresh 0.5.7 → 0.5.8、@testing-library/user-event 14.6.8 → 14.6.15、@types/node 26.6.5 → 26.6.12、@types/react 19.3.0 → 19.3.3、jsdom 30.1.2 → 30.1.3。
+  - 更新 typescript-eslint 8.x 及相关间接依赖，DOMPurify 覆盖 3.4.17 → 3.5.1。KaTeX 单独覆盖至 0.18.2，超出 micromark-extension-math 声明的 0.16 系列，后续升级需复查。
+- **验证**：Bun 冻结安装、审计修复预演、Deno Edge Functions 冻结类型检查通过。生产审计 4 → 0，全量审计 35 → 0。过期清单仅保留 @antfu/eslint-config、jest-dom、jsdom 和 TypeScript 兼容别名。micromark 行内、块级公式和严格、容错错误处理通过。
+  - ESLint 自动修复、全量 lint、typecheck:full、antd:lint 通过，保留 4 条 Upload 非阻断提示。增量测试 20 项及守卫 1,246 项通过。全量 Node 49 项、Vitest 296 个文件 2,657 项通过。首轮覆盖率运行时图标按钮无障碍测试超时，独立复跑全部通过，语句 42.61%、分支 36.57%、函数 35.96%、行 42.35%。构建与体积预算通过，入口 gzip 24.4 KB，静态依赖图 338.5 KB。Vite 提示未来原生配置加载器不支持部分省略扩展名的导入。
+  - 内置浏览器验证生产预览的未登录回跳、登录必填校验、390 × 844 布局、公开刀具出库页读取、选择弹窗、筛选和日期面板。无有效登录会话，未实测登录成功、角色权限、后台表格分页、明暗切换、缓存与状态持久化、Excel 和中文 PDF 下载。未写入业务数据。
+
+## 2026-12-14
+
+- **类别**：文档
+- **范围**：`.agents/skills/supabase/SKILL.md`、`.claude/skills/supabase/SKILL.md`
+- **摘要**：统一项目 Supabase Skill 与仓库数据库规则，移除绕过保护入口的通用执行建议。明确默认只读、显式写入、用户交互确认、迁移预演和类型生成流程。仅维护 AI 指令，未更新首页日志。
+- **验证**：执行 `bun run skills:sync` 并比对两份内容一致，核对各 4 个本地链接和 5 个数据库脚本、查询及迁移帮助，扫描旧指令。`bunx vitest run scripts/engineering-guards.vitest.ts` 15 项通过，`git diff --check` 通过。未连接数据库或执行全量应用验证。
+
+## 2026-12-14
+
+- **类别**：变更
+- **范围**：`package.json`、`bun.lock`、`deno.lock`、`supabase/config.toml`、数据库脚本与 Node 测试、README、AGENTS 和数据库操作说明
+- **摘要**：Supabase CLI 从 2.120.0 固定到 3.6.0，更新本地 SMTP、邮件及短信配置键，保留各项开关。兼容原目标参数并转换为 v3 远程参数，保留 Session Pooler。查询默认只读，写入需指定 `--write`，远程写入由 CLI 交互确认，危险 SQL 仍需三次确认。标准迁移验证结构化预演，跳过隐式 Vault 更新。未改动业务界面，不更新首页日志。
+- **验证**：CLI 3.6.0 配置校验无错误或警告（7 个环境值未解析）。绑定项目的 `bun run db:doctor` 四项通过，`db:query` 只读查询成功，`db:push:dry-run` 及 `db:push:api -- --dry-run` 返回待执行 migration、seed、role 均为 0。仅模拟验证写入参数、确认与拦截，未执行真实写入、正式推送、类型生成或远程配置更新。冻结安装、Deno 冻结检查、改动文件 ESLint 修复、`bun run lint:changed`（全量）、`bun run typecheck:full`、`bun run test`（Node 49 项，Vitest 296 文件 2657 项）、`bun run test:coverage`（行覆盖率 42.35%）、`bun run build`、`bun run check:bundle`、`git diff --check` 通过。`bun audit` 仍有 35 项告警（严重 1、高危 15、中危 15、低危 4），生产审计仍有 4 项，均未通过。未运行远程 CI。
+
+## 2026-12-14
+
+- **类别**：变更
+- **范围**：`package.json`、`bun.lock`、`vitest.config.ts`、`src/test/rtlCleanup.test.tsx`、`.github/workflows/ci.yml`
+- **摘要**：将 Vitest 和 V8 覆盖率插件从 4.1.11 固定到 5.1.2。保留默认 mock 清理行为，用计数器验证组件卸载。并发上限设为 4，移除废弃的 coverage.all，保留覆盖范围、门槛和超时。CI 固定 Node 26.14.0，沿用 Bun 1.4.5。仅调整测试工具链，未更新首页日志。
+- **验证**：`bun install --frozen-lockfile`、改动文件 `bunx eslint --fix`、`bun run lint:changed`（全量 ESLint）、`bun run typecheck:full`、`bun run test`（Node 43 项，Vitest 296 个文件 2657 项）、`bun run test:coverage`（2657 项通过，行覆盖率 42.35%）、`bun run test:changed -- src/utils/jintanPartsDataExcel.ts`（关联测试 17 项，静态守卫 1239 项）、`bun run build`、`bun run check:bundle` 和 `git diff --check` 通过。`bun audit` 未通过，原 @vitest/mocker 两项告警消除，仍有 35 项（严重 1、高危 15、中危 15、低危 4），含生产依赖 DOMPurify 和 React Router 的 4 项。未运行远程 GitHub Actions。
+
+## 2026-12-14
+
+- **类别**：变更
+- **范围**：`package.json`、`.github/workflows/ci.yml`、`src/appShellConfig.vitest.ts`
+- **摘要**：将项目和 CI 的 Bun 版本从 1.3.14 统一到本机使用的 1.4.5，测试直接比对项目声明与 CI 固定版本，防止后续升级遗漏。未改动依赖或锁文件。仅涉及开发工具，未更新首页日志。
+- **验证**：本机 `bun --version` 和 `bunx --version` 均为 1.4.5。`bun install --frozen-lockfile`、改动文件 `bunx eslint --fix`、`bun run lint:changed`（触发全量 ESLint）、`bun run typecheck:full`、`bun run test --maxWorkers=4`（Node 43 项，Vitest 296 个文件、2657 项）、`bun run build`、`bun run check:bundle` 均通过。`bun audit --production` 未通过，DOMPurify 和 React Router 仍有 3 项高危、1 项中危告警。未运行远程 GitHub Actions。
+
 ## 2026-12-11
 
 - **类别**：修复

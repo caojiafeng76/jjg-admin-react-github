@@ -25,7 +25,7 @@ if (args.includes('--help') || args.includes('-h')) {
 默认通过已绑定项目的 Session Pooler 运行标准 Supabase db push。
 临时密码仅传入子进程 PGPASSWORD；需要本机 SUPABASE_ACCESS_TOKEN。
 显式 --db-url、SUPABASE_DB_URL、--local 保持原目标。
---no-fallback 使用原生 --linked 连接选择；不再自动切换 API 裸执行迁移。
+--no-fallback 或 --remote 使用原生 --remote 连接选择；不再自动切换 API 裸执行迁移。
 正式推送先执行结构化预演并检查待执行 SQL；危险操作需用户终端确认三次。
 seed/roles 请写成 migration；预演不会执行迁移。`)
   process.exit(0)
@@ -35,12 +35,8 @@ try {
   if (args.some(arg => arg.startsWith('--dry-run=')))
     throw new Error('请使用独立的 --dry-run 参数。')
   const isDryRun = args.includes('--dry-run')
-  if (
-    !isDryRun
-    && args.some(arg =>
-      ['--include-seed', '--include-roles'].includes(arg.split('=')[0]),
-    )
-  ) {
+  const includeExtras = args.includes('--include-seed') || args.includes('--include-roles')
+  if (!isDryRun && includeExtras) {
     throw new Error('seed 和 roles 请拆为可审查的 migration 后再执行。')
   }
   const workdirIndex = args.indexOf('--workdir')
@@ -54,17 +50,24 @@ try {
       ?? process.cwd(),
   )
   const target = resolvePushTarget(args)
-  let cliArgs = target.args
+  const bindingArgs = target.mode === 'pooler' ? [...target.args, '--remote'] : target.args
+  const binding = describeDatabaseTarget(bindingArgs)
+  // Only reviewed migrations may be applied, never implicit Vault changes.
+  let cliArgs = target.args.includes('--skip-vault') ? target.args : [...target.args, '--skip-vault']
   let env = process.env
   if (target.mode === 'pooler') {
     const connection = await createPoolerConnection(resolve(workdir))
-    cliArgs = ['--db-url', connection.url, ...target.args]
+    cliArgs = [...cliArgs, `--remote=${connection.url}`]
     env = { ...process.env, ...connection.env }
     console.log('通过已绑定项目的 Session Pooler 执行标准 migration 检查。')
   }
-  if (!isDryRun) {
+  if (binding !== describeDatabaseTarget(bindingArgs))
+    throw new Error('数据库绑定在连接期间发生变化。')
+  if (!includeExtras) {
     const previewArgs = []
     for (let i = 0; i < cliArgs.length; i++) {
+      if (cliArgs[i] === '--dry-run')
+        continue
       if (['--output-format', '--output', '-o'].includes(cliArgs[i])) {
         i++
         continue
@@ -72,6 +75,7 @@ try {
       if (
         cliArgs[i].startsWith('--output-format=')
         || cliArgs[i].startsWith('--output=')
+        || cliArgs[i].startsWith('-o=')
       ) {
         continue
       }
@@ -85,10 +89,14 @@ try {
     if (preview.error || preview.status !== 0)
       process.exit(1)
     const plan = captureMigrationPlan(preview.stdout, workdir, beforePreview)
+    if (binding !== describeDatabaseTarget(bindingArgs))
+      throw new Error('数据库绑定在预演期间发生变化。')
+    if (isDryRun || !plan.sql.trim())
+      process.exit(0)
     const databaseTarget = describeDatabaseTarget(cliArgs)
     await confirmSqlExecution(plan.sql, databaseTarget)
     plan.assertUnchanged()
-    if (databaseTarget !== describeDatabaseTarget(cliArgs))
+    if (binding !== describeDatabaseTarget(bindingArgs) || databaseTarget !== describeDatabaseTarget(cliArgs))
       throw new Error('数据库绑定在确认期间发生变化。')
   }
   const result = runSupabaseCli(['db', 'push', ...cliArgs], { env })

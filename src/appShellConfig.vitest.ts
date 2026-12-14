@@ -30,12 +30,16 @@ describe('application shell optimization guards', () => {
     expect(html).not.toMatch(/maximum-scale|user-scalable=no/)
   })
 
-  it('pins the repository Bun version', () => {
+  it('pins the same Bun version in the repository and CI', () => {
     const packageJson = JSON.parse(readWorkspaceFile('package.json')) as {
       packageManager?: string
     }
 
-    expect(packageJson.packageManager).toBe('bun@1.3.14')
+    const ciVersion = readWorkspaceFile('.github/workflows/ci.yml')
+      .match(/^\s*bun-version:\s*(\d+\.\d+\.\d+)\s*$/m)?.[1]
+
+    expect(ciVersion).toBeDefined()
+    expect(packageJson.packageManager).toBe(`bun@${ciVersion}`)
   })
 
   it('uses component tokens instead of global Ant table and sider overrides', () => {

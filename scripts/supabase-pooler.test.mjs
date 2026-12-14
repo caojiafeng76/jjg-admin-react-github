@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { describeDatabaseTarget, prepareCliInvocation, resolveTargetArgs } from './supabase-cli-utils.mjs'
 import { buildPoolerConnection, resolvePushTarget } from './supabase-pooler.mjs'
 
 const ref = 'mlcptrkvkseyqxxlfcme'
@@ -123,4 +124,62 @@ test('push rejects repeated target or workdir options before resolving credentia
     resolvePushTarget(['--workdir', 'one', '--workdir=two'], {}),
   )
   assert.throws(() => resolvePushTarget(['--linked=false'], {}))
+})
+
+test('query and push translate v2 targets and preserve explicit overrides', () => {
+  const url = 'postgresql://user@localhost/postgres'
+  const env = { SUPABASE_DB_URL: url }
+  assert.deepEqual(resolveTargetArgs([], {}).forwardArgs, ['--remote'])
+  assert.deepEqual(resolveTargetArgs(['--linked'], env).forwardArgs, ['--remote'])
+  assert.deepEqual(resolveTargetArgs(['--remote=preview'], env).forwardArgs, ['--remote=preview'])
+  assert.deepEqual(resolveTargetArgs([], env).forwardArgs, [`--remote=${url}`])
+  assert.deepEqual(resolvePushTarget(['--db-url', url], {}).args, [`--remote=${url}`])
+  assert.deepEqual(resolvePushTarget(['--remote'], env).args, ['--remote'])
+  assert.deepEqual(resolvePushTarget(['--linked', '--no-fallback'], env).args, ['--remote'])
+  const local = resolvePushTarget(['--local', '--dry-run'], env)
+  assert.deepEqual(prepareCliInvocation(['db', 'push', ...local.args], env, false).cliArgs, ['db', 'push', '--dry-run'])
+  for (const flags of [['--remote', '--local'], ['--linked', '--remote=preview'], ['--remote='], ['--yes'], ['--db-url', '--dry-run'], ['--remote', '--remote']])
+    assert.throws(() => resolvePushTarget(flags, env))
+})
+
+test('v3 preserves CLI prompts for writes and rejects unattended approval', () => {
+  const env = { SUPABASE_YES: '1', SUPABASE_PROJECT_ID: 'other', SUPABASE_REMOTE: 'other' }
+  for (const command of ['query', 'push']) {
+    const args = ['db', command, '--remote']
+    assert.throws(() => prepareCliInvocation(args, env, false), /交互终端/)
+    assert.throws(() => prepareCliInvocation([...args, '--yes'], env, true))
+    const result = prepareCliInvocation(args, env, true)
+    assert.equal(result.inherit, true)
+    assert.deepEqual(result.childEnv, {})
+    assert.deepEqual(result.cliArgs, args)
+    const flag = command === 'query' ? '--read-only' : '--dry-run'
+    assert.deepEqual(prepareCliInvocation([...args, flag], env, false).cliArgs, ['db', command, flag, '--remote'])
+  }
+})
+
+test('credentials stay out of the CLI arguments and confirmation target', () => {
+  const args = ['db', 'query', '--read-only', '--remote=postgresql://user:pw%2Fsecret@localhost/db']
+  const result = prepareCliInvocation(args, {}, false)
+  assert.equal(result.childEnv.PGPASSWORD, 'pw/secret')
+  assert.equal(result.cliArgs.at(-1), '--remote=postgresql://user@localhost/db')
+  assert.equal(describeDatabaseTarget(args), 'postgresql://user@localhost/db')
+})
+
+test('a changed project binding changes the reviewed database target', async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'jjg-cli-binding-'))
+  try {
+    const args = ['--workdir', dir, '--remote']
+    const file = join(dir, 'supabase/.temp/project-ref')
+    mkdirSync(join(dir, 'supabase/.temp'), { recursive: true })
+    writeFileSync(file, 'a'.repeat(20))
+    const before = describeDatabaseTarget(args)
+    writeFileSync(file, 'b'.repeat(20))
+    assert.notEqual(describeDatabaseTarget(args), before)
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

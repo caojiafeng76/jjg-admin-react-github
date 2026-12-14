@@ -23,7 +23,7 @@
 
 ## 数据库与权限
 
-- Supabase 任务使用仓库 CLI。DDL、RLS、约束、索引、函数和触发器写成 migration，先运行 `bun run db:push:dry-run`，再在授权的目标执行 `bun run db:push`。一次性数据修复和只读校验使用 `bun run db:query -- --file <sql-file>`。连接失败先跑 `bun run db:doctor`。本地容器不可用时，可继续使用获准的已链接 CLI 路径。
+- Supabase 任务使用仓库 CLI。DDL、RLS、约束、索引、函数和触发器写成 migration，先运行 `bun run db:push:dry-run`，再在授权的目标执行 `bun run db:push`。`bun run db:query -- --file <sql-file>` 默认只读，一次性数据修复需要本人在交互终端显式使用 `bun run db:query -- --write --file <sql-file>`。连接失败先跑 `bun run db:doctor`。本地容器不可用时，可继续使用获准的已链接 CLI 路径。
 - 禁止绕过保护入口使用裸 `supabase db query/push/reset`、`psql` 或数据库 MCP 执行。危险 SQL 或动态执行必须由用户本人在交互终端针对当前目标与 SQL 指纹确认三次。非交互执行会被拦截。禁止助手代填、管道输入、跳过确认或复用旧确认。数据库重置没有自动执行入口。
 - 执行 schema 变更后运行 `bun run db:types` 重新生成 `src/services/database.types.ts`，禁止手改生成文件。仅写方案或 migration 时明确区分静态验证、预演、实际执行及其环境。
 - 权限检查覆盖页面、路由和实际服务端或 RLS，验证允许和拒绝路径。客户端只使用 publishable 或 anon key，服务端密钥和真实凭据禁止进入前端、示例、提交或验证日志。

@@ -263,7 +263,7 @@ describe('Phase 2 regressions', { timeout: 20_000 }, () => {
       routePath: '/syney-po-list/:PoId',
     })
 
-    await user.click(await screen.findByLabelText('Select row 1'))
+    await user.click(await screen.findByRole('checkbox', { name: '选择行' }))
     await user.click(screen.getByRole('button', { name: /编\s*辑/ }))
 
     const paramInput = await screen.findByLabelText('参数规格')
@@ -318,7 +318,7 @@ describe('Phase 2 regressions', { timeout: 20_000 }, () => {
       </ConfigProvider>,
     )
 
-    await user.click(await screen.findByLabelText('Select row 1'))
+    await user.click(await screen.findByRole('checkbox', { name: '选择行' }))
     await user.click(screen.getByRole('button', { name: /编\s*辑/ }))
 
     const paramInput = await screen.findByLabelText('参数规格')
@@ -353,14 +353,14 @@ describe('Phase 2 regressions', { timeout: 20_000 }, () => {
       },
     )
 
-    await user.click(await screen.findByLabelText('Select row 1'))
+    await user.click(await screen.findByRole('checkbox', { name: '选择行' }))
     expect(await screen.findByText(/已选/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '切换到 K-2' }))
 
     await waitFor(() => {
       expect(screen.queryByText(/已选/)).not.toBeInTheDocument()
-      expect(screen.getByLabelText('Select row 1')).not.toBeChecked()
+      expect(screen.getByRole('checkbox', { name: '选择行' })).not.toBeChecked()
     })
   })
 

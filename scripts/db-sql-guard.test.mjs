@@ -68,7 +68,7 @@ test('SQL file options and targets are parsed unambiguously', () => {
   assert.deepEqual(
     parseQueryArgs(['--db-url=postgresql://host/db', '--file=x.sql']),
     {
-      forwardArgs: ['--db-url=postgresql://host/db'],
+      forwardArgs: ['--db-url=postgresql://host/db', '--read-only'],
       file: 'x.sql',
       sql: undefined,
     },
@@ -149,6 +149,7 @@ test('real query entry rejects a dangerous file before invoking the database CLI
       process.execPath,
       [
         fileURLToPath(new URL('./supabase-db-query.mjs', import.meta.url)),
+        '--write',
         '--db-url=postgresql://localhost:1/postgres',
         `--file=${file}`,
       ],
@@ -240,4 +241,21 @@ test('duplicate connection or workspace options cannot change the reviewed targe
   assert.throws(() =>
     parseQueryArgs(['--workdir', 'one', '--workdir=two', 'select 1']),
   )
+})
+
+test('query defaults to read-only and only accepts an explicit write switch', () => {
+  for (const args of [['select 1'], ['--file=x.sql'], ['--read-only', 'select 1']])
+    assert.deepEqual(parseQueryArgs(args).forwardArgs, ['--read-only'])
+  assert.deepEqual(parseQueryArgs(['--write', '--remote', '--file=x.sql']).forwardArgs, ['--remote'])
+  for (const flags of [['--write', '--read-only'], ['--write', '--write'], ['--write=false'], ['--yes'], ['--remote', '--linked'], ['--remote=main', '--local']])
+    assert.throws(() => parseQueryArgs([...flags, 'select 1']))
+})
+
+test('v3.6 structured preview accepts an empty plan and rejects inconsistent or mixed results', () => {
+  const preview = { upToDate: true, dryRun: true, migrations: [], seeds: [], roles: [], target: { kind: 'db-url', host: 'localhost', port: 5432 } }
+  const json = JSON.stringify(preview)
+  assert.deepEqual(parseMigrationPreview(json), [])
+  assert.throws(() => parseMigrationPreview(`${json}\n${json}`))
+  assert.throws(() => parseMigrationPreview(JSON.stringify({ ...preview, migrations: ['20261214000000_pending.sql'] })))
+  assert.throws(() => parseMigrationPreview(JSON.stringify({ ...preview, error: 'failed' })))
 })

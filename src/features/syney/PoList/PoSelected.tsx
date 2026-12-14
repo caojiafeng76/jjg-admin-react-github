@@ -84,7 +84,7 @@ export default function PoSelected() {
       onChange={value => void changeStatus(value)}
       placeholder="批量改状态"
       getPopupContainer={() => document.body}
-      suffixIcon={null}
+      suffix={null}
       options={STATUS_OPTIONS.map(option => ({
         value: option.value,
         label: (

@@ -87,7 +87,7 @@ describe('OrderStatusDashboard current-page export', () => {
     fireEvent.click(screen.getByRole('columnheader', { name: /项目号/ }))
     await exportPage()
     expect(mocks.exportExcel.mock.calls.at(-1)![0].map((row: OrderStatusDashboardItem) => row.project_no)).toEqual(['P-10', 'P-20'])
-    fireEvent.click(screen.getByTitle('1'))
+    fireEvent.click(screen.getByRole('button', { name: '页 1' }))
     await exportPage()
     expect(mocks.exportExcel.mock.calls.at(-1)![0]).toHaveLength(5)
     expect(mocks.exportExcel.mock.calls.at(-1)![2]).toBe(0)
@@ -117,7 +117,7 @@ describe('OrderStatusDashboard current-page export', () => {
   it('disables export when a persisted column filter leaves the next page empty', async () => {
     renderPage(2)
     await filterColumn('客户', '客户A')
-    fireEvent.click(screen.getByTitle('1'))
+    fireEvent.click(screen.getByRole('button', { name: '页 1' }))
     await waitFor(() => expect(getExportButton()).toBeDisabled())
     expect(mocks.exportExcel).not.toHaveBeenCalled()
   }, 20000)

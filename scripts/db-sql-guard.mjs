@@ -148,7 +148,7 @@ export function parseQueryArgs(args) {
     '-o',
     '--dns-resolver',
   ])
-  const booleanFlags = new Set(['--linked', '--local', '--debug'])
+  const booleanFlags = new Set(['--linked', '--local', '--debug', '--remote', '--read-only', '--write'])
   const forwardArgs = []
   const targets = new Set()
   const seenOptions = new Set()
@@ -182,10 +182,11 @@ export function parseQueryArgs(args) {
         else forwardArgs.push(flag, value)
       }
     }
-    else if (booleanFlags.has(arg)) {
-      if (arg === '--local' || arg === '--linked')
-        targets.add(arg)
-      forwardArgs.push(arg)
+    else if (booleanFlags.has(arg) || flag === '--remote') {
+      if (arg === '--local' || arg === '--linked' || flag === '--remote')
+        targets.add(flag)
+      if (flag !== '--write' && flag !== '--read-only')
+        forwardArgs.push(arg)
     }
     else if (arg.startsWith('-')) {
       throw new Error(`未支持的参数 ${flag}；为保证 SQL 检查完整，已停止执行。`)
@@ -200,24 +201,27 @@ export function parseQueryArgs(args) {
     throw new Error('不能同时指定多个数据库目标。')
   if ((file !== undefined) === (sql !== undefined))
     throw new Error('请仅提供一个 SQL 文件或一段 SQL。')
+  if (seenOptions.has('--write') && seenOptions.has('--read-only'))
+    throw new Error('--write 与 --read-only 不能同时指定。')
+  if (!seenOptions.has('--write'))
+    forwardArgs.push('--read-only')
   return { forwardArgs, file, sql }
 }
 
 export function parseMigrationPreview(output) {
-  const candidates = output.split('\n').flatMap((line) => {
-    try {
-      return [JSON.parse(line)]
-    }
-    catch {
-      return []
-    }
-  })
-  const plans = candidates.filter(item => item?.dryRun === true)
-  if (plans.length !== 1)
+  let plan
+  try {
+    plan = JSON.parse(output)
+  }
+  catch {
     throw new Error('未获得唯一的结构化 migration 预演结果，已停止执行。')
-  const plan = plans[0]
+  }
+  if (plan?.dryRun !== true || plan.error || plan._tag === 'Error')
+    throw new Error('预演未成功，已停止执行。')
   if (
     !Array.isArray(plan.migrations)
+    || new Set(plan.migrations).size !== plan.migrations.length
+    || (plan.upToDate !== undefined && plan.upToDate !== (plan.migrations.length === 0))
     || !Array.isArray(plan.seeds)
     || !Array.isArray(plan.roles)
     || plan.seeds.length

@@ -28,7 +28,7 @@ function runCheck(
   return ok
 }
 
-const queryTarget = resolveTargetArgs([])
+const queryTarget = resolveTargetArgs(['--read-only'])
 function checkMigrationPush() {
   console.log(`
 === Migration 预演链路检查 ===`)

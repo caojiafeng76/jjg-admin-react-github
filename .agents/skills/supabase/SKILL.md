@@ -1,12 +1,33 @@
 ---
 name: supabase
-description: "Use when doing ANY task involving Supabase. Triggers: Supabase products (Database, Auth, Edge Functions, Realtime, Storage, Vectors, Cron, Queues); client libraries and SSR integrations (supabase-js, @supabase/ssr) in Next.js, React, SvelteKit, Astro, Remix; auth issues (login, logout, sessions, JWT, cookies, getSession, getUser, getClaims, RLS); Supabase CLI or MCP server; schema changes, migrations, declarative schemas, security audits, Postgres extensions (pg_graphql, pg_cron, pg_vector); debugging and troubleshooting errors or unexpected behavior on Supabase projects (HTTP errors, Postgres errors, RLS surprises, permission denied, schema cache issues, timeouts, Edge Function crashes, Realtime drops, Storage failures) and reading or querying logs (Logs Explorer, ClickHouse)."
+description: "Use when doing ANY task involving Supabase. Triggers: Supabase products (Database, Auth, Edge Functions, Realtime, Storage, Vectors, Cron, Queues); client libraries and SSR integrations (supabase-js, @supabase/ssr) in Next.js, React, SvelteKit, Astro, Remix; auth issues (login, logout, sessions, JWT, cookies, getSession, getUser, getClaims, RLS); Supabase CLI and JJG repository database scripts; schema changes, migrations, declarative schemas, security audits, Postgres extensions (pg_graphql, pg_cron, pg_vector); debugging and troubleshooting errors or unexpected behavior on Supabase projects (HTTP errors, Postgres errors, RLS surprises, permission denied, schema cache issues, timeouts, Edge Function crashes, Realtime drops, Storage failures) and reading or querying logs (Logs Explorer, ClickHouse)."
 metadata:
   author: supabase
   version: "0.1.2"
 ---
 
 # Supabase
+
+## JJG Admin 数据库操作
+
+先读仓库根目录的 [AGENTS.md](../../../AGENTS.md) 和 [数据库脚本执行说明](../../../docs/Supabase数据库脚本执行说明.md)。数据库执行以仓库规则为准。上游文档中的命令示例需转换为下列仓库入口。
+
+| 任务 | 仓库命令 |
+| --- | --- |
+| 只读查询 | `bun run db:query -- "select now();"` |
+| 只读 SQL 文件 | `bun run db:query -- --file <sql-file>` |
+| 一次性数据修复，由用户本人在交互终端执行 | `bun run db:query -- --write --file <sql-file>` |
+| 连接故障诊断 | `bun run db:doctor` |
+| 迁移预演 | `bun run db:push:dry-run` |
+| 对已授权目标正式迁移 | `bun run db:push` |
+| 实际变更 schema 后生成类型 | `bun run db:types` |
+
+- **查询默认只读。** 可显式加 `--read-only`。写入必须加 `--write`，两个参数互斥。只读失败时先查原因，禁止自动升级为写入。
+- **核对目标。** 先确认绑定项目、显式目标和环境变量是否符合授权。默认查询使用已绑定项目，默认迁移使用 Session Pooler。显式目标优先于 `SUPABASE_DB_URL`。仓库兼容 `--linked`、`--db-url`、`--local` 及 CLI 3.6 的 `--remote`。一次只选一个目标。连接失败先运行 `bun run db:doctor`，本地容器不可用时可继续使用已授权的远程入口。
+- **仅使用仓库保护入口。** 禁止绕过脚本使用裸 `supabase db query/push/reset`、`psql`、数据库 MCP 或直接调用 API 执行 SQL。禁止自动重置数据库。凭据不得进入命令示例、项目文件、提交或日志。
+- **确认由用户完成。** 远程写入和正式推送由 CLI 请求交互确认。危险 SQL 或动态执行还必须由用户本人在交互终端针对当前目标与 SQL 指纹连续确认三次。非交互被拦截时停止，说明待执行内容和所需确认。禁止代填、管道输入、自动传入 `--yes`、通过环境变量跳过确认或复用旧确认。
+- **结构变更走 migration。** DDL、RLS、约束、索引、函数和触发器写入 `supabase/migrations/`。先预演并核对待执行文件，只对获授权的目标正式推送。预演失败、目标或文件变化时停止并重新核对。执行后生成类型，禁止手改 `src/services/database.types.ts`。仅编写方案或迁移时，不执行正式推送或类型生成。
+- **按任务验证。** 按[任务矩阵](../../../.github/ai-task-matrix.md)选择检查。权限改动验证允许和拒绝路径。交付时区分静态检查、预演和实际执行，说明环境和验证缺口。文档和离线测试无需连接数据库。
 
 ## Core Principles
 
@@ -16,7 +37,7 @@ Do not rely on training data for Supabase features. Function signatures, config.
 First, fetch `https://supabase.com/changelog.md` (a lightweight summary index — not a heavy pull), scan for `breaking-change` tags relevant to your task, and follow the linked page for any that apply. Then look up the relevant topic using the documentation access methods below.
 
 **2. Verify your work.**
-After implementing any fix, run a test query to confirm the change works. A fix without verification is incomplete.
+Choose checks from the repository workflow above. Only run database checks within the authorized scope.
 
 **3. Recover from errors, don't loop.**
 If an approach fails after 2-3 attempts, stop and reconsider. Try a different method, check documentation, inspect the error more carefully, and review relevant logs when available. Supabase issues are not always solved by retrying the same command, and the answer is not always in the logs, but logs are often worth checking before proceeding.
@@ -40,7 +61,7 @@ When working on any Supabase task that touches auth, RLS, views, storage, or use
 
 - **API key and client exposure**
   - **Never expose the `service_role` or secret key in public clients.** Prefer publishable keys for frontend code. Legacy `anon` keys are only for compatibility. In Next.js, any `NEXT_PUBLIC_` env var is sent to the browser.
-  - **Use scoped personal access tokens for the Management API, CLI, and MCP server.** A classic personal access token carries the user's full account access, on every organization and project. For scripts, CI, and agents, have the user create a scoped token limited to the organizations, projects, and permissions the task needs. The [personal access tokens guide](https://supabase.com/docs/guides/platform/personal-access-tokens.md) lists the permission each Management API endpoint and MCP tool requires. Look permissions up there rather than guessing.
+  - **Use scoped personal access tokens for the Management API and CLI.** A classic personal access token carries the user's full account access, on every organization and project. For scripts, CI, and agents, have the user create a scoped token limited to the organizations, projects, and permissions the task needs. The [personal access tokens guide](https://supabase.com/docs/guides/platform/personal-access-tokens.md) lists the permission each Management API endpoint requires. Look permissions up there rather than guessing.
 
 - **RLS, views, and privileged database code**
   - **Views bypass RLS by default.** In Postgres 15 and above, use `CREATE VIEW ... WITH (security_invoker = true)`. In older versions of Postgres, protect your views by revoking access from the `anon` and `authenticated` roles, or by putting them in an unexposed schema.
@@ -65,7 +86,7 @@ When working on any Supabase task that touches auth, RLS, views, storage, or use
     with check ( (select auth.uid()) = user_id );
     ```
   - **`SECURITY DEFINER` functions bypass RLS.** A `SECURITY DEFINER` function runs with its creator's privileges — typically a role with `bypassrls` (e.g., `postgres`). Never add `SECURITY DEFINER` to resolve a permission error; it silently removes access control without fixing the underlying cause. Prefer `SECURITY INVOKER`.
-  - **`SECURITY DEFINER` functions in `public` are callable by all roles.** Postgres grants `EXECUTE` to `PUBLIC` by default for every new function, so any `SECURITY DEFINER` function in `public` is a public API endpoint callable by `anon` and `authenticated` (which inherit from `PUBLIC`) without any additional grant. When `SECURITY DEFINER` is genuinely needed (e.g., bypassing RLS on an internal lookup table), keep the function in a non-exposed schema, always include an `auth.uid()` check in the function body, and run `supabase db advisors` after making changes.
+  - **`SECURITY DEFINER` functions in `public` are callable by all roles.** Postgres grants `EXECUTE` to `PUBLIC` by default for every new function, so any `SECURITY DEFINER` function in `public` is a public API endpoint callable by `anon` and `authenticated` (which inherit from `PUBLIC`) without any additional grant. When `SECURITY DEFINER` is genuinely needed (e.g., bypassing RLS on an internal lookup table), keep the function in a non-exposed schema, always include an `auth.uid()` check in the function body, and verify both allowed and denied access through the repository workflow.
 
 - **Storage access control**
   - **Storage upsert requires INSERT + SELECT + UPDATE.** Granting only INSERT allows new uploads but file replacement (upsert) silently fails. You need all three.
@@ -75,75 +96,11 @@ When working on any Supabase task that touches auth, RLS, views, storage, or use
 
 For any security concern not covered above, fetch the Supabase product security index: `https://supabase.com/docs/guides/security/product-security.md`
 
-## Supabase CLI
+## Supabase CLI and documentation
 
-Always discover commands via `--help` — never guess. The CLI structure changes between versions.
+Check the pinned CLI in `package.json` with `bun x --no-install supabase --version`. For supported repository options, use `bun run db:query -- --help` and `bun run db:push -- --help`. Check local configuration with `bun x --no-install supabase config validate`.
 
-```bash
-supabase --help                    # All top-level commands
-supabase <group> --help            # Subcommands (e.g., supabase db --help)
-supabase <group> <command> --help  # Flags for a specific command
-```
-
-**Supabase CLI Known gotchas:**
-
-- `supabase db query` requires **CLI v2.79.0+** → use MCP `execute_sql` or `psql` as fallback
-- `supabase db advisors` requires **CLI v2.81.3+** → use MCP `get_advisors` as fallback
-- The browser flow of `supabase login` creates a classic token with full account access. In CI, set `SUPABASE_ACCESS_TOKEN` to a scoped personal access token instead. It takes precedence over any saved login. Commands that connect with the database password (`--password` or `SUPABASE_DB_PASSWORD`, for example `supabase db push`) aren't limited by the token's permissions.
-- In imperative migration projects, create new hand-authored migration files with `supabase migration new <name>` first. Never invent a migration filename or rely on memory for the expected format. Declarative schema projects generate migrations from `supabase/schemas/`; see "Making and Committing Schema Changes" below.
-
-**Version check and upgrade:** Run `supabase --version` to check. For CLI changelogs and version-specific features, consult the [CLI documentation](https://supabase.com/docs/reference/cli/introduction) or [GitHub releases](https://github.com/supabase/cli/releases).
-
-## Supabase MCP Server
-
-For setup instructions, server URL, and configuration, see the [MCP setup guide](https://supabase.com/docs/guides/getting-started/mcp).
-
-**Troubleshooting connection issues** — follow these steps in order:
-
-1. **Check if the server is reachable:**
-   `curl -so /dev/null -w "%{http_code}" https://mcp.supabase.com/mcp`
-   A `401` is expected (no token) and means the server is up. Timeout or "connection refused" means it may be down.
-
-2. **Check `.mcp.json` configuration:**
-   Verify the project root has a valid `.mcp.json` with the correct server URL. If missing, create one pointing to `https://mcp.supabase.com/mcp`.
-
-3. **Authenticate the MCP server:**
-   If the server is reachable and `.mcp.json` is correct but tools aren't visible, the user needs to authenticate. The Supabase MCP server uses OAuth 2.1 — tell the user to trigger the auth flow in their agent, complete it in the browser, and reload the session.
-   In CI or other environments where the browser flow can't run, pass a scoped personal access token in the `Authorization: Bearer` header instead.
-
-4. **Check scoped token permissions:**
-   If a tool fails with "You do not have permission to perform this action" while using a scoped personal access token, the token lacks that tool's permission or the project is outside the token's scope. Check the tool's required permission in the [personal access tokens guide](https://supabase.com/docs/guides/platform/personal-access-tokens.md#mcp-tools).
-
-## Supabase Documentation
-
-Before implementing any Supabase feature, find the relevant documentation. Use these methods in priority order:
-
-1. **MCP `search_docs` tool** (preferred — returns relevant snippets directly)
-2. **Fetch docs pages as markdown** — any docs page can be fetched by appending `.md` to the URL path.
-3. **Web search** for Supabase-specific topics when you don't know which page to look at.
-
-## Making and Committing Schema Changes
-
-First decide which schema workflow the project uses.
-
-### Option A: Declarative schemas
-
-Use this when `supabase/schemas/` exists or `config.toml` sets `schema_paths`. Edit the desired schema state in those files, then generate and review the migration. Do not start by hand-writing a migration. See the [Declarative database schemas guide](https://supabase.com/docs/guides/local-development/declarative-database-schemas).
-
-### Option B: Imperative migrations
-
-Use this when the project does not use declarative schemas.
-
-**To make schema changes, use `execute_sql` (MCP) or `supabase db query` (CLI).** These run SQL directly on the database without creating migration history entries, so you can iterate freely and generate a clean migration when ready.
-
-Do NOT use `apply_migration` to change a local database schema — it writes a migration history entry on every call, which means you can't iterate, and `supabase db diff` / `supabase db pull` will produce empty or conflicting diffs. If you use it, you'll be stuck with whatever SQL you passed on the first try.
-
-**When ready to commit** your changes to a migration file:
-
-1. **Run advisors** → `supabase db advisors` (CLI v2.81.3+) or MCP `get_advisors`. Fix any issues.
-2. **Review the Security Checklist above** if your changes involve views, functions, triggers, or storage.
-3. **Generate the migration** → `supabase db pull <descriptive-name> --local --yes`
-4. **Verify** → `supabase migration list --local`
+For version-specific behavior, consult the [CLI reference](https://supabase.com/docs/reference/cli/introduction), [v3 migration guide](https://supabase.com/docs/guides/local-development/cli/migrating-to-v3) and [GitHub releases](https://github.com/supabase/cli/releases). For other topics, use official documentation pages or search the Supabase docs.
 
 ## Debugging
 

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
+import { resolveTargetArgs } from './supabase-cli-utils.mjs'
 
 export function buildPoolerConnection(cachedUrl, projectRef, login) {
   const url = new URL(cachedUrl.trim())
@@ -24,53 +25,30 @@ export function buildPoolerConnection(cachedUrl, projectRef, login) {
 }
 
 export function resolvePushTarget(args, env = process.env) {
-  for (const flag of [
-    '--linked',
-    '--local',
-    '--db-url',
-    '--workdir',
-    '--profile',
-  ]) {
-    if (
-      args.filter(arg => arg === flag || arg.startsWith(`${flag}=`)).length
-      > 1
-    ) {
+  const seen = new Set()
+  const flags = ['--linked', '--local', '--remote', '--no-fallback', '--include-all', '--skip-vault', '--include-roles', '--include-seed', '--dry-run', '--debug']
+  const values = ['--db-url', '--workdir', '--profile', '--output-format', '--output', '-o', '--dns-resolver']
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    const flag = arg.split('=')[0]
+    if (seen.has(flag))
       throw new Error(`参数 ${flag} 不能重复。`)
+    seen.add(flag)
+    if (values.includes(flag)) {
+      const value = arg === flag ? args[++i] : arg.slice(flag.length + 1)
+      if (!value || value.startsWith('-'))
+        throw new Error(`参数 ${flag} 缺少值。`)
+    }
+    else if (!flags.includes(flag) || (arg !== flag && flag !== '--remote')) {
+      throw new Error('迁移参数无效，禁止传入未知参数或自动确认。')
     }
   }
-  if (
-    args.some(
-      arg => arg.startsWith('--linked=') || arg.startsWith('--local='),
-    )
-  ) {
-    throw new Error('数据库目标开关请使用独立的 --linked 或 --local 参数。')
-  }
-  const has = flag =>
-    args.some(arg => arg === flag || arg.startsWith(`${flag}=`))
-  if (['--local', '--linked', '--db-url'].filter(has).length > 1) {
-    throw new Error('不能同时指定多个数据库目标。')
-  }
-  const forwarded = args.filter(arg => arg !== '--no-fallback')
-  if (has('--local') || has('--db-url'))
-    return { mode: 'native', args: forwarded }
-  if (env.SUPABASE_DB_URL?.trim() && !has('--linked')) {
-    return {
-      mode: 'native',
-      args: ['--db-url', env.SUPABASE_DB_URL.trim(), ...forwarded],
-    }
-  }
-  if (has('--no-fallback')) {
-    return {
-      mode: 'native',
-      args: has('--linked') ? forwarded : ['--linked', ...forwarded],
-    }
-  }
-  if (has('--profile')) {
-    throw new Error(
-      '连接池模式请使用 SUPABASE_ACCESS_TOKEN；自定义 CLI profile 请加 --no-fallback。',
-    )
-  }
-  return { mode: 'pooler', args: forwarded.filter(arg => arg !== '--linked') }
+  const { forwardArgs } = resolveTargetArgs(args.filter(arg => arg !== '--no-fallback'), env)
+  if (!forwardArgs.includes('--remote') || seen.has('--no-fallback') || seen.has('--remote'))
+    return { mode: 'native', args: forwardArgs }
+  if (seen.has('--profile'))
+    throw new Error('连接池模式请使用 SUPABASE_ACCESS_TOKEN；自定义 CLI profile 请加 --no-fallback。')
+  return { mode: 'pooler', args: forwardArgs.filter(arg => arg !== '--remote') }
 }
 
 function readAccessToken() {
