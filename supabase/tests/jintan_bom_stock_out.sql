@@ -8,6 +8,7 @@ declare
   line jsonb;
   payload jsonb;
   actor uuid;
+  oil jsonb;
 begin
   if has_function_privilege('anon','public.jintan_bom_stock_out(text,jsonb)','execute') then
     raise exception '匿名访问未阻断';
@@ -20,7 +21,9 @@ begin
     'fastenerCategory','screw','partName','测试螺钉','quantity',2,'rowNumber',1);
   line:=jsonb_build_object('item',sample,'key',pid,'inventoryId',inv.id,'remember',true,
     'target',jsonb_build_array(inv.part_category,inv.item_type,inv.part_name,inv.specification,inv.color,inv.material));
-  payload:=jsonb_build_object('filename','test.xlsx','lines',jsonb_build_array(line,jsonb_set(line,'{item,rowNumber}','2')));
+  oil:=jsonb_build_object('item',sample||jsonb_build_object('partName','润滑油','remarks','外购','fastenerCategory','purchased','rowNumber',3,'quantity',1),
+    'inventoryId',null,'target','[]'::jsonb,'key','oil','remember',false);
+  payload:=jsonb_build_object('filename','test.xlsx','lines',jsonb_build_array(line,jsonb_set(line,'{item,rowNumber}','2'),oil));
   perform set_config('test.bom_payload',payload::text,true);
   perform set_config('test.bom_actor',actor::text,true);
 end $$;
@@ -43,6 +46,12 @@ begin
   end;
   perform set_config('request.jwt.claim.sub',current_setting('test.bom_actor'),true);
   select quantity into strict initial from public.jintan_parts_inventory where id=iid;
+  begin
+    perform public.jintan_bom_stock_out('confirm',jsonb_set(payload,'{lines,2,item,partName}','"毛巾"'));
+    raise exception '错误放行了普通外购统计项';
+  exception when raise_exception then
+    if sqlerrm <> '清单来源字段不完整' then raise; end if;
+  end;
   bid:=(public.jintan_bom_stock_out('confirm',payload)->>'id')::uuid;
   preview:=public.jintan_bom_stock_out('preview',jsonb_build_object(
     'orders',jsonb_build_array(payload#>>'{lines,0,item,orderNo}'),
@@ -64,7 +73,7 @@ begin
   end;
   perform public.jintan_bom_stock_out('revoke',jsonb_build_object('id',bid,'reason','验证'));
   detail:=public.jintan_bom_stock_out('detail',jsonb_build_object('id',bid));
-  if detail->>'reason' is distinct from '验证' or jsonb_array_length(detail->'lines')<>2 or
+  if detail->>'reason' is distinct from '验证' or jsonb_array_length(detail->'lines')<>3 or (detail->>'total')::int<>4 or detail#>>'{lines,2,inventoryId}' is not null or
     (select quantity from public.jintan_parts_inventory where id=iid)<>initial then raise exception '撤销或来源保留异常'; end if;
   payload:=jsonb_set(jsonb_set(payload,'{lines,0,version}',to_jsonb(bid)),'{lines,1,version}',to_jsonb(bid));
   perform public.jintan_bom_stock_out('confirm',payload);

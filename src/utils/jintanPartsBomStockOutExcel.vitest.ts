@@ -263,7 +263,7 @@ describe('凉亭清单紧固件解析与配件出库匹配引擎', () => {
     expect(target.remember).toBe(true)
     expect(first.lines.find(l => l.inventoryId === 'inv-countersunk-m8')?.remember).toBe(true)
     expect(first.lines.find(l => l.inventoryId === 'inv-rivet-4-black')?.remember).toBe(true)
-    const saved = { orders: [], rules: { [sourceKey(target.item)]: { ...target, version: 'b' } } }
+    const saved = { orders: [], rules: { [sourceKey(target.item)]: { inventoryId: 'inv-drill-hex-white', target: target.target, version: 'b' } } }
     const again = previewBom(parsed, saved, MOCK_INVENTORY)
     expect(again.groups.find(g => g.key === target.key)?.remember).toBe(false)
     expect(previewBom(parsed, saved, MOCK_INVENTORY.map(i => ({ ...i, material: '变更' }))).groups.find(g => g.key === target.key)?.remember).toBe(true)
@@ -292,5 +292,45 @@ describe('凉亭清单紧固件解析与配件出库匹配引擎', () => {
     ws.J12 = { t: 'n', v: -1 }
     ws.J13 = { t: 'n', v: 0.5 }
     expect(parseBomWorkbookObject(wb).warnings).toHaveLength(5)
+  })
+
+  it('外购与紧固件取并集，原始规格和仅统计项仍参与订单防重', () => {
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['220U凉亭'],
+      ['订单号：A-1'],
+      ['名称', '规格', '材质', '颜色', '数量', '备注'],
+      ['十字沉头自攻螺钉', 'ST4.2*20', 'SUS304', '', 4, '外购'],
+      ['D字型橡胶条', 2890, '', '', 34, '外购'],
+      ['D字型橡胶条', '4055mm', '', '', 23, '外购'],
+      ['润滑油', '', '', '', 1, '外购'],
+      ['新配件', '', '', '', 3, ' 外购 '],
+      ['衬套', 'φ8*16*10', 'SUS304', '', 4, '外购'],
+      ['转轴轴套', '', '宇部1013B', '白色', 2, '外购'],
+      ['转轴轴套', '', '宇部1013B', '黑色', 6, '外购'],
+      ['衬套', '', '', '', 3, '非外购'],
+      ['毛巾', '', '', '', 0, '外购'],
+    ])
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, sheet, 'A-1')
+    const parsed = parseBomWorkbookObject(wb)
+    expect(parsed.rawItems).toHaveLength(8)
+    expect(parsed.skippedZeroCount).toBe(1)
+    const stocks = [...MOCK_INVENTORY, { ...MOCK_INVENTORY[0], id: 'bush', part_name: '衬套', specification: 'φ8*10*16' }, { ...MOCK_INVENTORY[0], id: 'white', part_name: '220U转轴固定轴套', specification: '', material: 'PA6', color: '白' }, { ...MOCK_INVENTORY[0], id: 'grey', part_name: '220U转轴固定轴套', specification: '', material: 'PA6', color: '灰' }]
+    const first = previewBom(parsed, { orders: [], rules: {} }, stocks)
+    expect(first.statistics[0]).toMatchObject({ quantity: 57, meters: 191.525 })
+    expect(first.countedTotal).toBe(58)
+    expect(first.stockTotal).toBe(19)
+    expect(first.total).toBe(77)
+    expect(first.groups.filter(g => !g.stock).map(g => g.item.partName)).toEqual(['新配件', '转轴轴套'])
+    expect(first.groups.find(g => g.item.colorText === '白色')?.stock?.id).toBe('white')
+    expect(first.groups.find(g => g.item.partName === '衬套')?.stock?.id).toBe('bush')
+    expect(first.lines.filter(l => l.inventoryId === null)).toHaveLength(3)
+    const old = { id: 'b', orderNo: 'A-1', lines: parsed.rawItems.map(i => i.partName === '润滑油' ? { ...i, quantity: 2 } : i) }
+    const changed = previewBom(parsed, { orders: [old], rules: {} }, stocks)
+    expect(changed.notices[0]).toContain('润滑油')
+    expect(changed.lines).toHaveLength(0)
+    sheet.B5 = { t: 's', v: '未知' }
+    sheet.E8 = { t: 'n', v: -1 }
+    expect(parseBomWorkbookObject(wb).warnings).toHaveLength(2)
   })
 })

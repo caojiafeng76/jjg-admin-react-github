@@ -1,5 +1,6 @@
 import type { Json } from './database.types'
 import type { BomBatch, BomDetail, BomLine, BomPreview } from '@/features/jintan/PartsStockOut/bomPreview'
+import { isStatisticsOnly } from '@/features/jintan/PartsStockOut/bomStockOutMatching'
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
 
@@ -38,7 +39,7 @@ export async function getBomDetail(id: string, signal: AbortSignal) {
   return data
 }
 export async function confirmBom(input: { filename: string, lines: BomLine[] }) {
-  if (!input.lines.length || input.lines.some(l => !l.inventoryId || !l.item.orderNo || !l.item.sheetCategory || !Number.isSafeInteger(l.item.quantity) || l.item.quantity <= 0))
+  if (!input.lines.some(l => l.inventoryId) || input.lines.some(l => (isStatisticsOnly(l.item) ? l.inventoryId !== null : !l.inventoryId) || !l.item.orderNo || !l.item.sheetCategory || !Number.isSafeInteger(l.item.quantity) || l.item.quantity <= 0))
     throw new Error('无有效出库明细或来源资料不完整')
   const lines = input.lines.map(line => ({ ...line, item: { ...line.item } }))
   return batch(await call('confirm', { filename: input.filename, lines }))

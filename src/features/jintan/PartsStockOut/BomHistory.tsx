@@ -3,7 +3,7 @@ import { useState } from 'react'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import { feedbackText } from '@/utils/feedbackText'
 import { formatDateTime } from '@/utils/format'
-import { sourceLabel } from './bomPreview'
+import { quantity, sourceLabel, statisticsGroups } from './bomPreview'
 import { useBomDetail, useBomHistory, useRevokeBom } from './useBom'
 
 export default function BomHistory({ id, onChange, canManage }: { id: string, onChange: (id: string) => void, canManage: boolean }) {
@@ -48,7 +48,7 @@ export default function BomHistory({ id, onChange, canManage }: { id: string, on
                   columns={[
                     { title: '批次 / 文件', render: (_, r) => <Button type="link" onClick={() => onChange(r.id)}>{r.id.slice(0, 8)} · {r.filename}</Button> },
                     { title: '操作人', dataIndex: 'operator' },
-                    { title: '件数', dataIndex: 'total' },
+                    { title: '出库数', dataIndex: 'total' },
                     { title: '导入时间', render: (_, r) => formatDateTime(r.created_at) },
                     { title: '状态', render: (_, r) => r.revoked_at ? '已撤销' : '已出库' },
                   ]}
@@ -63,7 +63,8 @@ export default function BomHistory({ id, onChange, canManage }: { id: string, on
                 {detail.isLoading && '正在读取批次…'}
                 {b && (
                   <div className="space-y-3">
-                    <strong>{b.filename} · {b.total} 件</strong>
+                    <strong>{b.filename} · 清单总量 {quantity(b.lines)} · 出库 {b.total} 件</strong>
+                    {statisticsGroups(b.lines).map(g => <div key={g.name}>仅统计 · {g.name} {g.quantity}{g.meters === null ? ' 份' : ` 条 · ${g.meters.toFixed(3)} 米`}</div>)}
                     <div>批次 {b.id} · {b.operator} · {formatDateTime(b.created_at)}</div>
                     {b.revoked_at
                       ? <div>已撤销 · {b.revoker} · {formatDateTime(b.revoked_at)} · {b.reason}</div>
@@ -87,7 +88,8 @@ export default function BomHistory({ id, onChange, canManage }: { id: string, on
                         { title: '订单号', dataIndex: 'orderNo' },
                         { title: '工作表 / 行', render: (_, r) => `${r.sheetName} / ${r.rowNumber}` },
                         { title: '原始配件', render: (_, r) => sourceLabel(r) },
-                        { title: '出库配件', render: (_, r) => r.target.join(' ') },
+                        { title: '原始备注', dataIndex: 'remarks' },
+                        { title: '库存处理', render: (_, r) => r.inventoryId ? `出库 · ${r.target.join(' ')}` : '仅统计，不扣库存' },
                         { title: '数量', dataIndex: 'quantity' },
                       ]}
                     />

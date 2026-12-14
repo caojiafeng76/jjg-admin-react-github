@@ -106,6 +106,8 @@ function buildExcelFile(): File {
     ['2', '', '', '', '', '内六角平头螺钉', 'M8*25', 'SUS304', '', 12, '外购'],
     ['3', '', '', '', '', '防松螺母', 'M8', 'SUS304', '', 46, '外购'],
     ['4', '', '', '', '', '5MM抽芯铆钉', '', 'SUS304', '', 12, ''],
+    ['6', '', '', '', '', '润滑油', '', '', '', 1, '外购'],
+    ['7', '', '', '', '', 'D字型橡胶条', 2890, '', '', 34, '外购'],
     ['5', '', '', '', '', '十字沉头自攻螺钉', 'ST4.2*20', 'SUS304', '', 0, ''],
   ])
   XLSX.utils.book_append_sheet(wb, ws1, '295576')
@@ -162,12 +164,15 @@ describe('JintanPartsBomStockOutModal', () => {
     fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [buildExcelFile()] } })
     const accept = await screen.findByText('全部确认并记住')
     expect(screen.getByText('-108')).toBeInTheDocument()
+    expect(screen.getByText(/98.260 米/)).toBeInTheDocument()
+    expect(screen.getByText(/仅统计 35/)).toBeInTheDocument()
     const submit = screen.getByRole('button', { name: /确认出库.*978/ })
     expect(submit).toBeDisabled()
     fireEvent.click(accept)
     fireEvent.click(submit)
     await waitFor(() => expect(mockState.mutateAsync).toHaveBeenCalledTimes(1))
-    expect(mockState.mutateAsync.mock.calls[0][0].lines).toHaveLength(6)
+    expect(mockState.mutateAsync.mock.calls[0][0].lines).toHaveLength(8)
+    expect(mockState.mutateAsync.mock.calls[0][0].lines.slice(-2)).toMatchObject([{ inventoryId: null, remember: false }, { inventoryId: null, remember: false }])
     if (fail)
       expect(await screen.findByText('批量保存超时，请稍后重试')).toBeInTheDocument()
   })

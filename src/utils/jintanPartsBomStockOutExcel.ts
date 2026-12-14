@@ -7,6 +7,7 @@ import type {
 import type { JintanPartCategory } from '@/services/jintanPartCategory'
 import {
   classifyFastenerCategory,
+  rubberLengthMm,
   stripTrailingAsterisk,
 } from '@/features/jintan/PartsStockOut/bomStockOutMatching'
 import { getWorksheetDataRange, readExcelWorkbook } from '@/utils/excelUtils'
@@ -256,7 +257,7 @@ function parseFastenerQuantity(cell: XLSX.CellObject | undefined):
 }
 
 /**
- * 解析多工作表凉亭 BOM 清单 Excel，提取全部螺钉、防松螺母与抽芯铆钉明细。
+ * 解析多工作表凉亭 BOM 清单 Excel，提取紧固件和其他外购配件明细。
  */
 export async function parseJintanPartsBomWorkbook(
   file: File,
@@ -322,10 +323,14 @@ export function parseBomWorkbookObject(
     let sheetItemCount = 0
     for (let r = columns.headerRowIndex + 1; r <= e.r; r += 1) {
       const partName = getCellText(worksheet, r, columns.nameCol)
-      if (!partName)
+      const remarks = columns.remarksCol !== null ? getCellText(worksheet, r, columns.remarksCol) : ''
+      const purchased = remarks === '外购'
+      if (!partName) {
+        if (purchased)
+          warnings.push(`工作表「${sheetName}」第 ${r + 1} 行外购配件缺少名称`)
         continue
-
-      const fastenerCategory = classifyFastenerCategory(partName)
+      }
+      const fastenerCategory = classifyFastenerCategory(partName) ?? (purchased ? 'purchased' : null)
       if (!fastenerCategory)
         continue
 
@@ -352,6 +357,14 @@ export function parseBomWorkbookObject(
         continue
       }
 
+      const specification = columns.specCol !== null ? stripTrailingAsterisk(getCellText(worksheet, r, columns.specCol)) : ''
+      if (partName === 'D字型橡胶条') {
+        const length = rubberLengthMm(specification)
+        if (!length || !Number.isSafeInteger(length * parsedQty.value)) {
+          warnings.push(`工作表「${sheetName}」第 ${rowNumber} 行 D字型橡胶条规格须为正整数毫米`)
+          continue
+        }
+      }
       rawItems.push({
         sheetName,
         orderNo: meta.orderNo,
@@ -359,11 +372,11 @@ export function parseBomWorkbookObject(
         rowNumber,
         fastenerCategory,
         partName,
-        specification: columns.specCol !== null ? stripTrailingAsterisk(getCellText(worksheet, r, columns.specCol)) : '',
+        specification,
         material: columns.materialCol !== null ? stripTrailingAsterisk(getCellText(worksheet, r, columns.materialCol)) : '',
         colorText: columns.colorCol !== null ? stripTrailingAsterisk(getCellText(worksheet, r, columns.colorCol)) : '',
         quantity: parsedQty.value,
-        remarks: columns.remarksCol !== null ? getCellText(worksheet, r, columns.remarksCol) : '',
+        remarks,
       })
       sheetItemCount += 1
     }
@@ -390,7 +403,7 @@ export function parseBomWorkbookObject(
   }
 
   if (rawItems.length === 0 && warnings.length === 0) {
-    throw new Error('已识别工作表，但清单中没有数量大于 0 的螺钉、螺母或铆钉数据')
+    throw new Error('已识别工作表，但清单中没有数量大于 0 的紧固件或外购配件数据')
   }
 
   return {

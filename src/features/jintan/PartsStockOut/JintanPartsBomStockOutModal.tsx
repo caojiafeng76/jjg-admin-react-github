@@ -9,7 +9,7 @@ import FormErrorAlert from '@/ui/FormErrorAlert'
 import ImportButton from '@/ui/ImportButton'
 import { feedbackText } from '@/utils/feedbackText'
 import { previewBom, quantity, sourceKey, sourceLabel } from './bomPreview'
-import { formatInventoryOptionLabel } from './bomStockOutMatching'
+import { formatInventoryOptionLabel, isStatisticsOnly } from './bomStockOutMatching'
 import { useConfirmBom } from './useBom'
 import { useAllJintanPartsInventoryOptions } from './useJintanPartsStockOut'
 
@@ -60,7 +60,7 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
         setWarnings([...parsed.warnings, ...parsed.skippedSheets.map(name => `无法完整读取工作表「${name}」`)])
         return
       }
-      const [preview, inventory] = await Promise.all([checkBom([...new Set(parsed.rawItems.map(i => i.orderNo))], [...new Set(parsed.rawItems.map(sourceKey))], task.signal), refetch()])
+      const [preview, inventory] = await Promise.all([checkBom([...new Set(parsed.rawItems.map(i => i.orderNo))], [...new Set(parsed.rawItems.filter(i => !isStatisticsOnly(i)).map(sourceKey))], task.signal), refetch()])
       if (inventory.error)
         throw inventory.error
       if (!task.signal.aborted)
@@ -83,7 +83,7 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
       setConfirmed(true)
     }
   }
-  const blocked = disabled || busy || !plan?.lines.length || missing || invalid || (!confirmed && pending.length > 0)
+  const blocked = disabled || busy || !plan?.stockTotal || missing || invalid || (!confirmed && pending.length > 0)
   async function submit() {
     if (blocked || !plan || !draft || mutation.isPending)
       return
@@ -114,7 +114,7 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
         }}
         confirmLoading={mutation.isPending}
         okButtonProps={{ disabled: blocked }}
-        okText={plan ? `确认出库（${plan.total} 件）` : '确认出库'}
+        okText={plan ? `确认出库（${plan.stockTotal.toLocaleString('zh-CN')} 件）` : '确认出库'}
         onOk={submit}
       >
         <div className="space-y-3">
@@ -131,7 +131,7 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
             >
               <Button loading={busy} disabled={mutation.isPending}>{draft ? '重新上传' : '选择凉亭清单'}</Button>
             </Upload>
-            <span>{draft?.file.name ?? '自动汇总各工作表的螺钉、螺母和铆钉'}</span>
+            <span>{draft?.file.name ?? '自动汇总各工作表的螺钉、螺母、铆钉和备注为“外购”的其他配件'}</span>
             {draft && <Button type="link" disabled={mutation.isPending} onClick={() => void read(draft.file)}>重新预检</Button>}
           </div>
           <FormErrorAlert error={error} />
@@ -139,8 +139,12 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
           {plan && draft && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 tabular-nums dark:bg-slate-800">
-                <strong>本次 {plan.orders} 单 · {plan.totals.length} 种配件 · {plan.total} 件</strong>
-                <span>螺钉 {quantity(plan.items.filter(i => i.fastenerCategory === 'screw'))} · 螺母 {quantity(plan.items.filter(i => i.fastenerCategory === 'nut'))} · 铆钉 {quantity(plan.items.filter(i => i.fastenerCategory === 'rivet'))}</span>
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                  <strong>本次 {plan.orders} 单 · 清单总量 {plan.total.toLocaleString('zh-CN')}</strong>
+                  <strong className="text-primary">预计出库 {plan.stockTotal.toLocaleString('zh-CN')} 件</strong>
+                  <span>仅统计 {plan.countedTotal}</span>
+                </div>
+                <span>螺钉 {quantity(plan.items.filter(i => i.fastenerCategory === 'screw'))} · 螺母 {quantity(plan.items.filter(i => i.fastenerCategory === 'nut'))} · 铆钉 {quantity(plan.items.filter(i => i.fastenerCategory === 'rivet'))} · 其他外购配件 {quantity(plan.items.filter(i => i.fastenerCategory === 'purchased')).toLocaleString('zh-CN')}</span>
                 <span>零用量 {draft.parsed.skippedZeroCount} 行</span>
               </div>
               {!!plan.notices.length && <Alert type="warning" title="重复订单核对" description={<div className="max-h-28 overflow-auto">{plan.notices.map(n => <div key={n}>{n}</div>)}</div>} />}
@@ -155,7 +159,7 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
                     <div className="max-h-56 divide-y divide-slate-200 overflow-auto dark:divide-slate-700">
                       {review.map(g => (
                         <div key={g.key} className="grid grid-cols-2 items-center gap-2 py-2 text-xs">
-                          <div>{sourceLabel(g.item)} · {quantity(g.rows)} 件<div className="text-slate-500 dark:text-slate-400">{g.rule ? `上次 ${g.rule.target.join(' ')}` : g.reason}</div></div>
+                          <div>{sourceLabel(g.item)} · {quantity(g.rows)} 件<div className="text-slate-500 dark:text-slate-400">{g.rule ? `上次 ${g.rule.target.join(' ')} · ${g.reason}` : g.reason}</div></div>
                           <Select
                             className="w-full"
                             aria-label={sourceLabel(g.item)}
@@ -177,13 +181,14 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
               )}
               {negative > 0 && <Alert type="warning" showIcon title={`${negative} 项出库后库存为负，仍可出库`} />}
               {invalid && <Alert type="error" title="汇总数量或结余超出支持范围" />}
+              <strong className="block">出库配件明细 · 已匹配 {plan.totals.length} 种库存</strong>
               <Table
                 size="small"
                 rowKey="id"
                 pagination={false}
                 dataSource={plan.totals}
                 scroll={{ y: 300 }}
-                locale={{ emptyText: plan.items.length ? '请先指定库存配件' : '没有可出库的新订单' }}
+                locale={{ emptyText: plan.stockTotal ? '请先指定库存配件' : plan.countedTotal ? '仅含统计项，无需出库' : '没有可出库的新订单' }}
                 expandable={{ expandedRowRender: r => <div className="max-h-44 overflow-auto text-xs">{r.items.map(i => <div key={`${i.sheetName}:${i.rowNumber}`}>{i.orderNo} · {i.sheetName} 第 {i.rowNumber} 行 · {sourceLabel(i)} · {i.quantity} 件</div>)}</div> }}
                 columns={[
                   { title: '库存配件', render: (_, r) => `${r.stock.part_category} / ${r.stock.item_type} · ${r.stock.part_name}` },
@@ -195,6 +200,19 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
                   { title: '预计结余', align: 'right', render: (_, r) => <strong className={r.stock.quantity < r.quantity ? 'text-warning' : ''}>{r.stock.quantity - r.quantity}</strong> },
                 ]}
               />
+              {!!plan.statistics.length && (
+                <section className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+                  <strong>仅统计，不扣库存</strong>
+                  {plan.statistics.map(stat => (
+                    <details key={stat.name}>
+                      <summary className="cursor-pointer tabular-nums">{stat.name} · {stat.quantity}{stat.meters === null ? ' 份' : ` 条 · ${stat.meters.toFixed(3)} 米`}</summary>
+                      <div className="max-h-40 overflow-auto pl-4 text-xs leading-6">
+                        {stat.rows.map(i => <div key={`${i.sheetName}:${i.rowNumber}`}>{i.orderNo} · {i.sheetName} 第 {i.rowNumber} 行 · {i.specification || '无规格'} · {i.quantity} {stat.meters === null ? '份' : '条'}</div>)}
+                      </div>
+                    </details>
+                  ))}
+                </section>
+              )}
             </>
           )}
         </div>

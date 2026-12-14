@@ -2,13 +2,14 @@ import type { JintanPartsInventoryOption } from '@/services/apiJintanPartsInvent
 import type { JintanPartCategory } from '@/services/jintanPartCategory'
 import { jintanColorSegment } from '@/services/jintanColor'
 
-export type BomFastenerCategory = 'screw' | 'nut' | 'rivet'
+export type BomFastenerCategory = 'screw' | 'nut' | 'rivet' | 'purchased'
 export type BomMatchStatus = 'exact' | 'mapped' | 'manual' | 'ambiguous' | 'unmatched'
 
 export const BOM_FASTENER_CATEGORY_LABELS: Record<BomFastenerCategory, string> = {
   screw: '螺钉',
   nut: '螺母',
   rivet: '铆钉',
+  purchased: '其他外购配件',
 }
 
 export interface BomRawFastenerItem {
@@ -57,6 +58,15 @@ interface MatchResult {
 
 export function stripTrailingAsterisk(text: string): string {
   return text.replace(/\*+$/g, '').trim()
+}
+
+export function isStatisticsOnly(item: BomRawFastenerItem) {
+  return item.fastenerCategory === 'purchased' && (item.partName === 'D字型橡胶条' || item.partName === '润滑油')
+}
+
+export function rubberLengthMm(spec: string) {
+  const match = spec.trim().match(/^(\d+)\s*(?:mm|毫米)?$/i)
+  return match ? Number(match[1]) : 0
 }
 
 export function classifyFastenerCategory(partName: string): BomFastenerCategory | null {
