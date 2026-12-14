@@ -23,6 +23,8 @@ import FormErrorAlert from '@/ui/FormErrorAlert'
 import PrintButton from '@/ui/PrintButton'
 import { TableState } from '@/ui/TableState'
 import { JINTAN_PARTS_STOCK_OUT_PERMISSION_KEY } from '../permissions'
+import BomHistory from './BomHistory'
+import JintanPartsBomStockOutModal from './JintanPartsBomStockOutModal'
 import JintanPartsStockOutForm from './JintanPartsStockOutForm'
 import JintanPartsStockOutSearch from './JintanPartsStockOutSearch'
 import JintanPartsStockOutTable from './JintanPartsStockOutTable'
@@ -36,6 +38,7 @@ import { usePrintJintanPartsStockOutPublicQrPoster } from './usePrintJintanParts
 
 export default function JintanPartsStockOutPage() {
   const { message } = App.useApp()
+  const [batchId, setBatchId] = useState('')
   const canManage = usePermission(JINTAN_PARTS_STOCK_OUT_PERMISSION_KEY)
   const { viewerDenied, viewerOperationTip } = useViewerOperationGuard()
   const [urlParams, setUrlParams] = useSearchParams()
@@ -154,6 +157,10 @@ export default function JintanPartsStockOutPage() {
       message.warning('请选择一条出库记录进行删除')
       return
     }
+    if (data?.items.find(i => i.id === selectedRowKeys[0])?.bom_batch_id) {
+      message.warning('清单出库请从批次详情整批撤销')
+      return
+    }
     try {
       await deleteMutation.mutateAsync(selectedRowKeys[0] as string)
       message.success('出库记录已删除，库存已回补')
@@ -168,6 +175,7 @@ export default function JintanPartsStockOutPage() {
     }
   }, [
     canManage,
+    data?.items,
     deleteMutation,
     message,
     selectedRowKeys,
@@ -234,6 +242,11 @@ export default function JintanPartsStockOutPage() {
           permissionKey={JINTAN_PARTS_STOCK_OUT_PERMISSION_KEY}
           disabled={viewerDenied}
         />
+        <JintanPartsBomStockOutModal
+          permissionKey={JINTAN_PARTS_STOCK_OUT_PERMISSION_KEY}
+          disabled={viewerDenied}
+        />
+        <BomHistory id={batchId} onChange={setBatchId} canManage={canManage && !viewerDenied} />
         <PrintButton
           handlePrint={handlePrintPublicQrPoster}
           loading={isPrintingPublicQrPoster}
@@ -270,6 +283,7 @@ export default function JintanPartsStockOutPage() {
             onRetry={refetch}
           >
             <JintanPartsStockOutTable
+              onSource={setBatchId}
               data={data?.items || []}
               loading={isLoading}
               selectedRowKeys={selectedRowKeys}

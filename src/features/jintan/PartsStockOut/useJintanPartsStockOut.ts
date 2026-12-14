@@ -5,6 +5,7 @@ import type { JintanSearchFilters } from '@/services/jintanSearchFields'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { queryConfig } from '@/config/queryClient'
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
+import { getAllJintanPartsInventoryOptions } from '@/services/apiJintanPartsInventory'
 import {
   createJintanPartsStockOut,
   createPublicJintanPartsStockOut,
@@ -58,6 +59,18 @@ export function useCreateJintanPartsStockOut() {
       jintanKeys.partsInventory.all,
       jintanKeys.monthlyReport.all,
     ],
+  })
+}
+
+export function useAllJintanPartsInventoryOptions(enabled: boolean) {
+  return useQuery({
+    queryKey: jintanKeys.partsInventory.allOptions(),
+    queryFn: ({ signal }) => getAllJintanPartsInventoryOptions(signal),
+    enabled,
+    throwOnError: false,
+    ...queryConfig.list,
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 }
 

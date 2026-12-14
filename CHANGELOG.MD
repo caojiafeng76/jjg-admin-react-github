@@ -18,6 +18,48 @@
 ## 2026-12-14
 
 - **类别**：变更
+- **范围**：`src/services/apiJintanBom.ts`、`src/services/database.types.ts`、金檀清单数据库迁移核验
+- **摘要**：核对用户完成的迁移和类型生成，移除临时客户端类型，使用生成的 RPC 契约。首页已有功能说明，本次类型接入不重复追加。
+- **验证**：`bun run db:push:dry-run` 无待推送迁移。生产库只读确认版本 20261214100000、4 张表 RLS、3 个触发器、有效订单唯一索引及角色授权，当前 0 批次。只读 CLI 角色调用预检被拒（42501），未执行授权用户的真实预检、出库、并发或撤销测试。`bun run check:changed`（关联 159 项、守卫 1277 项）、`bun run antd:lint:changed`、`bun run build`、`bun run check:bundle` 通过。隔离 Playwright Chrome 使用原表及模拟接口再次验证 13 单、17 项、6980 件、8 项待核对及 226 行来源提交和撤销操作。未运行全量测试。
+
+## 2026-12-14
+
+- **类别**：重构 / 新建
+- **范围**：金檀木业配件出库、凉亭清单解析与库存匹配、批次服务、首页日志、`supabase/migrations/20261214100000_jintan_bom_batches.sql`、`supabase/tests/jintan_bom_stock_out.sql` 及相关测试
+- **摘要**：按订单识别并排除重复、隔离差异，汇总三类配件，集中确认替换关系并在出库时共享。增加服务端有效订单唯一约束、来源快照、整批撤销及单条删除保护。保留原库存触发器和负结余预警。
+- **验证**：`bun run check:changed`（含增量 ESLint、全库类型检查、关联 Vitest 159 项及静态守卫 1262 项）、`bun run antd:lint:changed`（0 阻断、0 提示）、`bun run build`、`bun run check:bundle` 均通过。隔离 Playwright Chrome 使用原表和只读库存规格、模拟接口，验证 13 单、226 行、17 项、6980 件、8 项首次确认，以及模拟提交、查看批次和填写撤销原因。已链接项目 `bun run db:push:dry-run` 仅列本次新增迁移，未执行迁移或生成类型。未获隔离数据库写入环境，事务、真实权限、并发与撤销回补尚未实测。未运行全量测试。
+
+## 2026-12-14
+
+- **类别**：变更
+- **范围**：`supabase/migrations/20261214054431_allow_negative_jintan_parts_inventory.sql`、`supabase/tests/jintan_parts_stock_*.sql`、`src/features/jintan/PartsStockOut/`（`bomStockOutMatching.ts`、`JintanPartsBomStockOutModal.tsx`、`JintanPartsStockOutForm.tsx`、`JintanPartsStockOutPublicPage.tsx`）、`src/features/jintan/PartsInventory/JintanPartsInventoryForm.tsx`、`src/features/jintan/JintanInventoryAdjustForm.tsx`、`src/features/jintan/PartsData/JintanPartsDataDetailDrawer.tsx`、`src/services/apiJintanPartsStockOut.ts`、`src/pages/dashboardChangelog.ts` 及对应单元测试
+- **摘要**：允许金檀配件负库存并展示预计结余。
+  - 放开金檀木业配件出库与库存管理的负库存限制（保留金檀型材/素材与非金檀模块原有规则）：新增数据库迁移移除 `jintan_parts_inventory_quantity_non_negative`（`quantity >= 0`）约束，移除 `handle_jintan_parts_stock_out()` 插入触发器中的 `v_quantity < new.quantity` 拦截及 `handle_jintan_parts_stock_in()` 删除触发器中的 `v_quantity < old.quantity` 拦截（仍保留行锁 `FOR UPDATE`、库存存在性检查及单据正整数校验）。
+  - 更新 PC 配件出库表单 `JintanPartsStockOutForm` 与免登录扫码出库页 `JintanPartsStockOutPublicPage`：移除前端超库存报错拦截，当填写数量导致结余小于 `0` 时在表单底部提示 `出库后库存将为 -N`。
+  - 更新清单导入引擎 `bomStockOutMatching` 与弹窗 `JintanPartsBomStockOutModal`：`computeInitialSelectedRowKeys` 默认勾选所有已匹配到有效库存的紧固件行（含零/负库存与扣成负库存项），取消提交前对 `isInsufficient` 的阻断；表格「出库后结余」列以警告色直接显示负结余数值（如 `-108`）及跨行累计提示，按钮文案调整为「勾选全部已匹配 / 仅勾选已匹配螺钉」。
+  - 放开 `JintanPartsInventoryForm` 的 `quantity` `min={0}` 限制；为共用调整表单 `JintanInventoryAdjustForm` 增加 `allowNegative`（默认 `false`）并仅在 `JintanPartsDataDetailDrawer` 启用，避免后续编辑或调整负库存记录时被前端拦截，同时不影响型材/素材/西尼材料库存的 `min={0}` 规则；同步更新 `src/pages/dashboardChangelog.ts` 与 SQL 事务/并发验证脚本。
+- **验证**：以下为该阶段的检查结果与未覆盖范围。
+  - 数据库推送与核验：用户已在交互终端执行 `bun run db:push` 完成迁移 `20261214054431`；随后通过 `bun run db:push:dry-run` 确认 `Remote database is up to date.`，并通过 `bun run db:query` 只读核验确认 `migration_applied = true`、`jintan_parts_inventory_quantity_non_negative` 已移除（`non_negative_constraint_dropped = true`）、`handle_jintan_parts_stock_out()` 与 `handle_jintan_parts_stock_in()` 已去除「当前库存不足」拦截（均为 `true`），且相关表 `9` 个非内部触发器均保持启用（`O`）。未单独在生产库执行 `supabase/tests/jintan_parts_stock_*.sql` 回滚脚本；列结构未变，未重跑 `bun run db:types`。
+  - 静态与类型：`bun run lint:changed`（27 个受 ESLint 管理改动文件 0 error，跳过 7 个非托管文件）、`bun run antd:lint:changed`（24 个文件阻断 0 项、提示 0 项）、`bun run typecheck`（`tsc -b` 全库通过）及 `git diff --check` 通过。
+  - 测试与构建：`bun run test:changed` 全部通过（`scripts/db-sql-guard.test.mjs` 25 项通过；Vitest 关联 27 个文件 159 项通过，含 `JintanPartsBomStockOutModal.vitest.tsx`、`JintanPartsStockOutForm.vitest.tsx`、`JintanPartsStockOutPublicPage.vitest.tsx`、`JintanPartsInventoryForm.vitest.tsx`、`JintanPartsInventoryTable.vitest.tsx`、`JintanInventoryAdjustForm.vitest.tsx`、`jintanPartsBomStockOutExcel.vitest.ts` 等；静态守卫 12 个文件 1,229 项通过），`bun run build` 与 `bun run check:bundle` 通过（入口 gzip 24.4 KB，静态依赖图 338.5 KB）。
+  - 浏览器端（只读验证）：复用管理员已登录会话在 `https://127.0.0.1:4173/jintan-parts-stock-out` 验证通过，0 控制台报错：在「添加」出库弹窗选择库存 `220` 的配件并填写 `230` 时无红色报错且显示 `出库后库存将为 -10`、确定按钮启用；在「清单导入出库」上传 `凉亭0003.xlsx` 后默认全选全部 `17` 项（含 `4` 项负结余 `-12`、`-2436`、`-15`、`-160`，汇总提示 `4 项出库后库存为负`、按钮为「勾选全部已匹配 / 仅勾选已匹配螺钉」、确认按钮启用），切至「按工作表逐单」（`164` 行、`35` 项负结余）可正常显示 `-2436 · 多行累计`；全程未点击提交写入，列表维持 `共 65 条`。尚未实测 H5 扫码页 `/h5/jintan-parts-stock-out` 浏览器提交及真实负库存出库写入闭环，也未运行全量 `bun run test`。
+
+## 2026-12-14
+
+- **类别**：新建
+- **范围**：`src/features/jintan/PartsStockOut/`（`JintanPartsBomStockOutModal.tsx`、`bomStockOutMatching.ts`、`index.tsx`、`useJintanPartsStockOut.ts`）、`src/features/jintan/queryKeys.ts`、`src/services/apiJintanPartsInventory.ts`、`src/services/apiJintanPartsStockOut.ts`、`src/utils/jintanPartsBomStockOutExcel.ts`、`src/pages/dashboardChangelog.ts`、对应单元测试与 `src/features/lazyDocumentModules.vitest.ts`
+- **摘要**：新增凉亭清单导入及匹配预览，后续批次优化见上方。
+  - 在「金檀木业 / 配件出库」新增「清单导入出库」功能：支持上传多工作表凉亭 BOM 清单 Excel（`.xlsx`/`.xls`），动态识别各工作表订单号、凉亭类别（`220U`/`140U`）与表头，自动提取螺钉、防松螺母与抽芯铆钉明细并跳过数量为 `0` 的行，提示公式未缓存结果或非正整数行警告。
+  - 新增规范化匹配引擎与双粒度预览：兼容 `ST`/`M` 前缀、材质列拆色（`SUS304黑`/`SUS304白`）、后缀「螺丝→螺钉」、`内六角平头螺钉 → 内六角沉头螺钉`、`4mm/5MM抽芯铆钉 → 拉铆钉 M4*8mm/M5*13mm` 及回退「通用」类别；支持按紧固件分类筛选、切换「按配件汇总 / 按工作表逐单」粒度、展开行查看各工作表来源明细、人工改选库存配件、调整数量与跨行累计超库存冲突拦截。
+  - 新增全量库存分页拉取接口 `getAllJintanPartsInventoryOptions` 与单次事务原子批量出库接口 `createJintanPartsStockOutBatch`（复用现有数据库触发器 `jintan_parts_stock_out_apply` 锁库扣减并刷新出库列表、配件库存与月度报表缓存），同步通过动态 `import()` 按需加载 Excel 解析模块并将说明写入首页更新日志 `src/pages/dashboardChangelog.ts`。
+- **验证**：以下为该阶段的检查结果与未覆盖范围。
+  - 静态与类型：`bun run lint:changed`（17 个 ESLint 管理改动文件 0 error）、`bun run antd:lint:changed`（14 个改动文件阻断 0 项、提示 0 项）、`bun run typecheck`（`tsc -b` 全库通过）。
+  - 测试与构建：`bun run test:changed` 全部通过（Node 脚本测试 `scripts/db-sql-guard.test.mjs` 25 项通过；Vitest 关联 21 个文件 138 项通过，含新增解析匹配 4 项、批量出库服务 8 项、缓存失效 3 项、组件交互 3 项与懒加载守卫 52 项；静态守卫 3 个文件 1,193 项通过）、`bun run build` 与 `bun run check:bundle` 通过（入口 gzip 24.4 KB，静态依赖图 338.5 KB）。
+  - 浏览器与未测范围：在用户完成管理员登录后，通过内置浏览器访问 `https://127.0.0.1:4173/jintan-parts-stock-out` 上传 `test-220u-bom.xlsx`（2 个工作表、15 条紧固件原始行、1 条 0 数量行），实测通过：13 条汇总与 13/13 全部规则/精确匹配真实库存、2 项库存不足默认未勾选与红框/红色缺口展示、展开来源明细、「按工作表逐单」切换（14 行）、「螺钉/螺母/铆钉」分类过滤、「仅勾选可出库螺钉」、暗色模式显示、调整列宽后核心数字列同屏展示及 0 控制台报错；为保护线上库，未点击「确认生成出库」提交真实生产出库写入（批量出库接口与缓存失效链由单元测试与 mock 覆盖）。
+
+## 2026-12-14
+
+- **类别**：变更
 - **范围**：`package.json`、`bun.lock`、`deno.lock`、工程守卫、西尼采购订单选择框与回归测试、车间订单状态看板测试
 - **摘要**：升级 24 个直接依赖，同步 DOMPurify 守卫。Ant Design 选择框使用 `suffix={null}` 保持隐藏箭头，测试按中文无障碍名称操作行复选框和分页按钮。保留 TypeScript 双版本及既有检查标准，业务流程未变，未更新首页日志。
   - 运行时升级 React / React DOM 19.3.0 → 19.3.1、React Router DOM 7.18.4 → 7.18.7、Supabase JS 2.117.3 → 2.120.0、TanStack React Query 及 Devtools 5.104.2 → 5.108.7、Zustand 5.0.15 → 5.1.0、jspdf-autotable 5.0.8 → 5.0.9。

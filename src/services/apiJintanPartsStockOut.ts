@@ -7,6 +7,7 @@ import publicSupabase from './publicSupabase'
 import supabase from './supabase'
 
 export interface JintanPartsStockOut {
+  bom_batch_id?: string | null
   id: string
   inventory_id: string
   part_category: JintanPartCategory
@@ -74,6 +75,7 @@ export async function getJintanPartsStockOutList({
 
   const { data, error, count } = await query
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .range((page - 1) * pageSize, page * pageSize - 1)
 
   if (error)

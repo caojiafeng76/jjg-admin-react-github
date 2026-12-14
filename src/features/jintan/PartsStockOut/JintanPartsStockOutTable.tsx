@@ -1,6 +1,6 @@
 import type { TableColumnsType } from 'antd'
 import type { JintanPartsStockOut } from '@/services/apiJintanPartsStockOut'
-import { Table } from 'antd'
+import { Button, Table } from 'antd'
 
 import { useMemo } from 'react'
 import { TableEmpty } from '@/ui/TableState'
@@ -8,6 +8,7 @@ import { formatDateTime } from '@/utils/format'
 import { createKeyboardTableRowProps } from '@/utils/keyboardTableRow'
 
 interface Props {
+  onSource: (id: string) => void
   data: JintanPartsStockOut[]
   loading: boolean
   selectedRowKeys: React.Key[]
@@ -21,6 +22,7 @@ interface Props {
 
 export default function JintanPartsStockOutTable({
   data,
+  onSource,
   loading,
   selectedRowKeys,
   onSelect,
@@ -88,6 +90,23 @@ export default function JintanPartsStockOutTable({
         ),
       },
       {
+        title: '清单来源',
+        width: 105,
+        render: (_, r) => r.bom_batch_id
+          ? (
+              <Button
+                size="small"
+                type="link"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onSource(r.bom_batch_id!)
+                }}
+              >查看来源
+              </Button>
+            )
+          : '—',
+      },
+      {
         title: '备注',
         dataIndex: 'remarks',
         width: 220,
@@ -101,7 +120,7 @@ export default function JintanPartsStockOutTable({
         render: (value: string) => formatDateTime(value),
       },
     ],
-    [page, pageSize],
+    [page, pageSize, onSource],
   )
 
   return (

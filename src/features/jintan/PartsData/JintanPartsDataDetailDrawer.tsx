@@ -486,6 +486,7 @@ export default function JintanPartsDataDetailDrawer({
                   onFinish={handleAdjustFinish}
                   setFormRef={setAdjustFormRef}
                   isSubmitting={updateInventoryMutation.isPending}
+                  allowNegative
                 />
               </div>
             )

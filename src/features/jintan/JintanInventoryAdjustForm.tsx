@@ -14,6 +14,7 @@ export interface JintanInventoryAdjustFormProps {
   onFinish: (values: JintanInventoryAdjustFormValues) => void
   setFormRef: (form: FormInstance<JintanInventoryAdjustFormValues>) => void
   isSubmitting: boolean
+  allowNegative?: boolean
 }
 
 function getDifferenceText(target: number | null | undefined, current: number) {
@@ -34,6 +35,7 @@ export default function JintanInventoryAdjustForm({
   onFinish,
   setFormRef,
   isSubmitting,
+  allowNegative = false,
 }: JintanInventoryAdjustFormProps) {
   const [form] = Form.useForm<JintanInventoryAdjustFormValues>()
   const watchedQuantity = Form.useWatch('quantity', form)
@@ -72,7 +74,7 @@ export default function JintanInventoryAdjustForm({
         extra={differenceText}
       >
         <InputNumber
-          min={0}
+          min={allowNegative ? undefined : 0}
           precision={0}
           style={{ width: '100%' }}
           placeholder="请输入调整后数量"

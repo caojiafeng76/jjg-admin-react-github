@@ -147,6 +147,7 @@ export const jintanKeys = {
       [PARTS_INVENTORY_ROOT, 'detail', dataId] as const,
     options: (keyword?: string) =>
       [PARTS_INVENTORY_ROOT, 'options', normalizeKeyword(keyword)] as const,
+    allOptions: () => [PARTS_INVENTORY_ROOT, 'all-options'] as const,
     publicOptions: (keyword?: string) =>
       [
         PARTS_INVENTORY_ROOT,

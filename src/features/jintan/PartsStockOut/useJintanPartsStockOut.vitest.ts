@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-
 import { jintanKeys } from '../queryKeys'
+
+import { useConfirmBom, useRevokeBom } from './useBom'
 import {
   useCreateJintanPartsStockOut,
   useCreatePublicJintanPartsStockOut,
@@ -20,8 +21,10 @@ vi.mock('@/hooks/useMutationWithInvalidation', () => ({
 describe('配件出库缓存联动', () => {
   beforeEach(() => mutationMock.mockClear())
 
-  it('新增和删除后刷新出库列表及库存', () => {
+  it('新增、批量新增和删除后刷新出库列表、库存及月度报表', () => {
     useCreateJintanPartsStockOut()
+    useConfirmBom()
+    useRevokeBom()
     useDeleteJintanPartsStockOut()
     for (const [options] of mutationMock.mock.calls) {
       expect(options.invalidateQueries).toEqual([

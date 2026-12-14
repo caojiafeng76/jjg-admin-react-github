@@ -46,16 +46,17 @@ begin
   end;
   if not v_blocked then raise exception '零数量出库未被阻止'; end if;
 
-  v_blocked := false;
-  begin
-    insert into public.jintan_parts_stock_out (inventory_id, quantity) values (v_inventory_id, 8);
-  exception when raise_exception then v_blocked := true;
-  end;
-  if not v_blocked or not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = 7) then
-    raise exception '超库存出库未原子失败';
+  insert into public.jintan_parts_stock_out (inventory_id, quantity) values (v_inventory_id, 8);
+  if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = -1) then
+    raise exception '超库存出库未正确扣成负库存';
   end if;
-  if (select count(*) from public.jintan_parts_stock_out where inventory_id = v_inventory_id) <> 1 then
-    raise exception '失败出库留下了流水';
+
+  insert into public.jintan_parts_stock_out (inventory_id, quantity) values (v_inventory_id, 2);
+  if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = -3) then
+    raise exception '负库存状态下继续出库未正确扣减';
+  end if;
+  if (select count(*) from public.jintan_parts_stock_out where inventory_id = v_inventory_id) <> 3 then
+    raise exception '出库流水数量不符';
   end if;
 
   v_blocked := false;
@@ -66,8 +67,13 @@ begin
   if not v_blocked then raise exception '有流水的配件删除未被阻止'; end if;
 
   delete from public.jintan_parts_stock_out where id = v_record_id;
-  if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = 10) then
+  if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = 0) then
     raise exception '删除出库未准确回补库存';
+  end if;
+
+  delete from public.jintan_parts_stock_out where inventory_id = v_inventory_id;
+  if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = 10) then
+    raise exception '清空测试出库后未恢复库存';
   end if;
 
   insert into public.jintan_parts_stock_out (inventory_id, quantity) values (v_inventory_id, 10)
@@ -75,13 +81,11 @@ begin
   if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = 0) then
     raise exception '库存恰好扣至零验证失败';
   end if;
-  v_blocked := false;
-  begin
-    insert into public.jintan_parts_stock_out (inventory_id, quantity) values (v_inventory_id, 1);
-  exception when raise_exception then v_blocked := true;
-  end;
-  if not v_blocked then raise exception '零库存出库未被阻止'; end if;
-  delete from public.jintan_parts_stock_out where id = v_record_id;
+  insert into public.jintan_parts_stock_out (inventory_id, quantity) values (v_inventory_id, 1);
+  if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = -1) then
+    raise exception '零库存出库未允许扣至负库存';
+  end if;
+  delete from public.jintan_parts_stock_out where inventory_id = v_inventory_id;
   insert into public.jintan_parts_stock_out (inventory_id, quantity) values (v_inventory_id, 1);
 end;
 $$;
@@ -122,9 +126,9 @@ begin
   select id into v_inventory_id from public.jintan_parts_inventory
   where part_data_id = 'e78f4adc-bdae-4f96-8a9a-5c93428ea41d';
   if found then
-    if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = 3)
-       or (select count(*) from public.jintan_parts_stock_out where inventory_id = v_inventory_id) <> 1 then
-      raise exception '并发验证结果不符：应为库存 3、流水 1 条';
+    if not exists (select 1 from public.jintan_parts_inventory where id = v_inventory_id and quantity = -4)
+       or (select count(*) from public.jintan_parts_stock_out where inventory_id = v_inventory_id) <> 2 then
+      raise exception '并发验证结果不符：应为库存 -4、流水 2 条';
     end if;
     delete from public.jintan_parts_stock_out where inventory_id = v_inventory_id and remarks = '并发验证';
     delete from public.jintan_parts_data

@@ -24,7 +24,7 @@ interface Props {
   editingRecord?: JintanPartsStockOut | null
   /**
    * 快捷建单模式：锁定为指定库存行（行详情抽屉内新建出库时使用）。
-   * 与 editingRecord 互斥，存在时不再展示库存选择器，出库数量以上限校验。
+   * 与 editingRecord 互斥，存在时不再展示库存选择器，允许出库后库存为负。
    */
   quickInventory?: JintanPartsQuickInventory | null
 }
@@ -57,7 +57,17 @@ export default function JintanPartsStockOutForm({
     error,
   } = useJintanPartsInventoryOptions(debouncedKeyword)
   const selectedInventoryId = Form.useWatch('inventory_id', form)
+  const watchedQuantity = Form.useWatch('quantity', form)
   const selected = options.find(option => option.id === selectedInventoryId)
+  const currentStock = quickInventory ? quickInventory.quantity : selected?.quantity
+  const projectedStock
+    = !editingRecord
+      && currentStock !== undefined
+      && typeof watchedQuantity === 'number'
+      && Number.isInteger(watchedQuantity)
+      && watchedQuantity > 0
+      ? currentStock - watchedQuantity
+      : null
 
   const selectOptions = useMemo(
     () =>
@@ -159,29 +169,14 @@ export default function JintanPartsStockOutForm({
       <Form.Item
         name="quantity"
         label="出库数量"
-        dependencies={['inventory_id']}
+        extra={
+          projectedStock !== null && projectedStock < 0
+            ? <span className="text-warning tabular-nums">出库后库存将为 {projectedStock}</span>
+            : undefined
+        }
         rules={[
           { required: true, message: '请输入出库数量' },
           { type: 'integer', min: 1, message: '出库数量必须为正整数' },
-          {
-            validator: async (_rule, value: number) => {
-              if (!editingRecord && typeof value === 'number') {
-                if (quickInventory && value > quickInventory.quantity) {
-                  throw new Error(
-                    `库存不足，当前库存为 ${quickInventory.quantity}`,
-                  )
-                }
-                const currentOption = options.find(
-                  option => option.id === form.getFieldValue('inventory_id'),
-                )
-                if (currentOption && value > currentOption.quantity) {
-                  throw new Error(
-                    `库存不足，当前库存为 ${currentOption.quantity}`,
-                  )
-                }
-              }
-            },
-          },
         ]}
       >
         <InputNumber

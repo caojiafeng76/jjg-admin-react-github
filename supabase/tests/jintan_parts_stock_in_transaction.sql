@@ -65,17 +65,17 @@ begin
   update public.jintan_parts_inventory set quantity = 2
   where id = v_inventory_id;
 
-  v_blocked := false;
-  begin
-    delete from public.jintan_parts_stock_in where id = v_record_id;
-  exception when raise_exception then
-    v_blocked := true;
-  end;
-  if not v_blocked or not exists (
-    select 1 from public.jintan_parts_stock_in where id = v_record_id
+  delete from public.jintan_parts_stock_in where id = v_record_id;
+  if not exists (
+    select 1 from public.jintan_parts_inventory
+    where id = v_inventory_id and quantity = -1
   ) then
-    raise exception '库存不足时删除入库记录未被阻止';
+    raise exception '低库存时删除入库记录未允许回退成负库存';
   end if;
+
+  insert into public.jintan_parts_stock_in (inventory_id, quantity, remarks)
+  values (v_inventory_id, 3, '恢复正库存验证')
+  returning id into v_record_id;
 
   update public.jintan_parts_inventory
   set quantity = v_initial_quantity + 3 where id = v_inventory_id;

@@ -1,4 +1,4 @@
--- 同时启动两次：库存 10，两次各出库 7，必须只有一次成功。
+-- 同时启动两次：库存 10，两次各出库 7，两次均应成功并将库存原子扣至 -4。
 begin;
 with created as (
   insert into public.jintan_parts_stock_out (inventory_id, quantity, remarks)

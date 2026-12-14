@@ -46,6 +46,10 @@ const PAGE_DOCUMENT_MODULES = [
     '@/utils/jintanPartsInventoryExcel',
   ],
   [
+    'src/features/jintan/PartsStockOut/JintanPartsBomStockOutModal.tsx',
+    '@/utils/jintanPartsBomStockOutExcel',
+  ],
+  [
     'src/features/jintan/ProfilesData/index.tsx',
     '@/utils/jintanProfilesDataExcel',
   ],

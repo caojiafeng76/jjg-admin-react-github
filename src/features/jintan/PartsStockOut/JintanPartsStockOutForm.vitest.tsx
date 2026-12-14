@@ -63,7 +63,7 @@ describe('金檀木业配件出库表单', () => {
     )
   })
 
-  it.each([0, -1, 1.5, 13])('拦截无效或超库存数量 %s', async (quantity) => {
+  it.each([0, -1, 1.5])('拦截无效数量 %s', async (quantity) => {
     let form: FormInstance<JintanPartsStockOutFormValues> | undefined
     const onFinish = vi.fn()
     render(
@@ -85,13 +85,78 @@ describe('金檀木业配件出库表单', () => {
       form?.submit()
     })
     await waitFor(() =>
-      expect(
-        screen.getByText(
-          quantity === 13 ? '库存不足，当前库存为 12' : '出库数量必须为正整数',
-        ),
-      ).toBeInTheDocument(),
+      expect(screen.getByText('出库数量必须为正整数')).toBeInTheDocument(),
     )
     expect(onFinish).not.toHaveBeenCalled()
+  })
+
+  it('允许超库存出库并提示出库后负库存（含快捷建单模式）', async () => {
+    let form: FormInstance<JintanPartsStockOutFormValues> | undefined
+    const onFinish = vi.fn()
+    render(
+      <JintanPartsStockOutForm
+        onFinish={onFinish}
+        setFormRef={(instance) => {
+          form = instance
+        }}
+        isSubmitting={false}
+      />,
+    )
+
+    act(() => {
+      form?.setFieldsValue({
+        inventory_id: 'inventory-1',
+        quantity: 13,
+        remarks: '急单先出',
+      })
+    })
+    await waitFor(() =>
+      expect(screen.getByText('出库后库存将为 -1')).toBeInTheDocument(),
+    )
+
+    act(() => form?.submit())
+    await waitFor(() =>
+      expect(onFinish).toHaveBeenCalledWith({
+        inventory_id: 'inventory-1',
+        quantity: 13,
+        remarks: '急单先出',
+      }),
+    )
+  })
+
+  it('快捷建单模式支持当前库存为负时继续出库并显示负结余提示', async () => {
+    let form: FormInstance<JintanPartsStockOutFormValues> | undefined
+    const onFinish = vi.fn()
+    render(
+      <JintanPartsStockOutForm
+        onFinish={onFinish}
+        setFormRef={(instance) => {
+          form = instance
+        }}
+        isSubmitting={false}
+        quickInventory={{
+          id: 'inventory-neg',
+          label: '通用 / A / 扶手配件 / A1',
+          quantity: -5,
+        }}
+      />,
+    )
+
+    act(() => {
+      form?.setFieldsValue({ quantity: 3, remarks: '补单' })
+    })
+    await waitFor(() =>
+      expect(screen.getByText('出库后库存将为 -8')).toBeInTheDocument(),
+    )
+
+    act(() => form?.submit())
+    await waitFor(() =>
+      expect(onFinish).toHaveBeenCalledWith({
+        inventory_id: 'inventory-neg',
+        quantity: 3,
+        remarks: '补单',
+      }),
+    )
   })
 
   it('编辑时锁定配件和数量，低库存不阻止修改历史记录备注', async () => {

@@ -68,4 +68,50 @@ describe('金檀木业库存调整表单', () => {
       }),
     )
   })
+
+  it('开启 allowNegative 时支持展示与提交负数库存，默认模式仍限制 min=0', async () => {
+    let negForm: FormInstance<JintanInventoryAdjustFormValues> | undefined
+    const onFinish = vi.fn()
+
+    const { rerender } = render(
+      <JintanInventoryAdjustForm
+        currentQuantity={10}
+        initialRemarks=""
+        onFinish={onFinish}
+        setFormRef={(instance) => {
+          negForm = instance
+        }}
+        isSubmitting={false}
+      />,
+    )
+
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-valuemin', '0')
+
+    rerender(
+      <JintanInventoryAdjustForm
+        currentQuantity={-10}
+        initialRemarks="负库存盘点"
+        onFinish={onFinish}
+        setFormRef={(instance) => {
+          negForm = instance
+        }}
+        isSubmitting={false}
+        allowNegative
+      />,
+    )
+
+    expect(screen.getByRole('spinbutton')).not.toHaveAttribute('aria-valuemin', '0')
+    expect(screen.getByText('-10')).toBeInTheDocument()
+
+    act(() => negForm?.setFieldsValue({ quantity: -25, remarks: '复盘核销' }))
+    await waitFor(() => expect(screen.getByText('差额 -15')).toBeInTheDocument())
+
+    act(() => negForm?.submit())
+    await waitFor(() =>
+      expect(onFinish).toHaveBeenCalledWith({
+        quantity: -25,
+        remarks: '复盘核销',
+      }),
+    )
+  })
 })

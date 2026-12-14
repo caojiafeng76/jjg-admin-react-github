@@ -80,6 +80,16 @@ describe('金檀木业配件库存表格', () => {
             threshold_stock: null,
             stock_status: 'unset',
           }),
+          createRecord({
+            id: 'inventory-6',
+            item_type: 'A' as const,
+            part_name: '自钻螺钉',
+            quantity: -58,
+            unit_quantity: 10,
+            safety_stock: 100,
+            threshold_stock: 50,
+            stock_status: 'danger',
+          }),
         ]}
         selectedRowKeys={[]}
         onSelect={() => {}}
@@ -103,5 +113,8 @@ describe('金檀木业配件库存表格', () => {
     const unsetRow = screen.getByText('纸箱').closest('tr') as HTMLElement
     expect(unsetRow.querySelector('.ant-tag')).toBeNull()
     expect(within(unsetRow).getAllByText('-').length).toBeGreaterThanOrEqual(3)
+
+    expect(tagOf('自钻螺钉')).toHaveClass('ant-tag-error')
+    expect(tagOf('自钻螺钉')).toHaveTextContent('-58')
   })
 })

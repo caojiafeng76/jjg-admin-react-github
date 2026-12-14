@@ -772,6 +772,7 @@ export type Database = {
       }
       jintan_parts_stock_out: {
         Row: {
+          bom_batch_id: string | null
           color: string
           created_at: string
           id: string
@@ -788,6 +789,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bom_batch_id?: string | null
           color?: string
           created_at?: string
           id?: string
@@ -803,6 +805,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          bom_batch_id?: string | null
           color?: string
           created_at?: string
           id?: string
@@ -5121,6 +5124,7 @@ export type Database = {
         Returns: boolean
       }
       is_team_leader: { Args: Record<PropertyKey, never>; Returns: boolean }
+      jintan_bom_stock_out: { Args: { args: Json; op: string }; Returns: Json }
       next_quality_rework_repair_document_no: {
         Args: { p_document_date?: string }
         Returns: string

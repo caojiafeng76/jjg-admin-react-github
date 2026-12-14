@@ -48,7 +48,15 @@ export default function JintanPartsStockOutPublicPage() {
   } = usePublicJintanPartsInventoryOptions(debouncedKeyword)
   const createMutation = useCreatePublicJintanPartsStockOut()
   const selectedInventoryId = Form.useWatch('inventory_id', form)
+  const watchedQuantity = Form.useWatch('quantity', form)
   const selected = options.find(option => option.id === selectedInventoryId)
+  const projectedStock
+    = selected
+      && typeof watchedQuantity === 'number'
+      && Number.isInteger(watchedQuantity)
+      && watchedQuantity > 0
+      ? selected.quantity - watchedQuantity
+      : null
 
   useEffect(() => {
     setFormRef(form)
@@ -208,9 +216,6 @@ export default function JintanPartsStockOutPublicPage() {
                                 options={selectOptions}
                                 loading={isOptionsFetching}
                                 placeholder="按名称、规格、材质或采购厂家查找配件"
-                                onChange={() => {
-                                  form.validateFields(['quantity']).catch(() => undefined)
-                                }}
                               />
                             </Form.Item>
 
@@ -235,30 +240,17 @@ export default function JintanPartsStockOutPublicPage() {
                             <Form.Item
                               name="quantity"
                               label="出库数量"
-                              dependencies={['inventory_id']}
+                              extra={
+                                projectedStock !== null && projectedStock < 0
+                                  ? <span className="text-warning tabular-nums">出库后库存将为 {projectedStock}</span>
+                                  : undefined
+                              }
                               rules={[
                                 { required: true, message: '请输入出库数量' },
                                 {
                                   type: 'integer',
                                   min: 1,
                                   message: '出库数量必须为正整数',
-                                },
-                                {
-                                  validator: async (_rule, value: number) => {
-                                    const currentOption = options.find(
-                                      option =>
-                                        option.id === form.getFieldValue('inventory_id'),
-                                    )
-                                    if (
-                                      currentOption
-                                      && Number.isInteger(value)
-                                      && value > currentOption.quantity
-                                    ) {
-                                      throw new Error(
-                                        `库存不足，当前库存为 ${currentOption.quantity}`,
-                                      )
-                                    }
-                                  },
                                 },
                               ]}
                             >

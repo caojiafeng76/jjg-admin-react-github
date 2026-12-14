@@ -123,7 +123,6 @@ export default function JintanPartsInventoryForm({
         rules={[{ required: true, message: '请输入库存数量' }]}
       >
         <InputNumber
-          min={0}
           precision={0}
           style={{ width: '100%' }}
           placeholder="请输入库存数量"

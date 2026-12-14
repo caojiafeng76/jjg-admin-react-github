@@ -384,6 +384,47 @@ export async function getJintanPartsInventoryOptions(
   return getJintanPartsInventoryOptionsWithClient(supabase, keyword)
 }
 
+export async function getAllJintanPartsInventoryOptions(
+  signal?: AbortSignal,
+): Promise<JintanPartsInventoryOption[]> {
+  const rows: JintanPartsInventoryOption[] = []
+  let from = 0
+
+  while (true) {
+    let query = supabase
+      .from('jintan_parts_inventory')
+      .select('id, part_category, item_type, part_name, specification, color, material, supplier, quantity')
+      .order('part_category', { ascending: true })
+      .order('item_type', { ascending: true })
+      .order('part_name', { ascending: true })
+      .order('specification', { ascending: true })
+      .order('color', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + JINTAN_PARTS_INVENTORY_EXPORT_PAGE_SIZE - 1)
+
+    if (signal) {
+      query = query.abortSignal(signal)
+    }
+
+    const { data, error } = await query
+
+    if (error) {
+      throw handleApiError(error, '获取全量配件库存失败')
+    }
+
+    const pageRows = (data ?? []) as JintanPartsInventoryOption[]
+    rows.push(...pageRows)
+
+    if (pageRows.length < JINTAN_PARTS_INVENTORY_EXPORT_PAGE_SIZE) {
+      break
+    }
+
+    from += JINTAN_PARTS_INVENTORY_EXPORT_PAGE_SIZE
+  }
+
+  return rows
+}
+
 export async function getPublicJintanPartsInventoryOptions(
   keyword?: string,
   signal?: AbortSignal,
