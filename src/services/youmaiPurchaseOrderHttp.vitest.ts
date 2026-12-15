@@ -85,6 +85,33 @@ describe('createYoumaiPurchaseOrderHandler', () => {
     })
   })
 
+  it.each([true, false])('同步请求校验操作权限后才登录优迈（允许 %s）', async (allowed) => {
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/auth/v1/user'))
+        return Response.json({ id: 'user-1' })
+      if (url.endsWith('/rpc/sync_youmai_unprinted_order')) {
+        expect(new Headers(init.headers).get('authorization')).toBe('Bearer token')
+        expect(JSON.parse(String(init.body))).toEqual({ p_action: 'pending' })
+        return Response.json([], { status: allowed ? 200 : 403 })
+      }
+      if (url.endsWith('/login'))
+        return Response.json({ status: 'S', data: JSON.stringify({ sessionId: 'sid', tokeCode: 'tok' }) })
+      if (url.endsWith('/findOrderInfoList'))
+        return Response.json({ data: [], count: 0 })
+      return Response.json(true)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const response = createResponse()
+    await createYoumaiPurchaseOrderHandler({ ...env, YOUMAI_SRM_USERNAME: 'test', YOUMAI_SRM_PASSWORD: 'test' })(
+      createRequest({ origin: env.ALLOWED_ORIGIN, authorization: 'Bearer token' }, 'POST', JSON.stringify({ action: 'syncUnprinted' })),
+      response as unknown as ServerResponse,
+    )
+    expect(response.statusCode).toBe(allowed ? 200 : 403)
+    expect(JSON.parse(response.body)).toEqual(allowed ? { results: [], remaining: [] } : { error: '无优迈成品出库操作权限' })
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/login'))).toBe(allowed)
+    expect(fetchOrder).not.toHaveBeenCalled()
+  })
+
   it('shows user errors such as a login timeout as 422', async () => {
     fetchOrder.mockRejectedValue(new YoumaiSrmUserError('优迈 SRM 登录请求超时'))
 

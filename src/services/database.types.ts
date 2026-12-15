@@ -5169,6 +5169,16 @@ export type Database = {
         Args: { p_employee_id: string; p_overrides: Json }
         Returns: undefined
       }
+      sync_youmai_unprinted_order: {
+        Args: {
+          p_action: string
+          p_claim_id?: string
+          p_header_id?: string
+          p_lines?: Json
+          p_order_no?: string
+        }
+        Returns: Json
+      }
       update_syney_po_items: {
         Args: { p_ids: number[]; p_values: Json }
         Returns: number

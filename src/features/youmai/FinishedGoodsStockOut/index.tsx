@@ -57,6 +57,7 @@ import YoumaiFinishedGoodsStockOutExcelImport from './YoumaiFinishedGoodsStockOu
 import YoumaiFinishedGoodsStockOutForm from './YoumaiFinishedGoodsStockOutForm'
 import YoumaiFinishedGoodsStockOutSearch from './YoumaiFinishedGoodsStockOutSearch'
 import YoumaiFinishedGoodsStockOutTable from './YoumaiFinishedGoodsStockOutTable'
+import YoumaiUnprintedOrders from './YoumaiUnprintedOrders'
 
 function loadYoumaiFinishedGoodsStockOutExport() {
   return import('@/utils/youmaiFinishedGoodsStockOutExport')
@@ -660,6 +661,7 @@ export default function YoumaiFinishedGoodsStockOutPage() {
             <span className="ml-1 text-xs">({selectedRowKeys.length})</span>
           )}
         </PermissionButton>
+        <YoumaiUnprintedOrders disabled={importMutation.isPending} />
         <YoumaiFinishedGoodsStockOutExcelImport
           onImport={handleImport}
           isImporting={importMutation.isPending}

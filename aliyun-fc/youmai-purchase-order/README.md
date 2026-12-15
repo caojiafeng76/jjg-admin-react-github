@@ -1,9 +1,9 @@
 # Youmai purchase order Aliyun FC Web function
 
-「优迈成品出库 → 获取采购订单」的生产环境跳板。Supabase Edge Function 在新加坡访问优迈 SRM
+「优迈成品出库」获取单张采购订单和批量获取未打印订单共用此函数。Supabase Edge Function 在新加坡访问优迈 SRM
 （`srm.hzoptimax.com`）时出现登录超时，所以和西尼的入库单、送货单一样，由杭州的函数计算代为访问。
 
-业务代码只在 `server/` 下维护一份 TypeScript，打包时由 `bun build` 生成单文件 `server.js`：
+HTTP 入口在 `server/`，优迈业务逻辑在 `supabase/functions/_shared/youmai*.ts`，打包时由 `bun build` 生成单文件 `server.js`。
 
 ```bash
 bun run fc:package:youmai-purchase-order
@@ -17,8 +17,8 @@ bun run fc:package:youmai-purchase-order
 - 函数类型：Web 函数
 - 运行环境：自定义运行时，Node.js 22（Debian 11）
 - 启动命令：`npm run start`，监听端口 `9000`
-- 执行超时：60 秒（登录和两次查询各有 20 秒超时）
-- 最小实例数：`0`（控制台默认是 `1`，会持续计费；这里只有点「获取采购订单」时才调用）
+- 执行超时：60 秒（单次 SRM 请求超时 20 秒，批量同步每批最多 6 张，处理时限 42 秒）
+- 最小实例数：`0`（按需调用）
 - HTTP 触发器：请求方法只留 `POST`、`OPTIONS`，认证方式选「无需认证」。默认的「签名认证」会让浏览器无法调用；访问控制由函数内部的登录和权限校验负责
 
 环境变量的真实值只配置在函数计算里，不要提交到仓库。`ALLOWED_ORIGIN` 要列出所有生产域名，用英文逗号分隔，漏掉的域名会返回 403：
@@ -53,7 +53,17 @@ Content-Type: application/json
 { "purchaseOrderNo": "HFZDCG20261105001573", "total": 1, "items": [] }
 ```
 
-错误响应格式为 `{ "error": "..." }`：
+## 获取未打印订单
+
+先应用 `20261215050000_youmai_unprinted_orders.sql`，再部署函数、发布前端。批量操作还需要 `feature:youmai.manage`，新增明细时需要查看优迈货品资料。使用请求者的登录身份执行数据库操作。
+
+点击按钮发送 `{ "action": "syncUnprinted" }`。函数查询横畈工厂未打印订单，创建日期从优迈默认的北京时间前十天到明天。优先核对本功能已导入但仍待确认打印的订单，这些订单不受日期限制。客户端按返回的 `remaining` 分批传入 `orderNos` 续查，逐批合并 `results`。
+
+每张订单单独提交，已有完整订单跳过，缺行只补新增待审核明细，数据冲突时暂停整单。整单复核后调用优迈打印接口并回查状态，不调起本机打印。提交结果不确定时保留最多 90 秒的占用，避免重复打印。此操作会真实写入出库明细并改变优迈打印状态，请勿用作健康检查。
+
+## 错误响应
+
+请求失败返回 `{ "error": "..." }`。单张订单的失败原因在成功响应的 `results` 中按单返回。
 
 | 状态码 | 说明 |
 |---|---|

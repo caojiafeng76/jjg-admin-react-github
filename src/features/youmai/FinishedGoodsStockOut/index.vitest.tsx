@@ -170,6 +170,7 @@ vi.mock('./useYoumaiFinishedGoodsStockOut', () => ({
   useCreateYoumaiFinishedGoodsStockOut: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useDeleteYoumaiFinishedGoodsStockOut: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useImportYoumaiFinishedGoodsStockOut: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useSyncYoumaiUnprintedOrders: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useUpdateYoumaiFinishedGoodsStockOut: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useYoumaiFinishedGoodsStockOutList: () => ({
     data: { items: records, total: 1 },

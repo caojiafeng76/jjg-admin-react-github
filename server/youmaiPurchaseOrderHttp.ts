@@ -11,6 +11,7 @@ import {
   safeErrorMetadata,
   validateContentLength,
 } from '../api/proxySecurity'
+import { syncUnprinted } from '../supabase/functions/_shared/youmaiUnprinted'
 import { YoumaiSrmUserError } from './youmaiPurchaseOrderErrors'
 import { fetchYoumaiPurchaseOrderFromServer } from './youmaiPurchaseOrderServer'
 
@@ -188,6 +189,12 @@ export function createYoumaiPurchaseOrderHandler(
         }))
       ) {
         sendJson(response, 429, { error: '请求过于频繁，请稍后重试' })
+        return
+      }
+
+      if (bodyResult.body.action === 'syncUnprinted') {
+        const result = await syncUnprinted(env, authorization ?? '', bodyResult.body.orderNos)
+        sendJson(response, result.status, { ...result.body })
         return
       }
 

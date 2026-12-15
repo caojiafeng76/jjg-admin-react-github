@@ -1,4 +1,5 @@
 import { fetchYoumaiPurchaseOrderFromServer } from '../server/youmaiPurchaseOrderServer'
+import { syncUnprinted } from '../supabase/functions/_shared/youmaiUnprinted'
 import {
   authorizeProxyRequest,
   consumeDistributedProxyRateLimit,
@@ -123,6 +124,12 @@ export default async function handler(
       }))
     ) {
       response.status(429).json({ error: '请求过于频繁，请稍后重试' })
+      return
+    }
+
+    if (body.action === 'syncUnprinted') {
+      const result = await syncUnprinted(process.env, getHeader(request, 'authorization') ?? '', body.orderNos)
+      response.status(result.status).json({ ...result.body })
       return
     }
 

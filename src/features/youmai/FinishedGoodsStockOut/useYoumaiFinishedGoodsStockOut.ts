@@ -2,9 +2,9 @@ import type {
   YoumaiAuditStatus,
   YoumaiSearchFilters,
 } from '@/services/youmaiSearchFields'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryConfig } from '@/config/queryClient'
+
 import { useMutationWithInvalidation } from '@/hooks/useMutationWithInvalidation'
 import {
   batchUpdateYoumaiFinishedGoodsStockOutStatus,
@@ -15,6 +15,7 @@ import {
   importYoumaiFinishedGoodsStockOut,
   updateYoumaiFinishedGoodsStockOut,
 } from '@/services/apiYoumaiFinishedGoodsStockOut'
+import { syncYoumaiUnprintedOrders } from '@/services/apiYoumaiUnprintedOrders'
 
 import { youmaiKeys } from '../queryKeys'
 
@@ -94,6 +95,20 @@ export function useImportYoumaiFinishedGoodsStockOut() {
   return useMutationWithInvalidation({
     mutationFn: importYoumaiFinishedGoodsStockOut,
     invalidateQueries: STOCK_OUT_MUTATION_INVALIDATE_KEYS,
+  })
+}
+
+export function useSyncYoumaiUnprintedOrders() {
+  const client = useQueryClient()
+  return useMutationWithInvalidation({
+    mutationFn: syncYoumaiUnprintedOrders,
+    invalidateQueries: STOCK_OUT_MUTATION_INVALIDATE_KEYS,
+    mutationOptions: { retry: false },
+    onError: () => {
+      // The response can be lost after the server committed the order.
+      for (const queryKey of STOCK_OUT_MUTATION_INVALIDATE_KEYS)
+        void client.invalidateQueries({ queryKey })
+    },
   })
 }
 
