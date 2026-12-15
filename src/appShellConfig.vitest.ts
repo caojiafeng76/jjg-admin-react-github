@@ -8,6 +8,19 @@ function readWorkspaceFile(path: string): string {
 }
 
 describe('application shell optimization guards', () => {
+  it('only falls back to the application shell for page routes', () => {
+    const config = JSON.parse(readWorkspaceFile('vercel.json')) as {
+      rewrites: { source: string, destination: string }[]
+    }
+    const routes = config.rewrites.filter(rule => rule.destination === '/index.html')
+      .map(rule => new RegExp(`^${rule.source}$`))
+    const servesHtml = (path: string) => routes.some(route => route.test(path))
+    for (const path of ['/', '/login', '/youmai-finished-goods-stock-out', '/orders/123'])
+      expect(servesHtml(path), path).toBe(true)
+    for (const path of ['/assets/index-old.js', '/assets/vendor.js', '/assets/styles.css', '/fonts/a.ttf', '/api/youmai-purchase-order'])
+      expect(servesHtml(path), path).toBe(false)
+  })
+
   it('lets Vite split dynamic entries without a global manualChunks policy', () => {
     expect(readWorkspaceFile('vite.config.ts')).not.toMatch(/manualChunks\s*\(/)
   })

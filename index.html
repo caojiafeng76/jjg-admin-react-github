@@ -9,6 +9,31 @@
     />
     <title>精加工车间管理系统</title>
     <script>
+      // 入口模块失败时 React 还没有启动。只在启动阶段重试，避免刷新已打开的业务表单。
+      window.addEventListener('error', function (event) {
+        var script = event.target;
+        if (!(script instanceof HTMLScriptElement) || script.type !== 'module'
+          || !script.src.startsWith(location.origin + '/assets/index-')) return;
+        var notice = document.getElementById('startup-error');
+        if (!notice) return;
+        function showError() {
+          notice.hidden = false;
+        }
+        try {
+          var key = 'jjg:startup-retry';
+          var now = Date.now();
+          if (now - Number(sessionStorage.getItem(key)) > 60000) {
+            sessionStorage.setItem(key, String(now));
+            // 更新入口脚本的浏览器缓存，再重新请求页面以获取本次部署的文件名。
+            fetch(script.src, { cache: 'reload', signal: AbortSignal.timeout(8000) })
+              .then(function () { location.reload(); }, showError);
+            return;
+          }
+        } catch (e) {}
+        showError();
+      }, true);
+    </script>
+    <script>
       try {
         var raw = localStorage.getItem('darkMode');
         var parsed = raw ? JSON.parse(raw) : null;
@@ -19,7 +44,11 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p id="startup-error" hidden role="alert" style="padding: 2rem; text-align: center">
+        页面资源加载失败，请检查网络后按 Ctrl + F5 强制刷新，或<a href="">重新加载页面</a>。
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
