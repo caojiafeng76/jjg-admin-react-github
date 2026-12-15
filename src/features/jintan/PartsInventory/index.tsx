@@ -1,7 +1,9 @@
 import type { FormInstance } from 'antd'
 import type { JintanPartsInventorySearchValues } from './JintanPartsInventorySearch'
 import type { JintanPartsInventory, JintanPartsInventoryFormValues, JintanPartsInventoryImportRow, JintanPartsStockStatus } from '@/services/apiJintanPartsInventory'
+import { useQueryClient } from '@tanstack/react-query'
 import { App, Modal, Tag, Tooltip } from 'antd'
+import dayjs from 'dayjs'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -26,7 +28,10 @@ import ExportButton from '@/ui/ExportButton'
 import FilterBar from '@/ui/FilterBar'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import { TableState } from '@/ui/TableState'
-import { JINTAN_PARTS_INVENTORY_PERMISSION_KEY } from '../permissions'
+import { getUserErrorMessage } from '@/utils/errorHandler'
+import { feedbackText } from '@/utils/feedbackText'
+import { jintanMonthlyReportQueryOptions } from '../MonthlyReport/useJintanMonthlyReport'
+import { JINTAN_MONTHLY_REPORT_PERMISSION_KEY, JINTAN_PARTS_INVENTORY_PERMISSION_KEY } from '../permissions'
 import JintanPartsInventoryExcelImport from './JintanPartsInventoryExcelImport'
 import JintanPartsInventoryForm from './JintanPartsInventoryForm'
 import JintanPartsInventorySearch from './JintanPartsInventorySearch'
@@ -59,6 +64,9 @@ const STATUS_DOT_CLASS: Record<JintanPartsStockStatus, string> = {
 
 export default function JintanPartsInventoryPage() {
   const { message } = App.useApp()
+  const queryClient = useQueryClient()
+  const canViewReport = usePermission(JINTAN_MONTHLY_REPORT_PERMISSION_KEY)
+  const [exportingRequisition, setExportingRequisition] = useState(false)
   const canManageInventory = usePermission(
     JINTAN_PARTS_INVENTORY_PERMISSION_KEY,
   )
@@ -188,6 +196,33 @@ export default function JintanPartsInventoryPage() {
     viewerDenied,
     viewerOperationTip,
   ])
+
+  async function handleExportRequisition() {
+    if (viewerDenied || !canManageInventory || !canViewReport || !selectedRowKeys.length || exportingRequisition)
+      return
+    const ids = selectedRowKeys.map(String)
+    const month = dayjs().format('YYYY-MM')
+    setExportingRequisition(true)
+    const timer = window.setTimeout(() => {
+      message.loading({ key: 'parts-requisition', content: '正在导出申购单', duration: 0 })
+    }, 1000)
+    try {
+      const [report, { exportJintanPartsRequisitionToExcel }] = await Promise.all([
+        queryClient.query({ ...jintanMonthlyReportQueryOptions(month), staleTime: 0 }),
+        import('@/utils/jintanMonthlyReportExcel'),
+      ])
+      exportJintanPartsRequisitionToExcel(report.parts, month, ids)
+      message.success(feedbackText.exported('申购单明细', ids.length))
+    }
+    catch (error) {
+      message.error(getUserErrorMessage(error, feedbackText.failed('导出', '申购单')))
+    }
+    finally {
+      window.clearTimeout(timer)
+      message.destroy('parts-requisition')
+      setExportingRequisition(false)
+    }
+  }
 
   const handleImport = useCallback(
     async (rows: JintanPartsInventoryImportRow[]) => {
@@ -351,6 +386,21 @@ export default function JintanPartsInventoryPage() {
         >
           导出 Excel
         </ExportButton>
+        <Tooltip title={viewerDenied ? viewerOperationTip : undefined}>
+          <span>
+            <ExportButton
+              handleExport={handleExportRequisition}
+              permissionKey={JINTAN_MONTHLY_REPORT_PERMISSION_KEY}
+              noPermissionTip="需要金檀月度报表权限"
+              disabled={viewerDenied || !canManageInventory}
+              count={selectedRowKeys.length}
+              loading={exportingRequisition}
+            >
+              导出申购单
+              {selectedRowKeys.length > 0 && `（${selectedRowKeys.length}）`}
+            </ExportButton>
+          </span>
+        </Tooltip>
         <JintanPartsInventoryExcelImport
           onImport={handleImport}
           isImporting={importMutation.isPending}

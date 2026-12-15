@@ -45,6 +45,7 @@ const TOTAL_LABEL_COLUMN_COUNT = JINTAN_MONTHLY_REPORT_HEADERS.indexOf('材质')
 function createCategorySheet(
   rows: JintanMonthlyReportRow[],
   title: string,
+  requisitionNumbers?: number[],
 ): XLSX.WorkSheet {
   const columnCount = JINTAN_MONTHLY_REPORT_HEADERS.length
   const titleRow: Array<string | number> = Array.from(
@@ -54,7 +55,7 @@ function createCategorySheet(
   titleRow[0] = title
 
   const bodyRows = rows.map((row, index) => [
-    index + 1,
+    requisitionNumbers?.[index] ?? index + 1,
     row.part_category,
     row.item_type,
     row.item_model,
@@ -76,6 +77,9 @@ function createCategorySheet(
     ...bodyRows,
     totalRow,
   ]
+  if (requisitionNumbers) {
+    worksheetData.forEach((values, index) => values.push(index === 1 ? '申购数量' : ''))
+  }
   const worksheet = XLSX.utils.aoa_to_sheet(worksheetData)
   const totalRowIndex = worksheetData.length - 1
 
@@ -85,9 +89,21 @@ function createCategorySheet(
   ]
 
   applyRegisterSheetStyles(worksheet, worksheetData, {
-    columnWidths: COLUMN_WIDTHS,
+    columnWidths: requisitionNumbers ? [...COLUMN_WIDTHS, 14] : COLUMN_WIDTHS,
     freezeYSplit: 2,
   })
+
+  if (requisitionNumbers) {
+    for (let r = 2; r < totalRowIndex; r++) {
+      const cell = worksheet[XLSX.utils.encode_cell({ r, c: columnCount })]
+      cell.s = {
+        ...cell.s,
+        font: { ...cell.s.font, color: { rgb: '0000FF' }, bold: true },
+        alignment: { ...cell.s.alignment, horizontal: 'right' },
+        numFmt: '0',
+      }
+    }
+  }
 
   for (let col = 0; col < columnCount; col += 1) {
     const cell = worksheet[XLSX.utils.encode_cell({ r: totalRowIndex, c: col })]
@@ -97,6 +113,47 @@ function createCategorySheet(
   }
 
   return worksheet
+}
+
+export function createJintanPartsRequisitionWorkbook(
+  parts: JintanMonthlyReportRow[],
+  month: string,
+  inventoryIds: readonly string[],
+) {
+  const remaining = new Set(inventoryIds)
+  const workbook = XLSX.utils.book_new()
+  for (const group of getJintanPartSheetGroups()) {
+    const numbers: number[] = []
+    // 先按完整月报分表，再保留勾选行在原工作表中的序号。
+    const rows = parts.filter(row =>
+      row.part_category === group.partCategory && row.item_type === group.itemType,
+    ).filter((row, index) => {
+      if (!remaining.delete(row.inventory_id))
+        return false
+      numbers.push(index + 1)
+      return true
+    })
+    if (!rows.length)
+      continue
+    const sheet = createCategorySheet(
+      rows,
+      `金檀木业配件${group.label}申购单（${formatJintanReportMonth(month)}）`,
+      numbers,
+    )
+    XLSX.utils.book_append_sheet(workbook, sheet, `配件${group.label}`)
+  }
+  if (remaining.size || !workbook.SheetNames.length)
+    throw new Error('月报未能匹配全部已选配件，请刷新后重新选择')
+  return workbook
+}
+
+export function exportJintanPartsRequisitionToExcel(
+  parts: JintanMonthlyReportRow[],
+  month: string,
+  inventoryIds: readonly string[],
+) {
+  const workbook = createJintanPartsRequisitionWorkbook(parts, month, inventoryIds)
+  XLSX.writeFile(workbook, `金檀木业配件申购单_${month}_${inventoryIds.length}条.xlsx`, EXCEL_WRITE_OPTIONS)
 }
 
 /**

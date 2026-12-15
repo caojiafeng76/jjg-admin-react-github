@@ -168,6 +168,7 @@ export default function JintanPartsInventoryTable({
   const rowSelection = useMemo(
     () => ({
       selectedRowKeys,
+      preserveSelectedRowKeys: true,
       onChange: (keys: React.Key[]) => onSelect(keys),
     }),
     [onSelect, selectedRowKeys],
@@ -195,14 +196,16 @@ export default function JintanPartsInventoryTable({
         index % 2 === 0
           ? 'bg-white dark:bg-slate-800'
           : 'bg-slate-50/60 dark:bg-slate-800/60'}
-      onRow={record => ({
-        ...createKeyboardTableRowProps(
-          () => onSelect([record.id]),
-          `选择配件 ${record.part_name}`,
-        ),
-        onClick: () => onSelect([record.id]),
-        style: { cursor: 'pointer', height: rowHeight },
-      })}
+      onRow={(record) => {
+        const toggle = () => onSelect(selectedRowKeys.includes(record.id)
+          ? selectedRowKeys.filter(key => key !== record.id)
+          : [...selectedRowKeys, record.id])
+        return {
+          ...createKeyboardTableRowProps(toggle, `选择配件 ${record.part_name}`),
+          onClick: toggle,
+          style: { cursor: 'pointer', height: rowHeight },
+        }
+      }}
     />
   )
 }

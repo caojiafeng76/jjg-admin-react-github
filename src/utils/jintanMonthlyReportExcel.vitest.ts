@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx-js-style'
 import {
   createJintanMonthlyReportWorkbook,
+  createJintanPartsRequisitionWorkbook,
   JINTAN_MONTHLY_REPORT_HEADERS,
 } from './jintanMonthlyReportExcel'
 
@@ -89,6 +90,33 @@ function sheetRows(workbook: XLSX.WorkBook, name: string) {
     defval: '',
   })
 }
+
+describe('金檀配件申购单', () => {
+  it('只写入选中项，保留分表原序号、空白申购格并分表计算合计', () => {
+    const parts = [
+      row({ inventory_id: 'skip', part_category: '140U', closing_quantity: 300 }),
+      ...report.parts,
+      row({ inventory_id: 'black', part_category: '140U', item_color: '黑', stock_adjust_quantity: -5, closing_quantity: -5 }),
+    ]
+    const book = createJintanPartsRequisitionWorkbook(parts, '2026-12', ['p-3', 'black', 'p-1'])
+    expect(book.SheetNames).toEqual(['配件140U-A', '配件220U-B'])
+    const sheet = book.Sheets['配件140U-A']
+    expect(sheet.N3.s).toMatchObject({ font: { bold: true, color: { rgb: '0000FF' } }, numFmt: '0' })
+    const file = XLSX.write(book, { type: 'array', bookType: 'xlsx', cellStyles: true })
+    const saved = XLSX.read(file, { type: 'array' })
+    const rows = sheetRows(saved, '配件140U-A')
+    expect(rows[1]).toEqual([...JINTAN_MONTHLY_REPORT_HEADERS, '申购数量'])
+    expect(rows[2]).toEqual([2, '140U', 'A', '', '螺钉', 'ST4.2*20', '', 'SUS304', 100, 20, 30, 0, 90, ''])
+    expect(rows[3][0]).toBe(3)
+    expect(rows[3][6]).toBe('黑')
+    expect(rows[4].slice(8)).toEqual([100, 20, 30, -5, 85, ''])
+    expect(sheetRows(saved, '配件220U-B')[2][0]).toBe(1)
+  })
+
+  it('匹配不完整时中止导出', () => {
+    expect(() => createJintanPartsRequisitionWorkbook(report.parts, '2026-12', ['p-1', 'missing'])).toThrow('重新选择')
+  })
+})
 
 describe('createJintanMonthlyReportWorkbook', () => {
   it('splits parts into 6 category-type sheets and keeps 2 type sheets for profiles/materials', () => {
