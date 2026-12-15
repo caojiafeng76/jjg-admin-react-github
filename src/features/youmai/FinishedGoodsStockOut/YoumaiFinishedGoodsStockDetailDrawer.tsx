@@ -77,6 +77,7 @@ export default function YoumaiFinishedGoodsStockDetailDrawer({
     refetch: refetchInventory,
   } = useYoumaiFinishedGoodsInventoryDetail(product?.id)
   const createStockInMutation = useCreateYoumaiFinishedGoodsStockIn()
+  const [adjustSnapshot, setAdjustSnapshot] = useState<typeof inventory>()
   const adjustInventoryMutation = useAdjustYoumaiFinishedGoodsInventory()
 
   const stockInDisabled = viewerDenied || !canViewStockIn || !product
@@ -97,6 +98,7 @@ export default function YoumaiFinishedGoodsStockDetailDrawer({
 
   const closeQuickModal = useCallback(() => {
     setQuickMode(null)
+    setAdjustSnapshot(undefined)
     setQuickError(null)
     stockInFormRef?.resetFields()
     adjustFormRef?.resetFields()
@@ -155,14 +157,15 @@ export default function YoumaiFinishedGoodsStockDetailDrawer({
         return
       }
 
-      if (!inventory) {
+      if (!adjustSnapshot || inventory?.id !== adjustSnapshot.id) {
         return
       }
 
       setQuickError(null)
       try {
         await adjustInventoryMutation.mutateAsync({
-          id: inventory.id,
+          id: adjustSnapshot.id,
+          expectedUpdatedAt: adjustSnapshot.updated_at,
           current_stock: values.current_stock,
           remarks: values.remarks ?? '',
         })
@@ -175,6 +178,7 @@ export default function YoumaiFinishedGoodsStockDetailDrawer({
     },
     [
       adjustInventoryMutation,
+      adjustSnapshot,
       canViewInventory,
       closeQuickModal,
       inventory,
@@ -354,6 +358,7 @@ export default function YoumaiFinishedGoodsStockDetailDrawer({
                       disabled={adjustDisabled}
                       onClick={() => {
                         setQuickError(null)
+                        setAdjustSnapshot(inventory)
                         setQuickMode('adjust')
                       }}
                     >
@@ -412,13 +417,13 @@ export default function YoumaiFinishedGoodsStockDetailDrawer({
         onOk={() => adjustFormRef?.submit()}
         onCancel={closeQuickModal}
       >
-        {inventory
+        {adjustSnapshot
           ? (
               <div className="space-y-4">
                 <FormErrorAlert error={quickError} />
                 <YoumaiFinishedGoodsInventoryAdjustForm
-                  currentStock={Number(inventory.current_stock ?? 0)}
-                  initialRemarks={inventory.remarks}
+                  currentStock={Number(adjustSnapshot.current_stock ?? 0)}
+                  initialRemarks={adjustSnapshot.remarks}
                   onFinish={handleAdjustFinish}
                   setFormRef={setAdjustFormRef}
                   isSubmitting={adjustInventoryMutation.isPending}

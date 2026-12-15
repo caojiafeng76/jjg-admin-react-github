@@ -64,8 +64,8 @@ describe('apiProductionOrders', () => {
           work_hours: 8,
           extra_qualified_hours: 1,
           items: [
-            { qualified_hours: 5, defect_hours: 1, qualified_quantity: 10 },
-            { qualified_hours: 0, defect_hours: 0, qualified_quantity: 3 },
+            { standard_seconds: 1800, qualified_hours: 5, defect_hours: 1, qualified_quantity: 10 },
+            { standard_seconds: 0, qualified_hours: 0, defect_hours: 0, qualified_quantity: 3 },
           ],
         },
       ],

@@ -8,36 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useProductionOrderSubmit } from './useProductionOrderSubmit'
 
-const mocks = vi.hoisted(() => ({
-  createOrder: vi.fn(async () => ({ id: 'order-new' })),
-  updateOrder: vi.fn(async () => ({ id: 'order-1' })),
-  addItems: vi.fn(async (_items: unknown[]) => []),
-  updateItem: vi.fn(async () => ({})),
-  deleteItems: vi.fn(async () => undefined),
-  useCreateOptions: [] as Array<{ skipInvalidation?: boolean } | undefined>,
-  useAddItemsOptions: [] as Array<{ skipInvalidation?: boolean } | undefined>,
-}))
-
-vi.mock('@/services/apiProductionOrders', () => ({
-  checkEmployeeOrderExistsOnDate: vi.fn(async () => false),
-}))
-
-vi.mock('./useProductionOrders', () => ({
-  useCreateProductionOrder: (opts?: { skipInvalidation?: boolean }) => {
-    mocks.useCreateOptions.push(opts)
-    return { mutateAsync: mocks.createOrder }
-  },
-  useUpdateProductionOrder: () => ({ mutateAsync: mocks.updateOrder }),
-}))
-
-vi.mock('./useProductionOrderItems', () => ({
-  useAddProductionOrderItems: (opts?: { skipInvalidation?: boolean }) => {
-    mocks.useAddItemsOptions.push(opts)
-    return { mutateAsync: mocks.addItems }
-  },
-  useUpdateProductionOrderItem: () => ({ mutateAsync: mocks.updateItem }),
-  useDeleteProductionOrderItems: () => ({ mutateAsync: mocks.deleteItems }),
-}))
+const save = vi.hoisted(() => vi.fn())
+vi.mock('@/services/apiProductionOrderSave', () => ({ saveProductionOrder: save }))
 
 function createWrapper(queryClient: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -52,8 +24,7 @@ function createWrapper(queryClient: QueryClient) {
 describe('useProductionOrderSubmit', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.useCreateOptions.length = 0
-    mocks.useAddItemsOptions.length = 0
+    save.mockResolvedValue(undefined)
   })
 
   it('invalidates production-orders and production-order-items only once after syncing multiple items', async () => {
@@ -68,7 +39,8 @@ describe('useProductionOrderSubmit', () => {
         useProductionOrderSubmit({
           detailData: {
             id: 'order-1',
-            items: [{ id: 'removed-1' } as never],
+            updated_at: 'v1',
+            items: [{ id: 'removed-1' } as never, { id: 'existing-1' } as never],
           } as unknown as NonNullable<
             Parameters<typeof useProductionOrderSubmit>[0]['detailData']
           >,
@@ -79,8 +51,6 @@ describe('useProductionOrderSubmit', () => {
         }),
       { wrapper: createWrapper(queryClient) },
     )
-
-    expect(mocks.useAddItemsOptions.at(-1)).toEqual({ skipInvalidation: true })
 
     await act(async () => {
       await result.current({
@@ -148,17 +118,11 @@ describe('useProductionOrderSubmit', () => {
       })
     })
 
-    expect(mocks.deleteItems).toHaveBeenCalledWith(['removed-1'])
-    expect(mocks.updateItem).toHaveBeenCalledTimes(1)
-    expect(mocks.addItems).toHaveBeenCalledTimes(1)
-    expect(mocks.addItems.mock.calls[0]?.[0]).toHaveLength(2)
-    expect(invalidateSpy).toHaveBeenCalledTimes(2)
-    expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ['production-orders'],
-    })
-    expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ['production-order-items'],
-    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0].removed).toEqual(['removed-1'])
+    expect(save.mock.calls[0][0].items).toHaveLength(3)
+    expect(invalidateSpy.mock.calls.filter(([options]) => options?.queryKey?.[0] === 'production-orders')).toHaveLength(1)
+    expect(invalidateSpy.mock.calls.filter(([options]) => options?.queryKey?.[0] === 'production-order-items')).toHaveLength(1)
     expect(resetFormState).toHaveBeenCalledOnce()
   })
 
@@ -200,6 +164,7 @@ describe('useProductionOrderSubmit', () => {
         useProductionOrderSubmit({
           detailData: {
             id: 'order-1',
+            updated_at: 'v1',
             items: [unchangedItem, changedExistingItem],
           } as unknown as NonNullable<
             Parameters<typeof useProductionOrderSubmit>[0]['detailData']
@@ -225,14 +190,15 @@ describe('useProductionOrderSubmit', () => {
       })
     })
 
-    expect(mocks.deleteItems).not.toHaveBeenCalled()
-    expect(mocks.addItems).not.toHaveBeenCalled()
-    expect(mocks.updateItem).toHaveBeenCalledTimes(1)
-    expect(mocks.updateItem).toHaveBeenCalledWith({
-      id: 'item-changed',
-      values: expect.objectContaining({
-        qualified_quantity: 8,
-      }),
-    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0].items).toEqual([{ ...changedExistingItem, qualified_quantity: 8 }])
+    for (const change of [{ remark: '新备注' }, { machine_equipment_id: 'machine-1' }, { theoretical_seconds: 11 }]) {
+      await act(async () => result.current({ order: { work_hours: 11 }, items: [{ ...unchangedItem, ...change }, changedExistingItem] }))
+      expect(save.mock.calls.at(-1)?.[0].items).toEqual([{ ...unchangedItem, ...change }])
+    }
+    resetFormState.mockClear()
+    save.mockRejectedValueOnce(new Error('事务失败'))
+    await act(async () => result.current({ order: { work_hours: 11 }, items: [] }))
+    expect(resetFormState).not.toHaveBeenCalled()
   })
 })

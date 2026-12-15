@@ -55,7 +55,7 @@ function createQueryBuilder(table: TableName) {
       return builder
     },
     select(columns: string) {
-      call.operation = 'select'
+      call.operation ??= 'select'
       call.columns = columns
       return builder
     },
@@ -119,7 +119,9 @@ describe('apiYoumaiFinishedGoodsInventory', () => {
     const { adjustYoumaiFinishedGoodsInventory }
       = await import('./apiYoumaiFinishedGoodsInventory')
 
+    mockResponses.data = { id: 'inv-1' }
     await adjustYoumaiFinishedGoodsInventory({
+      expectedUpdatedAt: 'v1',
       id: 'inv-1',
       current_stock: 42,
       remarks: '  月底盘点修正  ',
@@ -129,12 +131,17 @@ describe('apiYoumaiFinishedGoodsInventory', () => {
     expect(calls[0]).toMatchObject({
       table: 'youmai_finished_goods_inventory',
       operation: 'update',
-      filters: { id: 'inv-1' },
+      filters: { id: 'inv-1', updated_at: 'v1' },
       payload: {
         current_stock: 42,
         remarks: '月底盘点修正',
       },
     })
+  })
+
+  it('rejects stale adjustments', async () => {
+    const { adjustYoumaiFinishedGoodsInventory } = await import('./apiYoumaiFinishedGoodsInventory')
+    await expect(adjustYoumaiFinishedGoodsInventory({ id: 'inv-1', expectedUpdatedAt: 'old', current_stock: 1, remarks: '' })).rejects.toThrow('库存已变更')
   })
 
   it('rejects negative stock before sending an update request', async () => {
@@ -143,6 +150,7 @@ describe('apiYoumaiFinishedGoodsInventory', () => {
 
     await expect(
       adjustYoumaiFinishedGoodsInventory({
+        expectedUpdatedAt: 'v1',
         id: 'inv-1',
         current_stock: -1,
         remarks: '',

@@ -264,10 +264,12 @@ export async function createToolingInventory(
 }
 
 export async function updateToolingInventory({
+  expectedUpdatedAt,
   id,
   values,
 }: {
   id: string
+  expectedUpdatedAt: string
   values: ToolingInventoryFormValues
 }) {
   const payload = normalizeFormValues(values)
@@ -275,9 +277,16 @@ export async function updateToolingInventory({
 
   await ensureInventoryToolingUnique(snapshot.id, id)
 
-  const { error } = await inventoryTable()
-    .update(buildInventoryPayload(snapshot, payload))
+  const { pending_stock_in: _pendingIn, pending_stock_out: _pendingOut, ...changes } = buildInventoryPayload(snapshot, payload)
+  const { data, error } = await inventoryTable()
+    .update(changes)
     .eq('id', id)
+    .eq('updated_at', expectedUpdatedAt)
+    .select('id')
+    .maybeSingle()
+
+  if (!error && !data)
+    throw new Error('库存已变更，请关闭窗口并刷新后再操作')
 
   if (error) {
     throw handleApiError(error, '更新刀具库存失败')

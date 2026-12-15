@@ -422,7 +422,7 @@ function matchStandardSeconds(
 
 /**
  * 批量解析标准秒：按 model 去重分片并分页拉全候选行，避免笛卡尔积与 1000 行截断污染缓存。
- * 单个分片预取失败时该分片对应的请求静默降级为 0 且不写缓存。
+ * 查询失败时停止提交，避免将异常结果按零秒入账。
  */
 export async function resolveStandardSecondsBatch(
   requests: StandardSecondsResolveRequest[],
@@ -502,7 +502,6 @@ export async function resolveStandardSecondsBatch(
 
     const operations = Array.from(operationSet)
     const candidateRows: StandardSecondsCandidateRow[] = []
-    let failed = false
     let from = 0
 
     while (true) {
@@ -523,8 +522,7 @@ export async function resolveStandardSecondsBatch(
         .range(from, to)
 
       if (error) {
-        failed = true
-        break
+        throw handleApiError(error, '获取标准工时失败')
       }
 
       const pageRows = (data || []) as StandardSecondsCandidateRow[]
@@ -534,13 +532,6 @@ export async function resolveStandardSecondsBatch(
         break
       }
       from += BATCH_RESOLVE_PAGE_SIZE
-    }
-
-    if (failed) {
-      for (const { index } of chunkItems) {
-        results[index] = 0
-      }
-      continue
     }
 
     const rowsByCombo = new Map<string, StandardSecondsCandidateRow[]>()

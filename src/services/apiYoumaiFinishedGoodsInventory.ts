@@ -249,10 +249,12 @@ export async function getYoumaiFinishedGoodsInventoryByProductDataId(
 
 export async function adjustYoumaiFinishedGoodsInventory({
   id,
+  expectedUpdatedAt,
   current_stock,
   remarks,
 }: {
   id: string
+  expectedUpdatedAt: string
   current_stock: number
   remarks: string
 }) {
@@ -261,12 +263,17 @@ export async function adjustYoumaiFinishedGoodsInventory({
     throw new Error('调整后库存不能小于 0')
   }
 
-  const { error } = await inventoryTable()
+  const { data, error } = await inventoryTable()
     .update({
       current_stock: nextStock,
       remarks: remarks.trim(),
     })
     .eq('id', id)
+    .eq('updated_at', expectedUpdatedAt)
+    .select('id')
+    .maybeSingle()
+  if (!error && !data)
+    throw new Error('库存已变更，请关闭窗口并刷新后再操作')
 
   if (error) {
     throw handleApiError(error, '调整优迈成品库存失败')
@@ -291,10 +298,12 @@ export async function createYoumaiFinishedGoodsInventory(
 }
 
 export async function updateYoumaiFinishedGoodsInventory({
+  expectedUpdatedAt,
   id,
   values,
 }: {
   id: string
+  expectedUpdatedAt: string
   values: YoumaiFinishedGoodsInventoryFormValues
 }) {
   const payload = normalizeFormValues(values)
@@ -302,9 +311,16 @@ export async function updateYoumaiFinishedGoodsInventory({
 
   await ensureInventoryProductUnique(snapshot.id, id)
 
-  const { error } = await inventoryTable()
-    .update(buildInventoryPayload(snapshot, payload))
+  const { pending_stock_in: _pendingIn, pending_stock_out: _pendingOut, ...changes } = buildInventoryPayload(snapshot, payload)
+  const { data, error } = await inventoryTable()
+    .update(changes)
     .eq('id', id)
+    .eq('updated_at', expectedUpdatedAt)
+    .select('id')
+    .maybeSingle()
+
+  if (!error && !data)
+    throw new Error('库存已变更，请关闭窗口并刷新后再操作')
 
   if (error) {
     throw handleApiError(error, '更新优迈成品库存失败')

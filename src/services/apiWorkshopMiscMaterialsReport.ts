@@ -1,4 +1,5 @@
 import { handleApiError } from '@/utils/errorHandler'
+import { readMonthlyReportPages } from './monthlyReportPages'
 import supabase from './supabase'
 
 export type WorkshopMiscMaterialsReportStage = 'total' | 'raw' | 'semi' | 'finished'
@@ -92,14 +93,17 @@ export async function getWorkshopMiscMaterialsMonthlyReport(
   month: string,
   stage: WorkshopMiscMaterialsReportStage = 'total',
 ): Promise<WorkshopMiscMaterialsMonthlyReportRow[]> {
-  const { data, error } = await supabase.rpc(
-    'get_workshop_misc_materials_monthly_report',
-    { p_month: `${month}-01`, p_stage: stage },
+  const data = await readMonthlyReportPages(
+    (from, to) => supabase.rpc('get_workshop_misc_materials_monthly_report', { p_month: `${month}-01`, p_stage: stage }, { count: 'exact' })
+      .order('model')
+      .order('customer_model')
+      .order('specification')
+      .order('category')
+      .order('inventory_id')
+      .range(from, to),
+    row => row.inventory_id,
+    '获取车间杂项材料月度报表失败',
   )
-
-  if (error) {
-    throw handleApiError(error, '获取车间杂项材料月度报表失败')
-  }
 
   return (data ?? []).map(row => ({
     ...row,

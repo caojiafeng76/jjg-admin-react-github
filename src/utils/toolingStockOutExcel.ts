@@ -94,6 +94,11 @@ export async function parseToolingStockOutExcel(
       return
     }
 
+    if (!['新领取', '以旧换新'].includes(collectionMethod)) {
+      errors.push(`第 ${rowNumber} 行领用方式须为新领取或以旧换新`)
+      return
+    }
+
     if (!toolCode) {
       errors.push(`第 ${rowNumber} 行缺少刀具编号`)
       return

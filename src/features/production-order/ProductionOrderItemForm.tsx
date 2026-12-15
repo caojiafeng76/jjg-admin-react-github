@@ -2,7 +2,7 @@ import type { ScannedProjectPayload } from './ProjectNoScanButton'
 import type { ProcessStandardMatchLevel } from './useProcessStandards'
 
 import type { ProductionOrderItem } from '@/services/apiProductionOrderItems'
-import { Form, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
+import { Button, Form, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { isViewerRole } from '@/config/access'
 import { useAuth } from '@/contexts/useAuth'
@@ -193,11 +193,16 @@ export default function ProductionOrderItemForm({
     }
   }, [projectNoData, form])
 
+  const sameOperation = Boolean(initialValues && initialValues.project_no === selectedProjectNo && initialValues.operation === selectedOperation)
+  const suggestedSeconds = sameOperation && initialValues?.standard_seconds === 0
+    ? operations?.find(item => item.operation === selectedOperation && item.standard_seconds > 0)?.standard_seconds
+    : undefined
+
   useEffect(() => {
     const normalizedOperation
       = typeof selectedOperation === 'string' ? selectedOperation.trim() : ''
 
-    if (!normalizedOperation) {
+    if (sameOperation || !normalizedOperation) {
       return
     }
 
@@ -223,7 +228,7 @@ export default function ProductionOrderItemForm({
     ) {
       form.setFieldsValue({ standard_seconds: 0 })
     }
-  }, [selectedOperation, operations, form])
+  }, [sameOperation, selectedOperation, operations, form])
 
   const handleFinish = async (values: Partial<ProductionOrderItem>) => {
     const operation = values.operation?.trim()
@@ -545,6 +550,13 @@ export default function ProductionOrderItemForm({
                 <Form.Item
                   name="standard_seconds"
                   label="标准工时(秒)"
+                  extra={suggestedSeconds
+                    ? (
+                        <Button type="link" size="small" onClick={() => form.setFieldValue('standard_seconds', suggestedSeconds)}>
+                          采用当前标准（{suggestedSeconds} 秒）
+                        </Button>
+                      )
+                    : undefined}
                   rules={[{ required: true, message: '请输入标准工时' }]}
                 >
                   <InputNumber

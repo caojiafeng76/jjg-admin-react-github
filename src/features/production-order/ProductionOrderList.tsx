@@ -141,7 +141,7 @@ export default function ProductionOrderList({
             <Tooltip
               title={
                 record.hasZeroStandardQualifiedItem
-                  ? '存在标准工时为0的工序'
+                  ? '标准工时为零，请编辑工序核对补算值，确认后保存工单'
                   : undefined
               }
             >

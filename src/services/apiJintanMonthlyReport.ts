@@ -1,4 +1,4 @@
-import { handleApiError } from '@/utils/errorHandler'
+import { readMonthlyReportPages } from './monthlyReportPages'
 import supabase from './supabase'
 
 export type JintanMonthlyReportCategory = 'parts' | 'profiles' | 'materials'
@@ -63,14 +63,20 @@ function isReportCategory(
 export async function getJintanMonthlyInventoryReport(
   month: string,
 ): Promise<JintanMonthlyReport> {
-  const { data, error } = await supabase.rpc(
-    'get_jintan_monthly_inventory_report',
-    { p_month: `${month}-01` },
+  const data = await readMonthlyReportPages(
+    (from, to) => supabase.rpc('get_jintan_monthly_inventory_report', { p_month: `${month}-01` }, { count: 'exact' })
+      .order('category')
+      .order('part_category')
+      .order('item_model')
+      .order('item_name')
+      .order('specification')
+      .order('item_color')
+      .order('item_type')
+      .order('inventory_id')
+      .range(from, to),
+    row => `${row.category}:${row.inventory_id}`,
+    '获取金檀月度报表失败',
   )
-
-  if (error) {
-    throw handleApiError(error, '获取金檀月度报表失败')
-  }
 
   const report: JintanMonthlyReport = { parts: [], profiles: [], materials: [] }
   for (const row of data ?? []) {

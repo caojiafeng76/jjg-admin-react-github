@@ -5166,6 +5166,16 @@ export type Database = {
         Args: { p_input_batch_id: string; p_values: Json }
         Returns: string
       }
+      save_production_order: {
+        Args: {
+          p_id: string
+          p_items: Json
+          p_order: Json
+          p_removed: string[]
+          p_version: string
+        }
+        Returns: string
+      }
       set_role_permissions: {
         Args: { p_permission_ids: string[]; p_role: string }
         Returns: undefined

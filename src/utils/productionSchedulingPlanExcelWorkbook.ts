@@ -1,7 +1,7 @@
 import type { ProductionSchedulingOrder } from '@/services/apiProductionScheduling'
 
 import XLSX from 'xlsx-js-style'
-import { resolveSchedulingProgressStatus } from '@/services/apiProductionSchedulingCalculations'
+import { resolveSchedulingProgressPercent, resolveSchedulingProgressStatus } from '@/services/apiProductionSchedulingCalculations'
 import { EXCEL_WRITE_OPTIONS, formatLocalDateYmd, setColumnWidths } from './excelStyleUtils'
 
 const BORDER_COLOR = '000000'
@@ -67,7 +67,7 @@ function getProgressText(order: ProductionSchedulingOrder) {
   const status = resolveSchedulingProgressStatus(order)
 
   if (status === '进行中') {
-    return `进行中(${order.transfer_rate.toFixed(1)}%)`
+    return `进行中(${(resolveSchedulingProgressPercent(order) ?? 0).toFixed(1)}%)`
   }
 
   return status

@@ -82,6 +82,15 @@ describe('apiProductionOrderItems & apiProductionOrderCalculations', () => {
     mocks.salesOrderRows.length = 0
   })
 
+  it('按净工时半分位舍入，微量合格工时不误报零标准', () => {
+    const result = calculateProductionOrderHourSummary([
+      { standard_seconds: 1, qualified_hours: 0, qualified_quantity: 1 },
+      { standard_seconds: 30, qualified_hours: 0.3, defect_hours: 0.025 },
+    ])
+    expect(result.totalQualifiedHours).toBe(0.28)
+    expect(result.hasZeroStandardQualifiedItem).toBe(false)
+  })
+
   it('calculateQualifiedHours 使用与 SQL NUMERIC 一致的远离零舍入', () => {
     expect(calculateQualifiedHours(36.18, 100)).toBe(1.01)
     expect(calculateQualifiedHours(5.22, 100)).toBe(0.15)

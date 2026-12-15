@@ -259,6 +259,7 @@ describe('YoumaiFinishedGoodsStockDetailDrawer', () => {
 
     expect(state.adjustInventory).toHaveBeenCalledWith({
       id: 'inv-1',
+      expectedUpdatedAt: '2026-01-01T00:00:00.000Z',
       current_stock: 26,
       remarks: '盘盈调整',
     })

@@ -2,6 +2,7 @@ import type { ProductionSchedulingOrder } from '@/services/apiProductionScheduli
 import { describe, expect, it } from 'vitest'
 import {
   formatSchedulingPayload,
+  getProgressText,
   parseProjectNoDate,
 } from './productionSchedulingUtils'
 
@@ -89,5 +90,8 @@ describe('productionSchedulingUtils', () => {
     )
     expect(manualPayload.progress_status).toBe('进行中')
     expect(manualPayload.progress_percent).toBe(55)
+    const manual = createSchedulingOrder({ progress_status: '进行中', progress_percent: 55 })
+    expect(getProgressText(manual)).toBe('进行中（55.0%）')
+    expect(getProgressText({ ...manual, transfer_quantity: 1 })).toBe('进行中（0.0%）')
   })
 })

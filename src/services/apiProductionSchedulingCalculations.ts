@@ -652,12 +652,13 @@ export function resolveSchedulingProgressStatus(order: {
 
 /** 统一推导排产进度百分比：存在实际转移率时按十进制舍入限制上限 100，否则保留人工填写值 */
 export function resolveSchedulingProgressPercent(order: {
+  transfer_quantity?: number | null
   transfer_rate?: number | null
   progress_percent?: number | null
 }): number | null {
   const transferRate = Number(order.transfer_rate || 0)
 
-  if (transferRate > 0) {
+  if (transferRate > 0 || Number(order.transfer_quantity) > 0) {
     return Math.min(100, roundDecimal(transferRate, 1))
   }
 

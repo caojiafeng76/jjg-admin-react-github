@@ -323,9 +323,7 @@ export async function getProductionOrderItems(orderId: string) {
     throw handleApiError(error, '获取工序明细失败')
   }
 
-  return resolveProductionOrderItemStandardSeconds(
-    (data || []) as unknown as ProductionOrderItemWithMachine[],
-  )
+  return (data || []) as unknown as ProductionOrderItemWithMachine[]
 }
 
 export { calculateQualifiedHours, resolveProductionOrderItemStandardSeconds }
@@ -394,24 +392,8 @@ export async function updateProductionOrderItem({
   id: string
   values: ProductionOrderItemUpdate
 }) {
-  // 写入前若 standard_seconds = 0，尝试从工序标准表动态查找正确的值
-  // qualified_hours / defect_hours 是数据库生成列，由 DB 根据 standard_seconds 自动计算，无需写入
-  const itemForResolve = {
-    project_no: (values.project_no as string | null | undefined) ?? '',
-    product_model: values.product_model ?? null,
-    length_mm:
-      (values as unknown as { length_mm?: number | null }).length_mm ?? null,
-    operation: (values.operation as string | null | undefined) ?? '',
-    standard_seconds: Number(values.standard_seconds ?? 0),
-  }
-  const [resolved] = await resolveProductionOrderItemStandardSeconds([
-    itemForResolve,
-  ])
-
-  const payload = buildProductionOrderItemUpdatePayload({
-    ...values,
-    standard_seconds: resolved.standard_seconds,
-  })
+  // 已保存的零工时仅在用户明确采用新标准时更改。
+  const payload = buildProductionOrderItemUpdatePayload(values)
 
   const { data, error } = await supabase
     .from('production_order_items')

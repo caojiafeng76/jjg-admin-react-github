@@ -4,7 +4,6 @@ import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
 import {
   chunkUniqueValues,
-  DEFAULT_IN_CHUNK_SIZE,
   DEFAULT_QUERY_CONCURRENCY,
   fetchAllByInChunks,
   runWithConcurrency,
@@ -454,6 +453,9 @@ export async function batchUpdateToolingStockOutStatus({
   })
 }
 
+// 同一预览重试沿用每行的主键，不合并业务内容相同的合法领用记录。
+const importIds = new WeakMap<ToolingStockOutImportRow[], string[]>()
+
 export async function importToolingStockOut(rows: ToolingStockOutImportRow[]) {
   const normalizedRows = rows.map(normalizeImportRow)
   if (normalizedRows.length === 0) {
@@ -492,13 +494,16 @@ export async function importToolingStockOut(rows: ToolingStockOutImportRow[]) {
     )
   }
 
-  const payload = normalizedRows.map((row) => {
+  const ids = importIds.get(rows) ?? rows.map(() => crypto.randomUUID())
+  importIds.set(rows, ids)
+  const payload = normalizedRows.map((row, index) => {
     const tooling = toolingMap.get(row.tool_code)
     if (!tooling) {
       throw new Error(`刀具编号“${row.tool_code}”未维护刀具资料`)
     }
 
     return {
+      id: ids[index],
       tooling_data_id: tooling.id,
       tool_code: tooling.tool_code,
       tool_name: tooling.tool_name,
@@ -515,14 +520,9 @@ export async function importToolingStockOut(rows: ToolingStockOutImportRow[]) {
     }
   })
 
-  for (let i = 0; i < payload.length; i += DEFAULT_IN_CHUNK_SIZE) {
-    const batch = payload.slice(i, i + DEFAULT_IN_CHUNK_SIZE)
-    const { error } = await stockOutTable().insert(batch)
-
-    if (error) {
-      throw handleApiError(error, '批量导入刀具出库失败')
-    }
-  }
+  const { error } = await stockOutTable().upsert(payload, { onConflict: 'id', ignoreDuplicates: true })
+  if (error)
+    throw handleApiError(error, '批量导入刀具出库失败')
 }
 
 export async function deleteToolingStockOut(ids: string[]) {

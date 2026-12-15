@@ -394,7 +394,7 @@ describe('apiProcessStandards', () => {
     expect(callsFor('select')).toHaveLength(2)
   })
 
-  it('degrades the whole batch to zero when the prefetch fails without poisoning cache', async () => {
+  it('rejects the whole batch when the prefetch fails without poisoning cache', async () => {
     enqueue({ data: null, error: { message: 'batch failed' } })
 
     await expect(
@@ -402,7 +402,7 @@ describe('apiProcessStandards', () => {
         { model: 'M-D', operation: '检验' },
         { model: 'M-E', operation: '包装' },
       ]),
-    ).resolves.toEqual([0, 0])
+    ).rejects.toThrow()
 
     enqueue({
       data: [

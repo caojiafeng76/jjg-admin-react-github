@@ -415,7 +415,7 @@ function normalizeParsedItems(rawItems: unknown[]): ISyneyItem[] {
       SONo: item.SONo,
       Spec: item.Spec,
       TaxTotalPrice: 0,
-      TaxUnitPrice: item.TaxUnitPrice || 0,
+      TaxUnitPrice: item.TaxUnitPrice,
       Unit: item.Unit,
       PartCode: item.PartCode || '',
       PartModel: item.PartModel || '',

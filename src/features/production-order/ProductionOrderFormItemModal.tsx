@@ -6,7 +6,7 @@ import type {
   ProcessStandardMatchLevel,
   useSalesOrdersProjectNos,
 } from './useProcessStandards'
-import { Form, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
+import { Button, Form, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
 import {
   ITEM_FORM_INITIAL_VALUES,
   MATCH_LEVEL_COLORS,
@@ -24,6 +24,7 @@ export interface ProductionOrderMachineOption {
 }
 
 export interface ProductionOrderFormItemModalProps {
+  suggestedSeconds?: number
   compact: boolean
   editingItemIndex: number | null
   filteredMachineOptions: ProductionOrderMachineOption[]
@@ -45,6 +46,7 @@ export interface ProductionOrderFormItemModalProps {
 }
 
 export default function ProductionOrderFormItemModal({
+  suggestedSeconds,
   compact,
   editingItemIndex,
   filteredMachineOptions,
@@ -256,6 +258,13 @@ export default function ProductionOrderFormItemModal({
                 <Form.Item
                   name="standard_seconds"
                   label="标准工时(秒)"
+                  extra={suggestedSeconds
+                    ? (
+                        <Button type="link" size="small" onClick={() => itemForm.setFieldValue('standard_seconds', suggestedSeconds)}>
+                          采用当前标准（{suggestedSeconds} 秒）
+                        </Button>
+                      )
+                    : undefined}
                   rules={[{ required: true, message: '请输入标准工时' }]}
                 >
                   <InputNumber

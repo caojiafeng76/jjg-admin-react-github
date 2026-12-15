@@ -182,7 +182,7 @@ export default function ProductionSchedulingEditModal({
             <Space.Compact block>
               <Form.Item name="progress_percent" noStyle>
                 <InputNumber
-                  disabled={Number(editingOrder?.transfer_rate || 0) > 0}
+                  disabled={Number(editingOrder?.transfer_rate || 0) > 0 || Number(editingOrder?.transfer_quantity) > 0}
                   min={0}
                   max={100}
                   className="!w-full"

@@ -1,6 +1,6 @@
 import type { ToolingSearchFilters } from './toolingSearchFields'
-
 import dayjs from 'dayjs'
+
 import { handleApiError } from '@/utils/errorHandler'
 import {
   chunkUniqueValues,
@@ -9,6 +9,7 @@ import {
   fetchAllByInChunks,
   runWithConcurrency,
 } from './chunkedQuery'
+import { readMonthlyReportPages } from './monthlyReportPages'
 import supabase from './supabase'
 import {
   applyToolingSearchFilters,
@@ -180,13 +181,17 @@ export async function getToolingDataMonthlySummary({
     throw new Error('导出月份格式无效')
   }
 
-  const { data, error } = await supabase.rpc('get_tooling_monthly_summary', {
-    p_month: month,
-  })
-
-  if (error) {
-    throw handleApiError(error, '获取刀具月度汇总失败')
-  }
+  const data = await readMonthlyReportPages(
+    (from, to) => supabase.rpc('get_tooling_monthly_summary', {
+      p_month: month,
+    }, { count: 'exact' })
+      .order('updated_at', { ascending: false })
+      .order('tool_code')
+      .order('id')
+      .range(from, to),
+    row => row.id,
+    '获取刀具月度汇总失败',
+  )
 
   return (data || []).map(row => ({
     ...row,

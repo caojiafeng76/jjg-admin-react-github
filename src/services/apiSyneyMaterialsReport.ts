@@ -1,4 +1,5 @@
 import { handleApiError } from '@/utils/errorHandler'
+import { readMonthlyReportPages } from './monthlyReportPages'
 import supabase from './supabase'
 
 export interface SyneyMaterialsAdjustment {
@@ -78,14 +79,15 @@ export interface SyneyMaterialsMonthlyReportRow {
 export async function getSyneyMaterialsMonthlyReport(
   month: string,
 ): Promise<SyneyMaterialsMonthlyReportRow[]> {
-  const { data, error } = await supabase.rpc(
-    'get_syney_materials_monthly_report',
-    { p_month: `${month}-01` },
+  const data = await readMonthlyReportPages(
+    (from, to) => supabase.rpc('get_syney_materials_monthly_report', { p_month: `${month}-01` }, { count: 'exact' })
+      .order('material_name')
+      .order('specification')
+      .order('inventory_id')
+      .range(from, to),
+    row => row.inventory_id,
+    '获取西尼材料月度报表失败',
   )
-
-  if (error) {
-    throw handleApiError(error, '获取西尼材料月度报表失败')
-  }
 
   return (data ?? []).map(row => ({
     ...row,

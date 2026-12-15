@@ -1,6 +1,7 @@
 import { roundDecimal } from '@/utils/numberPrecision'
 
 export interface ProductionOrderHourItemInput {
+  standard_seconds?: number | null
   qualified_hours?: number | null
   defect_hours?: number | null
   qualified_quantity?: number | null
@@ -28,7 +29,7 @@ export function calculateProductionOrderHourSummary(
     if (Number.isFinite(defectHours)) {
       rawDefectSum += defectHours
     }
-    if (qualifiedHours === 0 && Number(item.qualified_quantity || 0) > 0) {
+    if (Number(item.standard_seconds ?? 0) === 0 && Number(item.qualified_quantity || 0) > 0) {
       hasZeroStandardQualifiedItem = true
     }
   }
@@ -38,7 +39,7 @@ export function calculateProductionOrderHourSummary(
   const positiveQualifiedHours = roundDecimal(rawPositiveSum, 2)
   const totalDefectHours = roundDecimal(rawDefectSum, 2)
   const totalQualifiedHours = roundDecimal(
-    rawPositiveSum - rawDefectSum + safeExtra,
+    roundDecimal(rawPositiveSum - rawDefectSum + safeExtra, 10),
     2,
   )
   const normalizedWorkHours = Number(workHours || 0)

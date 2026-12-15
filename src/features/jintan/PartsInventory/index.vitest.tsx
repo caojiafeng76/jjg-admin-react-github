@@ -40,7 +40,8 @@ function openPage() {
 }
 const button = () => screen.getByRole('button', { name: /导出申购单/ })
 function checkRow(page: number) {
-  const row = screen.getByRole('row', { name: `选择配件 配件${page}` })
+  const row = screen.getByLabelText(`选择配件 配件${page}`)
+  expect(row).toHaveRole('row')
   fireEvent.click(within(row).getByRole('checkbox'))
 }
 
@@ -55,22 +56,25 @@ describe('配件库存申购单', () => {
   it('跨页勾选、取消、导出当月已选记录并在搜索和重置时清空', async () => {
     report.mockResolvedValue({ parts: [] })
     openPage()
-    expect(button()).toBeDisabled()
+    const exportButton = button()
+    expect(exportButton).toBeDisabled()
     checkRow(1)
     fireEvent.click(screen.getByText('2'))
     checkRow(2)
-    expect(button()).toHaveTextContent('（2）')
+    expect(exportButton).toHaveTextContent('（2）')
     checkRow(2)
-    expect(button()).toHaveTextContent('（1）')
+    expect(exportButton).toHaveTextContent('（1）')
     fireEvent.click(screen.getByText('配件2'))
-    fireEvent.click(button())
+    fireEvent.click(exportButton)
     await waitFor(() => expect(download).toHaveBeenCalledWith([], dayjs().format('YYYY-MM'), ['1', '2']))
     fireEvent.click(screen.getByRole('button', { name: /搜\s*索/ }))
     await screen.findByText('配件1')
-    expect(button()).toBeDisabled()
+    expect(exportButton).toBeInTheDocument()
+    expect(exportButton).toBeDisabled()
     checkRow(1)
     fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }))
-    expect(button()).toBeDisabled()
+    expect(exportButton).toBeInTheDocument()
+    expect(exportButton).toBeDisabled()
   })
 
   it.each(['page:jintan-monthly-report', 'page:jintan-parts-inventory', 'viewer'])('阻止无权限导出 %s', (key) => {

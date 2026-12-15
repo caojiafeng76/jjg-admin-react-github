@@ -126,7 +126,7 @@ export function getProgressText(order: ProductionSchedulingOrder) {
   const status = resolveSchedulingProgressStatus(order)
 
   if (status === '进行中') {
-    return `进行中（${order.transfer_rate.toFixed(1)}%）`
+    return `进行中（${(getProgressPercentValue(order) ?? 0).toFixed(1)}%）`
   }
 
   return status

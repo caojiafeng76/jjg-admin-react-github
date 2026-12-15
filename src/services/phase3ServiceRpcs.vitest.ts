@@ -34,8 +34,10 @@ vi.mock('./publicSupabase', () => ({
   default: {},
 }))
 
-function createRpcQuery(result: { data: unknown, error: unknown }) {
+function createRpcQuery(result: { count?: number, data: unknown, error: unknown }) {
   const builder: Record<string, any> = {
+    order: vi.fn(() => builder),
+    range: vi.fn(() => builder),
     abortSignal: vi.fn(() => builder),
     then: (resolve: (val: unknown) => unknown, reject: (err: unknown) => unknown) =>
       Promise.resolve(result).then(resolve, reject),
@@ -316,7 +318,8 @@ describe('Phase 3 service RPC adapters', () => {
     ).rejects.toThrow('导出月份格式无效')
     expect(mockRpc).not.toHaveBeenCalled()
 
-    mockRpc.mockResolvedValueOnce({
+    mockRpc.mockReturnValueOnce(createRpcQuery({
+      count: 1,
       data: [
         {
           id: 't-1',
@@ -336,12 +339,12 @@ describe('Phase 3 service RPC adapters', () => {
         },
       ],
       error: null,
-    })
+    }))
 
     const rows = await getToolingDataMonthlySummary({ month: '2026-12' })
     expect(mockRpc).toHaveBeenCalledWith('get_tooling_monthly_summary', {
       p_month: '2026-12',
-    })
+    }, { count: 'exact' })
     expect(rows[0]?.closing_quantity).toBe(12)
   })
 

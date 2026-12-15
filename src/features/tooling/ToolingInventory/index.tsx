@@ -245,9 +245,10 @@ export default function ToolingInventoryPage() {
 
       try {
         setFormError(null)
-        if (isEdit && selectedRowKeys[0]) {
+        if (isEdit && editingRecord) {
           await updateMutation.mutateAsync({
-            id: selectedRowKeys[0] as string,
+            id: editingRecord.id,
+            expectedUpdatedAt: editingRecord.updated_at,
             values,
           })
           message.success('刀具库存更新成功')
@@ -269,7 +270,7 @@ export default function ToolingInventoryPage() {
       isEdit,
       message,
       resetFormState,
-      selectedRowKeys,
+      editingRecord,
       updateMutation,
       viewerDenied,
       viewerOperationTip,

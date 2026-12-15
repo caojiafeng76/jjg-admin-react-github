@@ -114,13 +114,15 @@ export default function ProductionOrderDetail({
   }
   const {
     positiveQualifiedHours,
-    totalQualifiedHours: displayedTotalQualifiedHours,
-    efficiency: displayedEfficiency,
+    totalQualifiedHours,
+    efficiency,
   } = calculateProductionOrderHourSummary(
     items,
     currentOrder.extra_qualified_hours,
     currentOrder.work_hours,
   )
+  const displayedTotalQualifiedHours = currentOrder.total_qualified_hours ?? totalQualifiedHours
+  const displayedEfficiency = currentOrder.efficiency ?? efficiency
   const formattedAuditedAt = currentOrder.audited_at
     ? dayjs(currentOrder.audited_at).format('YYYY-MM-DD HH:mm:ss')
     : null

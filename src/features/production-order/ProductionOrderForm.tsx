@@ -126,6 +126,11 @@ export default function ProductionOrderForm({
   })
 
   const operations = operationMatch?.records
+  const editingItem = editingItemIndex === null ? undefined : items[editingItemIndex]
+  const sameOperation = Boolean(editingItem && editingItem.project_no === selectedItemProjectNo && editingItem.operation === selectedItemOperation)
+  const suggestion = sameOperation && editingItem?.standard_seconds === 0
+    ? operations?.find(item => item.operation === selectedItemOperation && item.standard_seconds > 0)
+    : undefined
   const operationMatchLevel = operationMatch?.matchLevel ?? null
 
   const operationOptions = useMemo(
@@ -209,7 +214,7 @@ export default function ProductionOrderForm({
         ? selectedItemOperation.trim()
         : ''
 
-    if (!normalizedOperation) {
+    if (sameOperation || !normalizedOperation) {
       return
     }
 
@@ -236,7 +241,7 @@ export default function ProductionOrderForm({
     ) {
       itemForm.setFieldsValue({ standard_seconds: 0 })
     }
-  }, [selectedItemOperation, operations, itemForm])
+  }, [sameOperation, selectedItemOperation, operations, itemForm])
 
   const handleFinish = useCallback(
     async (values: {
@@ -257,14 +262,13 @@ export default function ProductionOrderForm({
           },
           items: [...items],
         })
-        form.resetFields()
-        setItems([])
+        // 由提交方仅在事务成功后关闭并重置表单。
       }
       finally {
         setSubmitting(false)
       }
     },
-    [onSubmit, items, form],
+    [onSubmit, items],
   )
 
   const handleOpenItemModal = (index?: number) => {
@@ -279,6 +283,7 @@ export default function ProductionOrderForm({
         customer_model: item?.customer_model,
         operation: item?.operation,
         standard_seconds: item?.standard_seconds,
+        theoretical_seconds: item?.theoretical_seconds,
         machine_equipment_id: item?.machine_equipment_id,
         incoming_qualified_quantity: item?.incoming_qualified_quantity ?? 0,
         qualified_quantity: item?.qualified_quantity || 0,
@@ -511,6 +516,7 @@ export default function ProductionOrderForm({
         onProjectNoScanResolved={handleProjectNoScanResolvedForItem}
         open={isItemModalOpen}
         operationMatchLevel={operationMatchLevel}
+        suggestedSeconds={suggestion?.standard_seconds}
         operationOptions={operationOptions}
         projectNos={projectNos}
       />{' '}
