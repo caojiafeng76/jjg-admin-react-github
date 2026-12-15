@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 
 const scriptPath = fileURLToPath(import.meta.url)
 const repoRoot = resolve(dirname(scriptPath), '..')
-const functionRoot = resolve(repoRoot, 'aliyun-fc/supabase-proxy')
-const defaultOutputDir = resolve(repoRoot, 'dist/aliyun-fc/supabase-proxy')
+const functionRoot = resolve(repoRoot, 'aliyun-fc/supabase_proxy')
+const defaultOutputDir = resolve(repoRoot, 'dist/aliyun-fc/supabase_proxy')
 
 const REQUIRED_FILES = ['server.js', 'package.json', 'bootstrap', 'README.md']
 

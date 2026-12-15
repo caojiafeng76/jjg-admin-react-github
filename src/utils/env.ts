@@ -59,7 +59,7 @@ export function validateSupabaseEnv() {
   return {
     supabaseUrl,
     supabaseKey,
-    // 实际请求地址：配置了反代（如阿里云 FC 香港）时走反代，否则直连 Supabase
+    // 实际请求地址：配置了反代时走反代，否则直连 Supabase
     apiUrl: proxyUrl ?? supabaseUrl,
     authStorageKey: getSupabaseAuthStorageKey(supabaseUrl),
   }

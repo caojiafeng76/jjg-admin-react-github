@@ -14,7 +14,7 @@ import {
 export const ALL_NODE_TEST_FILES = [
   'scripts/supabase-pooler.test.mjs',
   'scripts/db-sql-guard.test.mjs',
-  'aliyun-fc/supabase-proxy/server.test.js',
+  'aliyun-fc/supabase_proxy/server.test.js',
   'aliyun-fc/syney-store-report/proxy-security.test.js',
 ]
 
@@ -142,10 +142,10 @@ function matchNodeTests(filePath) {
   }
 
   if (
-    filePath.startsWith('aliyun-fc/supabase-proxy/')
-    || filePath === 'scripts/package-supabase-proxy-fc.mjs'
+    filePath.startsWith('aliyun-fc/supabase_proxy/')
+    || filePath === 'scripts/package-supabase_proxy-fc.mjs'
   ) {
-    matched.push('aliyun-fc/supabase-proxy/server.test.js')
+    matched.push('aliyun-fc/supabase_proxy/server.test.js')
   }
 
   if (

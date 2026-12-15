@@ -2,7 +2,7 @@
 
 浏览器直连 `https://<project-ref>.supabase.co` 时，中国移动等国内运营商到
 Cloudflare 的国际线路会偶发丢包或连接重置，前端表现为 `Failed to fetch`。
-本函数部署在 **阿里云 FC 香港区域**，把前端的 Supabase 请求透明转发到
+本项目线上函数 `supabase_proxy` 部署在 **阿里云 FC 杭州区域**，把前端的 Supabase 请求透明转发到
 Supabase，绕开这段不稳定的线路。
 
 ## 行为
@@ -21,14 +21,14 @@ Supabase，绕开这段不稳定的线路。
 ## 打包与上传
 
 ```bash
-bun run fc:package:supabase-proxy
+bun run fc:package:supabase_proxy
 ```
 
-把 `dist/aliyun-fc/supabase-proxy` 作为函数代码包上传。
+按[阿里云函数部署流程](../../docs/阿里云函数部署.md)将 `dist/aliyun-fc/supabase_proxy` 的内容打包，通过 CLI 直接更新线上函数 `supabase_proxy`。
 
 ## 推荐函数配置
 
-- 地域：**中国香港**（无需 ICP 备案，到国内三大运营商和 Supabase 新加坡区域线路都较好）
+- 本项目现用地域为华东 1（杭州），地域 ID 为 `cn-hangzhou`。
 - 函数类型：Web 函数；运行时 Node.js 20 或 18；启动命令 `node server.js`；监听端口 `9000`
 - 触发器：HTTP 触发器，请求方法勾选 `GET`、`HEAD`、`POST`、`PUT`、`PATCH`、`DELETE`、`OPTIONS`，认证方式：无需认证
 - 单实例并发度：20 左右（请求以 I/O 等待为主）
@@ -77,6 +77,6 @@ VITE_REACT_APP_SUPABASE_PROXY_URL=https://supabase-proxy.your-domain.com
 - **本地验证**：
 
   ```bash
-  SUPABASE_URL=https://your-project.supabase.co node aliyun-fc/supabase-proxy/server.js
+  SUPABASE_URL=https://your-project.supabase.co node aliyun-fc/supabase_proxy/server.js
   curl -i "http://localhost:9000/rest/v1/<table>?select=id&limit=1" -H "apikey: <anon-key>"
   ```

@@ -174,7 +174,7 @@ function createProxyHandler({
     })
 
     upstreamReq.on('error', (error) => {
-      console.error('supabase-proxy upstream error', {
+      console.error('supabase_proxy upstream error', {
         method: req.method,
         path: path.split('?')[0],
         reason: error && error.message,
@@ -201,7 +201,7 @@ if (require.main === module) {
   )
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`supabase-proxy listening on ${PORT} -> ${upstreamUrl.host}`)
+    console.log(`supabase_proxy listening on ${PORT} -> ${upstreamUrl.host}`)
   })
 }
 

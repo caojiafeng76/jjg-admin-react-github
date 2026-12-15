@@ -30,7 +30,7 @@ const supabase = createClient<Database>(apiUrl, supabaseKey, {
 **环境变量**：
 - `VITE_REACT_APP_SUPABASE_URL`：Supabase 项目 URL（同时用于生成登录态 localStorage key）
 - `VITE_REACT_APP_SUPABASE_KEY`：Supabase Anon Key（公开密钥）
-- `VITE_REACT_APP_SUPABASE_PROXY_URL`：可选，Supabase 反向代理地址（阿里云 FC 香港，见 `aliyun-fc/supabase-proxy`），配置后所有请求走代理
+- `VITE_REACT_APP_SUPABASE_PROXY_URL`：可选，Supabase 反向代理地址（阿里云 FC 杭州，见 `aliyun-fc/supabase_proxy`），配置后所有请求走代理
 
 **网络重试**：`supabaseFetch.ts` 的 `createRetryingFetch` 在 fetch 抛出网络错误（Failed to fetch）时对 GET/HEAD 自动重试 2 次；写操作和 RPC 不重试。`publicSupabase.ts` 使用相同配置。
 
