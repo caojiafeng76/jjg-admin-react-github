@@ -14,16 +14,18 @@ import { handleApiError } from '@/utils/errorHandler'
 import { normalizeSearchKeywords } from '@/utils/searchKeywords'
 import {
   applyMaterialTransferFilters,
+  buildOrderProgressMap,
   normalizeMaterialTransferInsertPayload,
   normalizeMaterialTransferUpdatePayload,
 } from './apiMaterialTransfersCalculations'
 import { isWarehouseWorkshop } from './apiMaterialTransfersTypes'
 import {
   chunkUniqueValues,
+  DEFAULT_POSTGREST_PAGE_SIZE,
   DEFAULT_QUERY_CONCURRENCY,
-  fetchAllByInChunks,
   runWithConcurrency,
 } from './chunkedQuery'
+import { readExportBatches } from './exportBatches'
 import supabase from './supabase'
 
 export {
@@ -125,6 +127,10 @@ async function attachOrderAppearance(
     }
   }
 
+  return withAppearance(rows, appearance)
+}
+
+function withAppearance(rows: MaterialTransferWithEmployee[], appearance: Map<string, { product_category: string | null, color_name: string | null }>) {
   return rows.map((row) => {
     const order = appearance.get(row.project_no.trim())
     return {
@@ -200,10 +206,12 @@ export async function getMaterialTransferById(
   return data as unknown as MaterialTransferWithEmployee
 }
 
-export async function getMaterialTransfersForExport({
+export async function readTransferRows({
   ids,
   filters,
+  signal,
 }: {
+  signal?: AbortSignal
   ids?: string[]
   filters?: MaterialTransferFilters
 }) {
@@ -214,31 +222,30 @@ export async function getMaterialTransfersForExport({
   const rows: MaterialTransferWithEmployee[] = []
 
   if (ids && ids.length > 0) {
-    const selectedRows = await fetchAllByInChunks<string, MaterialTransferWithEmployee>({
-      values: ids,
-      fetchChunkPage: async (chunk, from, to) => {
-        const { data, error } = await supabase
-          .from('material_transfers')
-          .select('*')
-          .in('id', chunk)
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true })
-          .range(from, to)
+    await readExportBatches(chunkUniqueValues(ids), async (chunk) => {
+      let query = supabase
+        .from('material_transfers')
+        .select('*')
+        .in('id', chunk)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(0, MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1)
+      if (signal)
+        query = query.abortSignal(signal)
+      const { data, error } = await query
 
-        if (error) {
-          throw handleApiError(error, '获取物料转移单导出数据失败')
-        }
+      if (error) {
+        throw handleApiError(error, '获取物料转移单导出数据失败')
+      }
 
-        return (data || []) as unknown as MaterialTransferWithEmployee[]
-      },
-    })
-
-    rows.push(...selectedRows)
+      return (data || []) as unknown as MaterialTransferWithEmployee[]
+    }, batch => rows.push(...batch), signal)
   }
   else if (filters) {
     let from = 0
 
     while (true) {
+      signal?.throwIfAborted()
       const to = from + MATERIAL_TRANSFER_OPTIONS_PAGE_SIZE - 1
       let query = supabase
         .from('material_transfers')
@@ -248,6 +255,8 @@ export async function getMaterialTransfersForExport({
         .range(from, to)
 
       query = applyMaterialTransferFilters(query, filters)
+      if (signal)
+        query = query.abortSignal(signal)
 
       const { data, error } = await query
 
@@ -267,16 +276,55 @@ export async function getMaterialTransfersForExport({
   }
 
   if (!ids || ids.length === 0) {
-    return attachOrderAppearance(rows)
+    return rows
   }
 
   const rowMap = new Map(rows.map(row => [row.id, row]))
 
-  return attachOrderAppearance(
-    ids
-      .map(id => rowMap.get(id))
-      .filter((row): row is MaterialTransferWithEmployee => Boolean(row)),
+  return ids.map(id => rowMap.get(id)).filter((row): row is MaterialTransferWithEmployee => Boolean(row))
+}
+
+type ExportParams = Parameters<typeof readTransferRows>[0]
+export async function getMaterialTransfersForExport(params: ExportParams) {
+  return attachOrderAppearance(await readTransferRows(params), params.signal)
+}
+
+export async function getMaterialTransferExportData(params: ExportParams) {
+  const { signal } = params
+  signal?.throwIfAborted()
+  const rows = await readTransferRows(params)
+  const chunks = chunkProjectNos(rows.map(row => row.project_no))
+  const appearance = new Map<string, { product_category: string | null, color_name: string | null }>()
+  const quantities = new Map<string, number>()
+  await readExportBatches(chunks, async (chunk) => {
+    let query = supabase.from('sales_orders').select('project_no, product_category, color_name, order_quantity').in('project_no', chunk)
+    if (signal)
+      query = query.abortSignal(signal)
+    const { data, error } = await query
+    if (error)
+      throw handleApiError(error, '获取订单表面处理、颜色和数量失败')
+    return data ?? []
+  }, (orders) => {
+    for (const order of orders) {
+      const key = order.project_no?.trim()
+      if (key) {
+        appearance.set(key, order)
+        quantities.set(key, Number(order.order_quantity ?? 0))
+      }
+    }
+  }, signal)
+  // 汇总 RPC 每个项目最多返回一行，避免超出 PostgREST 单次返回上限。
+  const totals = new Map<string, number>()
+  await readExportBatches(
+    chunkUniqueValues(chunks.flat(), DEFAULT_POSTGREST_PAGE_SIZE),
+    projects => getTransferTotalByProjectNos(projects, signal),
+    (batch) => {
+      for (const [key, total] of batch)
+        totals.set(key, total)
+    },
+    signal,
   )
+  return { rows: withAppearance(rows, appearance), progressMap: buildOrderProgressMap(quantities, totals) }
 }
 
 export async function getMaterialTransferQuantityStats({

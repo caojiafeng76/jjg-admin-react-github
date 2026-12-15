@@ -1,7 +1,7 @@
 import type { JintanPartsInventoryOption } from '@/services/apiJintanPartsInventory'
 import { describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx-js-style'
-import { previewBom, sourceKey } from '@/features/jintan/PartsStockOut/bomPreview'
+import { applyBomChoices, prepareBomPreview, previewBom, sourceKey } from '@/features/jintan/PartsStockOut/bomPreview'
 
 import {
   classifyFastenerCategory,
@@ -333,4 +333,23 @@ describe('凉亭清单紧固件解析与配件出库匹配引擎', () => {
     sheet.E8 = { t: 'n', v: -1 }
     expect(parseBomWorkbookObject(wb).warnings).toHaveLength(2)
   })
+})
+
+it('稀疏清单保持原行号和备注警告，重复候选按手动选择重新汇总', () => {
+  const wb = XLSX.utils.book_new()
+  const ws = XLSX.utils.aoa_to_sheet([['220U凉亭'], ['订单号：B'], ['名称', '规格', '数量', '备注'], ['十字沉头自攻螺钉', 'ST4.2*20', 2, '']])
+  ws.D250000 = { t: 's', v: '外购' }
+  ws.A100000 = { t: 's', v: '十字沉头自攻螺钉' }
+  ws.B100000 = { t: 's', v: 'ST4.2*20' }
+  ws.C100000 = { t: 'n', v: 5 }
+  XLSX.utils.book_append_sheet(wb, ws, 'B')
+  const parsed = parseBomWorkbookObject(wb)
+  expect(parsed.rawItems.map(i => i.rowNumber)).toEqual([4, 100000])
+  expect(parsed.warnings[0]).toContain('250000')
+  const prepared = prepareBomPreview(parsed, { orders: [], rules: {} }, [MOCK_INVENTORY[0], { ...MOCK_INVENTORY[0], id: 'other' }])
+  const initial = applyBomChoices(prepared, {})
+  expect(initial.groups[0].reason).toBe('多个候选，请指定')
+  expect(initial.totals).toEqual([])
+  expect(applyBomChoices(prepared, { [initial.groups[0].key]: 'other' }).totals[0]).toMatchObject({ id: 'other', quantity: 7 })
+  expect(applyBomChoices(prepared, {})).toEqual(initial)
 })

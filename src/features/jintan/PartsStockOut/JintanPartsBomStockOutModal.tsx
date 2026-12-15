@@ -2,13 +2,13 @@ import type { BomPreview } from './bomPreview'
 import type { ParsedBomWorkbookResult } from './bomStockOutMatching'
 import type { JintanPartsInventoryOption as Stock } from '@/services/apiJintanPartsInventory'
 import { Alert, App, Button, Modal, Select, Table, Upload } from 'antd'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { checkBom } from '@/services/apiJintanBom'
 import ExcelParseErrorList from '@/ui/ExcelParseErrorList'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import ImportButton from '@/ui/ImportButton'
 import { feedbackText } from '@/utils/feedbackText'
-import { previewBom, quantity, sourceKey, sourceLabel } from './bomPreview'
+import { applyBomChoices, prepareBomPreview, quantity, sourceKey, sourceLabel } from './bomPreview'
 import { formatInventoryOptionLabel, isStatisticsOnly } from './bomStockOutMatching'
 import { useConfirmBom } from './useBom'
 import { useAllJintanPartsInventoryOptions } from './useJintanPartsStockOut'
@@ -28,7 +28,9 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
   const controllerRef = useRef<AbortController | null>(null)
   const { refetch } = useAllJintanPartsInventoryOptions(false)
   const mutation = useConfirmBom()
-  const plan = draft && previewBom(draft.parsed, draft.preview, draft.stocks, choices)
+  const prepared = useMemo(() => draft && prepareBomPreview(draft.parsed, draft.preview, draft.stocks), [draft])
+  const plan = useMemo(() => prepared && applyBomChoices(prepared, choices), [prepared, choices])
+  const stockOptions = useMemo(() => draft?.stocks.map(s => ({ value: s.id, label: `${s.material} ${formatInventoryOptionLabel(s)}` })), [draft])
   const pending = plan?.groups.filter(g => g.remember) ?? []
   const review = plan?.groups.filter(g => g.remember || (edit && g.rule)) ?? []
   const invalid = plan?.totals.some(t => t.quantity > 2147483647 || t.stock.quantity - t.quantity < -2147483648)
@@ -167,7 +169,7 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
                             showSearch={{ optionFilterProp: 'label' }}
                             value={g.stock?.id}
                             disabled={mutation.isPending}
-                            options={draft.stocks.map(s => ({ value: s.id, label: `${s.material} ${formatInventoryOptionLabel(s)}` }))}
+                            options={stockOptions}
                             onChange={(id) => {
                               setChoices({ ...choices, [g.key]: id })
                               setConfirmed(false)

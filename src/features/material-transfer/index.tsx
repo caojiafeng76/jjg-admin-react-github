@@ -9,13 +9,7 @@ import { useAuth } from '@/contexts/useAuth'
 import { useAllEmployees } from '@/features/workshop/EmployeeList/useEmployees'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
-import {
-  buildOrderProgressMap,
-  getMaterialTransfersForExport,
-  getOrderQuantitiesByProjectNos,
-  getTransferTotalByProjectNos,
-
-} from '@/services/apiMaterialTransfers'
+import { getMaterialTransferExportData } from '@/services/apiMaterialTransfers'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -249,7 +243,7 @@ export default function MaterialTransferPage() {
     try {
       setIsExporting(true)
       const selectedIds = selectedRowKeys.map(key => String(key))
-      const exportRows = await getMaterialTransfersForExport(
+      const { rows: exportRows, progressMap: exportProgressMap } = await getMaterialTransferExportData(
         selectedIds.length > 0
           ? { ids: selectedIds }
           : { filters: searchFilters },
@@ -259,16 +253,6 @@ export default function MaterialTransferPage() {
         message.warning('当前没有可导出的物料转移单')
         return
       }
-
-      const exportProjectNos = collectProjectNos(exportRows)
-      const [orderQtyMap, transferTotalMap] = await Promise.all([
-        getOrderQuantitiesByProjectNos(exportProjectNos),
-        getTransferTotalByProjectNos(exportProjectNos),
-      ])
-      const exportProgressMap = buildOrderProgressMap(
-        orderQtyMap,
-        transferTotalMap,
-      )
 
       const { exportMaterialTransfersToExcel }
         = await loadMaterialTransferExcel()

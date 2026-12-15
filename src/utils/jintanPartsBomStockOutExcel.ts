@@ -321,7 +321,16 @@ export function parseBomWorkbookObject(
     }
 
     let sheetItemCount = 0
-    for (let r = columns.headerRowIndex + 1; r <= e.r; r += 1) {
+    // 远端的备注可能拉长有效范围。仅名称和备注列能触发明细或缺名称警告。
+    const candidateRows = new Set<number>()
+    for (const ref of Object.keys(worksheet)) {
+      if (ref.startsWith('!'))
+        continue
+      const { r, c } = decodeCellRef(ref)
+      if (r > columns.headerRowIndex && r <= e.r && (c === columns.nameCol || c === columns.remarksCol))
+        candidateRows.add(r)
+    }
+    for (const r of [...candidateRows].sort((a, b) => a - b)) {
       const partName = getCellText(worksheet, r, columns.nameCol)
       const remarks = columns.remarksCol !== null ? getCellText(worksheet, r, columns.remarksCol) : ''
       const purchased = remarks === '外购'

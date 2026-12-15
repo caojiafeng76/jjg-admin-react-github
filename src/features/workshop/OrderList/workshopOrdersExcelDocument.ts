@@ -4,6 +4,7 @@ import type { WorksheetSketchPlacement } from '@/utils/workshopOrderSketchXlsx'
 import dayjs from 'dayjs'
 import * as XLSX from 'xlsx-js-style'
 import { downloadWorkshopOrderSketchFile } from '@/services/apiWorkshopOrders'
+import { readExportBatches } from '@/services/exportBatches'
 import {
   applyRegisterSheetStyles,
   EXCEL_WRITE_OPTIONS,
@@ -95,7 +96,11 @@ function getMimeType(extension: string) {
 
 async function buildSketchPlacements(
   orders: WorkshopOrder[],
+  signal?: AbortSignal,
 ): Promise<WorksheetSketchPlacement[]> {
+  const paths = [...new Set(orders.map(order => order.sketch_file_path).filter((p): p is string => !!p))]
+  const files = new Map<string, ArrayBuffer>()
+  await readExportBatches(paths, async path => ({ path, data: await downloadWorkshopOrderSketchFile(path) }), ({ path, data }) => files.set(path, data), signal)
   const placements: WorksheetSketchPlacement[] = []
 
   for (let index = 0; index < orders.length; index += 1) {
@@ -113,7 +118,7 @@ async function buildSketchPlacements(
       fileName: filePath.split('/').pop() || `sketch-${index + 1}.${extension}`,
       extension,
       mimeType: getMimeType(extension),
-      data: await downloadWorkshopOrderSketchFile(filePath),
+      data: files.get(filePath)!,
     })
   }
 
@@ -122,22 +127,27 @@ async function buildSketchPlacements(
 
 async function buildQrPlacements(
   orders: WorkshopOrder[],
+  signal?: AbortSignal,
 ): Promise<WorksheetSketchPlacement[]> {
   const placements: WorksheetSketchPlacement[] = []
 
+  const images = new Map<string, ArrayBuffer>()
   for (let index = 0; index < orders.length; index += 1) {
     const order = orders[index]
+    signal?.throwIfAborted()
     if (!order.id) {
       continue
     }
 
+    if (!images.has(order.id))
+      images.set(order.id, await getWorkshopOrderQrPngData(order.id))
     placements.push({
       rowNumber: index + 3,
       columnNumber: 1,
       fileName: `order-qr-${order.id}.png`,
       extension: 'png',
       mimeType: 'image/png',
-      data: await getWorkshopOrderQrPngData(order.id),
+      data: images.get(order.id)!,
     })
   }
 
@@ -208,6 +218,7 @@ export function createWorkshopOrderWorkbookBuffer(orders: WorkshopOrder[]) {
 
 export async function exportWorkshopOrdersAsExcel(
   orders: WorkshopOrder[],
+  signal?: AbortSignal,
 ): Promise<boolean> {
   if (!orders.length) {
     return false
@@ -215,14 +226,15 @@ export async function exportWorkshopOrdersAsExcel(
 
   const workbookBuffer = createWorkshopOrderWorkbookBuffer(orders)
   const placements = [
-    ...(await buildQrPlacements(orders)),
-    ...(await buildSketchPlacements(orders)),
+    ...(await buildQrPlacements(orders, signal)),
+    ...(await buildSketchPlacements(orders, signal)),
   ]
   const outputBuffer = await embedSketchFilesIntoFirstWorksheet(
     workbookBuffer,
     placements,
   )
 
+  signal?.throwIfAborted()
   downloadExcel(
     outputBuffer,
     `车间订单_${dayjs(new Date()).format('YYYY-MM-DD')}.xlsx`,

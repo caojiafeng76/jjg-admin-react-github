@@ -1,6 +1,6 @@
 import type { BomRawFastenerItem as Item, ParsedBomWorkbookResult } from './bomStockOutMatching'
 import type { JintanPartsInventoryOption as Stock } from '@/services/apiJintanPartsInventory'
-import { isStatisticsOnly, matchBomItemToInventory, normalizeSpecification, rubberLengthMm } from './bomStockOutMatching'
+import { indexBomInventory, isStatisticsOnly, matchBomItemToInventory, normalizeSpecification, rubberLengthMm } from './bomStockOutMatching'
 
 export interface BomRule { inventoryId: string, target: string[], version: string }
 export interface BomPreview { orders: { id: string, orderNo: string, lines: Item[] }[], rules: Record<string, BomRule> }
@@ -36,15 +36,14 @@ export function statisticsGroups(items: Item[]) {
   }))
 }
 
-function purchaseSuggestion(item: Item, stocks: Stock[]) {
+function purchaseSuggestion(item: Item, { lookup }: ReturnType<typeof indexBomInventory>) {
   if (item.fastenerCategory !== 'purchased' || item.sheetCategory !== '220U')
     return
-  const options = stocks.filter(s => s.part_category === '220U' && s.item_type === 'A')
   let matches: Stock[] = []
   if (item.partName === '衬套' && normalizeSpecification(item.specification) === 'φ8*16*10')
-    matches = options.filter(s => s.part_name === '衬套' && normalizeSpecification(s.specification) === 'φ8*10*16' && s.color === item.colorText)
+    matches = lookup('exact', '220U', '衬套', 'φ8*10*16', item.colorText).filter(s => s.item_type === 'A')
   if (item.partName === '转轴轴套' && ['白色', '白'].includes(item.colorText))
-    matches = options.filter(s => s.part_name === '220U转轴固定轴套' && ['白色', '白'].includes(s.color))
+    matches = lookup('whiteSleeve')
   return matches.length === 1 ? matches[0] : undefined
 }
 
@@ -61,15 +60,20 @@ function differences(old: Item[], next: Item[]) {
   })
 }
 
-export function previewBom(parsed: ParsedBomWorkbookResult, preview: BomPreview, stocks: Stock[], choices: Record<string, string> = {}) {
+export function prepareBomPreview(parsed: ParsedBomWorkbookResult, preview: BomPreview, stocks: Stock[]) {
   const notices: string[] = []
   const items: Item[] = []
+  const previousOrders = new Map<string, BomPreview['orders'][number]>()
+  for (const order of preview.orders) {
+    if (!previousOrders.has(order.orderNo))
+      previousOrders.set(order.orderNo, order)
+  }
   const byOrder = group(parsed.rawItems, i => i.orderNo)
   for (const [orderNo, rows] of byOrder) {
     const sheets = [...group(rows, i => i.sheetName).values()]
-    const previous = preview.orders.find(o => o.orderNo === orderNo)
+    const previous = previousOrders.get(orderNo)
     const base = previous?.lines ?? sheets[0]
-    const diff = sheets.flatMap(lines => differences(base, lines))
+    const diff = (previous ? sheets : sheets.slice(1)).flatMap(lines => differences(base, lines))
     if (previous || diff.length || sheets.length > 1) {
       const reason = diff.length ? `用量变化，暂不出库（${diff.join('、')}）` : previous ? '已出库，已排除' : '重复工作表仅计一次'
       notices.push(`${orderNo + (previous ? ` · 批次 ${previous.id.slice(0, 8)}` : '')} · ${reason}`)
@@ -77,7 +81,8 @@ export function previewBom(parsed: ParsedBomWorkbookResult, preview: BomPreview,
     if (!previous && !diff.length)
       items.push(...base)
   }
-  const inventory = new Map(stocks.map(s => [s.id, s]))
+  const index = indexBomInventory(stocks)
+  const { inventory } = index
   const counted = items.filter(isStatisticsOnly)
   const outgoing = items.filter(i => !isStatisticsOnly(i))
   const groups = [...group(outgoing, sourceKey)].map(([key, rows]) => {
@@ -86,16 +91,12 @@ export function previewBom(parsed: ParsedBomWorkbookResult, preview: BomPreview,
     const old = rule && inventory.get(rule.inventoryId)
     const valid = old && JSON.stringify(snapshot(old)) === JSON.stringify(rule.target)
     const category = item.sheetCategory!
-    const candidate = matchBomItemToInventory(item, category, stocks)
-    const exact = stocks.filter(s => s.part_category === category && s.part_name === item.partName && normalizeSpecification(s.specification) === normalizeSpecification(item.specification) && s.color === item.colorText && (!item.material || item.material.toUpperCase() === s.material.toUpperCase()))
+    const candidate = matchBomItemToInventory(item, category, index)
+    const exact = index.lookup('exact', category, item.partName, normalizeSpecification(item.specification), item.colorText).filter(s => !item.material || item.material.toUpperCase() === s.material.toUpperCase())
     const manual = item.fastenerCategory === 'purchased' && item.partName === '转轴轴套' && ['黑色', '黑'].includes(item.colorText)
     const automatic = valid ? old : (!manual && !rule && exact.length === 1 ? exact[0] : undefined)
-    const alias = purchaseSuggestion(item, stocks)
+    const alias = purchaseSuggestion(item, index)
     const suggested = manual || exact.length > 1 ? undefined : inventory.get(candidate.inventoryId ?? '') ?? alias
-    const chosen = choices[key] ?? automatic?.id ?? suggested?.id
-    const stock = inventory.get(chosen ?? '')
-    const remember = !automatic || automatic.id !== stock?.id
-    const conflict = stock && item.material && item.material.toUpperCase().replace(/[黑白]$/, '') !== stock.material.toUpperCase()
     let reason = candidate.reason
     if (exact.length > 1)
       reason = '多个候选，请指定'
@@ -105,6 +106,17 @@ export function previewBom(parsed: ParsedBomWorkbookResult, preview: BomPreview,
       reason = '历史对应规格或名称，请核实'
     if (manual)
       reason = '黑色轴套请手动指定库存，核实颜色及材质'
+    return { key, item, rows, rule, automatic, suggested, reason }
+  })
+  return { inventory, groups, notices, items, counted, statistics: statisticsGroups(counted), countedTotal: quantity(counted), stockTotal: quantity(outgoing), orders: new Set(items.map(i => i.orderNo)).size, total: quantity(items) }
+}
+
+export function applyBomChoices(prepared: ReturnType<typeof prepareBomPreview>, choices: Record<string, string>) {
+  const { inventory, counted, groups: sources, ...summary } = prepared
+  const groups = sources.map(({ key, item, rows, rule, automatic, suggested, reason }) => {
+    const stock = inventory.get(choices[key] ?? automatic?.id ?? suggested?.id ?? '')
+    const remember = !automatic || automatic.id !== stock?.id
+    const conflict = stock && item.material && item.material.toUpperCase().replace(/[黑白]$/, '') !== stock.material.toUpperCase()
     if (conflict)
       reason = `材质不同，请核实 ${item.material} → ${stock.material}`
     return { key, item, rows, rule, stock, remember, reason }
@@ -112,5 +124,9 @@ export function previewBom(parsed: ParsedBomWorkbookResult, preview: BomPreview,
   const matched = groups.flatMap(g => g.stock ? g.rows.map(item => ({ item, key: g.key, inventoryId: g.stock!.id, target: snapshot(g.stock!), version: g.rule?.version ?? null, remember: g.remember })) : [])
   const totals = [...group(matched, i => i.inventoryId)].map(([id, entries]) => ({ id, stock: inventory.get(id)!, quantity: quantity(entries.map(e => e.item)), items: entries.map(e => e.item) }))
   const lines: BomLine[] = [...matched, ...counted.map(item => ({ item, key: sourceKey(item), inventoryId: null, target: [], remember: false, version: null }))]
-  return { notices, items, groups, lines, totals, statistics: statisticsGroups(counted), countedTotal: quantity(counted), stockTotal: quantity(outgoing), orders: new Set(items.map(i => i.orderNo)).size, total: quantity(items) }
+  return { ...summary, groups, lines, totals }
+}
+
+export function previewBom(parsed: ParsedBomWorkbookResult, preview: BomPreview, stocks: Stock[], choices: Record<string, string> = {}) {
+  return applyBomChoices(prepareBomPreview(parsed, preview, stocks), choices)
 }

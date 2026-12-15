@@ -199,27 +199,55 @@ function extractRivetDiameter(partName: string, specification: string): string |
   return specMatch?.[1] ?? null
 }
 
+type Stock = JintanPartsInventoryOption
+export function indexBomInventory(stocks: readonly Stock[]) {
+  const buckets = new Map<string, Stock[]>()
+  const specs = new Map<Stock, string>()
+  const inventory = new Map<string, Stock>()
+  function add(stock: Stock, ...parts: string[]) {
+    const key = JSON.stringify(parts)
+    const bucket = buckets.get(key)
+    if (bucket)
+      bucket.push(stock)
+    else
+      buckets.set(key, [stock])
+  }
+  for (const stock of stocks) {
+    const { part_category: category, part_name: name, color } = stock
+    const spec = normalizeSpecification(stock.specification)
+    inventory.set(stock.id, stock)
+    specs.set(stock, spec)
+    add(stock, 'exact', category, name, spec, color)
+    add(stock, 'name', category, name.trim(), spec)
+    // 两种规格共用原始库存顺序，不能先拼接 M 再拼接 ST。
+    for (const variant of getSpecificationVariants(spec))
+      add(stock, 'mapped', category, normalizePartName(name), variant)
+    if (['抽芯铆钉', '拉铆钉'].includes(name.trim())) {
+      const diameter = extractRivetDiameter('', spec)
+      if (diameter)
+        add(stock, 'rivet', category, diameter)
+    }
+    if (category === '220U' && stock.item_type === 'A' && name === '220U转轴固定轴套' && ['白色', '白'].includes(color))
+      add(stock, 'whiteSleeve')
+  }
+  return { inventory, specs, lookup: (...parts: string[]) => buckets.get(JSON.stringify(parts)) ?? [] }
+}
+type InventoryIndex = ReturnType<typeof indexBomInventory>
+
 function findMatchingCandidatesInCategory(
   item: BomRawFastenerItem,
   category: JintanPartCategory,
-  inventoryOptions: readonly JintanPartsInventoryOption[],
+  index: InventoryIndex,
   intent: ColorIntent,
 ): { candidates: JintanPartsInventoryOption[], status: 'exact' | 'mapped', reason: string } | null {
-  const scoped = inventoryOptions.filter(option => option.part_category === category)
-  if (scoped.length === 0)
-    return null
-
+  const { lookup, specs } = index
   const rawTrimmedName = item.partName.trim()
   const normName = normalizePartName(rawTrimmedName)
   const normSpec = normalizeSpecification(item.specification)
 
   // 1. 严格精确匹配（名称、归一化规格、颜色完全吻合）
   const exactHits = filterByPreferredItemTypeAndColor(
-    scoped.filter(
-      option =>
-        option.part_name.trim() === rawTrimmedName
-        && normalizeSpecification(option.specification) === normSpec,
-    ),
+    lookup('name', category, rawTrimmedName, normSpec),
     intent,
   )
   if (exactHits.length > 0) {
@@ -230,20 +258,15 @@ function findMatchingCandidatesInCategory(
   }
 
   // 2. 兼容「螺丝 -> 螺钉」、规格前缀（ST <-> M）、材质拆色
-  const specVariants = getSpecificationVariants(normSpec)
   const mappedPrefixHits = filterByPreferredItemTypeAndColor(
-    scoped.filter((option) => {
-      const optionName = normalizePartName(option.part_name)
-      const optionSpec = normalizeSpecification(option.specification)
-      return optionName === normName && specVariants.includes(optionSpec)
-    }),
+    lookup('mapped', category, normName, normSpec),
     intent,
   )
   if (mappedPrefixHits.length > 0) {
     const notes: string[] = []
     if (rawTrimmedName !== normName)
       notes.push('后缀「螺丝→螺钉」')
-    if (mappedPrefixHits.some(option => normalizeSpecification(option.specification) !== normSpec))
+    if (mappedPrefixHits.some(option => specs.get(option) !== normSpec))
       notes.push(`规格前缀兼容（${item.specification || '-'} → ${mappedPrefixHits[0].specification || '-'}）`)
     if (!item.colorText && intent.displayLabel)
       notes.push(`材质拆色「${intent.displayLabel}」`)
@@ -257,11 +280,7 @@ function findMatchingCandidatesInCategory(
   // 3. 已知别名：「内六角平头螺钉」 -> 「内六角沉头螺钉」
   if (normName === '内六角平头螺钉') {
     const countersunkHits = filterByPreferredItemTypeAndColor(
-      scoped.filter((option) => {
-        const optionName = normalizePartName(option.part_name)
-        const optionSpec = normalizeSpecification(option.specification)
-        return optionName === '内六角沉头螺钉' && specVariants.includes(optionSpec)
-      }),
+      lookup('mapped', category, '内六角沉头螺钉', normSpec),
       intent,
     )
     if (countersunkHits.length > 0) {
@@ -277,14 +296,8 @@ function findMatchingCandidatesInCategory(
   if (item.fastenerCategory === 'rivet') {
     const diameter = extractRivetDiameter(rawTrimmedName, item.specification)
     if (diameter) {
-      const diameterRegex = new RegExp(`^m?${diameter.replace('.', '\\.')}(?:mm|\\*.*)?$`, 'i')
       const rivetHits = filterByPreferredItemTypeAndColor(
-        scoped.filter((option) => {
-          const optionName = option.part_name.trim()
-          const optionSpec = normalizeSpecification(option.specification)
-          return (optionName === '拉铆钉' || optionName === '抽芯铆钉')
-            && diameterRegex.test(optionSpec)
-        }),
+        lookup('rivet', category, diameter),
         intent,
       )
       if (rivetHits.length > 0) {
@@ -303,8 +316,9 @@ function findMatchingCandidatesInCategory(
 export function matchBomItemToInventory(
   item: BomRawFastenerItem,
   targetCategory: JintanPartCategory,
-  inventoryOptions: readonly JintanPartsInventoryOption[],
+  inventoryOptions: readonly JintanPartsInventoryOption[] | InventoryIndex,
 ): MatchResult {
+  const index = 'lookup' in inventoryOptions ? inventoryOptions : indexBomInventory(inventoryOptions)
   const intent = extractColorIntent(item.colorText, item.material)
   const categoriesToTry: JintanPartCategory[] = targetCategory === '通用'
     ? ['通用']
@@ -312,7 +326,7 @@ export function matchBomItemToInventory(
 
   for (let i = 0; i < categoriesToTry.length; i += 1) {
     const category = categoriesToTry[i]
-    const matched = findMatchingCandidatesInCategory(item, category, inventoryOptions, intent)
+    const matched = findMatchingCandidatesInCategory(item, category, index, intent)
     if (!matched)
       continue
 

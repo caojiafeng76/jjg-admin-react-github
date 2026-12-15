@@ -2,7 +2,8 @@ import type { ProductionOrderDataCategory } from './apiProductionOrderItems'
 import dayjs from 'dayjs'
 import { handleApiError } from '@/utils/errorHandler'
 import { roundDecimal } from '@/utils/numberPrecision'
-import { fetchAllByInChunks } from './chunkedQuery'
+import { chunkUniqueValues } from './chunkedQuery'
+import { readExportBatches } from './exportBatches'
 import supabase from './supabase'
 
 export interface ProductionDailyReportFilters {
@@ -216,38 +217,33 @@ async function getProjectWeightMap(
   signal?: AbortSignal,
 ) {
   const weightMap = new Map<string, number>()
-  const rows = await fetchAllByInChunks<string, SalesOrderWeightRow>({
-    values: projectNos,
-    chunkSize: PROJECT_WEIGHT_CHUNK_SIZE,
-    fetchChunkPage: async (chunk, from, to) => {
-      let query = supabase
-        .from('sales_orders')
-        .select('project_no, weight_per_meter_kg')
-        .in('project_no', chunk)
-        .order('id', { ascending: true })
-        .range(from, to)
+  await readExportBatches(chunkUniqueValues(projectNos, PROJECT_WEIGHT_CHUNK_SIZE), async (chunk) => {
+    let query = supabase
+      .from('sales_orders')
+      .select('project_no, weight_per_meter_kg')
+      .in('project_no', chunk)
+      .order('id', { ascending: true })
+      .range(0, PROJECT_WEIGHT_CHUNK_SIZE - 1) // 项目号有唯一索引，每个项目最多一条订单
 
-      if (signal) {
-        query = query.abortSignal(signal)
-      }
-
-      const { data, error } = await query
-
-      if (error) {
-        throw handleApiError(error, '获取项目比重失败')
-      }
-
-      return (data || []) as SalesOrderWeightRow[]
-    },
-  })
-
-  for (const item of rows) {
-    const projectNo = item.project_no?.trim()
-    if (projectNo) {
-      weightMap.set(projectNo, Number(item.weight_per_meter_kg || 0))
+    if (signal) {
+      query = query.abortSignal(signal)
     }
-  }
 
+    const { data, error } = await query
+
+    if (error) {
+      throw handleApiError(error, '获取项目比重失败')
+    }
+
+    return (data || []) as SalesOrderWeightRow[]
+  }, (rows) => {
+    for (const item of rows) {
+      const projectNo = item.project_no?.trim()
+      if (projectNo) {
+        weightMap.set(projectNo, Number(item.weight_per_meter_kg || 0))
+      }
+    }
+  }, signal)
   return weightMap
 }
 
@@ -395,12 +391,13 @@ export async function getProductionDailyReportForExportChunked(
     signal?: AbortSignal
   },
 ): Promise<ProductionDailyReportResult> {
-  const pageSize
-    = options?.pageSize ?? PRODUCTION_DAILY_REPORT_CHUNKED_EXPORT_PAGE_SIZE
+  const pageSize = Math.min(1000, Math.max(1, Math.floor(options?.pageSize || PRODUCTION_DAILY_REPORT_CHUNKED_EXPORT_PAGE_SIZE)))
+  options?.signal?.throwIfAborted()
   const firstPage = await getProductionDailyReportPage(filters, 1, pageSize, {
     withCount: true,
     signal: options?.signal,
   })
+  options?.signal?.throwIfAborted()
   const total = firstPage.total
   const items: ProductionDailyReportItemRow[] = [...firstPage.items]
 
@@ -413,18 +410,19 @@ export async function getProductionDailyReportForExportChunked(
 
   const totalPages = Math.ceil(total / pageSize)
 
-  for (let page = 2; page <= totalPages; page += 1) {
-    const pageResult = await getProductionDailyReportPage(
-      filters,
-      page,
-      pageSize,
-      { withCount: false, signal: options?.signal },
-    )
+  const remainingPages = Array.from({ length: totalPages - 1 }, (_, i) => i + 2)
+  await readExportBatches(
+    remainingPages,
+    page => getProductionDailyReportPage(filters, page, pageSize, { withCount: false, signal: options?.signal }),
+    (pageResult) => {
+      items.push(...pageResult.items)
+      options?.onProgress?.({ loaded: Math.min(items.length, total), total })
+    },
+    options?.signal,
+  )
 
-    items.push(...pageResult.items)
-    options?.onProgress?.({ loaded: Math.min(items.length, total), total })
-  }
-
+  if (items.length !== total || new Set(items.map(item => item.id)).size !== total)
+    throw new Error('日报数据已变化，请刷新后重新导出')
   const { rows, operations } = await buildProductionDailyReportRows(
     items,
     options?.signal,
