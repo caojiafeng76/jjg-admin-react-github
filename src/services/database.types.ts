@@ -4691,6 +4691,11 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      delete_syney_report_items: {
+        Args: { p_ids: number[]; p_no: string }
+        Returns: undefined
+      }
+      delete_syney_reports: { Args: { p_nos: string[] }; Returns: undefined }
       ensure_tooling_inventory_row: {
         Args: {
           snapshot_material: string
@@ -5182,6 +5187,10 @@ export type Database = {
       update_syney_po_items: {
         Args: { p_ids: number[]; p_values: Json }
         Returns: number
+      }
+      update_syney_report_item_spec: {
+        Args: { p_id: number; p_no: string; p_param_spec: string }
+        Returns: undefined
       }
       upsert_extrusion_production: {
         Args: { p_header: Json; p_items: Json }

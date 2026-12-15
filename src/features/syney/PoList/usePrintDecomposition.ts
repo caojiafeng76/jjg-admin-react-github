@@ -1,3 +1,4 @@
+import type { DecompositionReview, Direction } from '@utils/syneyDecomposition'
 import type { SyneySafePartSetting } from '@/services/apiSyneySafePartSettings'
 import { App } from 'antd'
 import { useState } from 'react'
@@ -19,6 +20,11 @@ export function usePrintDecomposition(
   const { fetchSelectedPos } = useFetchSelectedPos()
   const { message: messageApi } = App.useApp()
   const [isPrinting, setIsPrinting] = useState(false)
+
+  const [review, setReview] = useState<{ items: DecompositionReview[], resolve: (answers: Map<string, Direction> | null) => void } | null>(null)
+  function reviewDirections(items: DecompositionReview[]) {
+    return new Promise<Map<string, Direction> | null>(resolve => setReview({ items, resolve }))
+  }
 
   function preloadPDF() {
     void loadDecompositionPdfDocument()
@@ -54,7 +60,8 @@ export function usePrintDecomposition(
       }
 
       const { generateDecompositionPDF } = await loadDecompositionPdfDocument()
-      await generateDecompositionPDF(selectedPosList, safePartSettings)
+      if (!await generateDecompositionPDF(selectedPosList, safePartSettings, reviewDirections))
+        return false
       messageApi.success('分解单已生成')
       return true
     }
@@ -66,11 +73,13 @@ export function usePrintDecomposition(
       return false
     }
     finally {
+      setReview(null)
       setIsPrinting(false)
     }
   }
 
   return {
+    review,
     printDecomposition,
     preloadPDF,
     isPrinting,

@@ -328,6 +328,7 @@ describe('Phase 2 regressions', { timeout: 20_000 }, () => {
 
     expect(await screen.findByText('操作失败')).toBeInTheDocument()
     expect(screen.getByText('对账单明细更新失败：请稍后重试')).toBeInTheDocument()
+    expect(mocks.updateSyneyStoreReport.mock.calls[0][0]).toEqual({ reportNo: 'K-1', id: 21, paramSpec: '1525*580' })
     expect(screen.getByLabelText('参数规格')).toHaveValue('1525*580')
 
     rendered.unmount()

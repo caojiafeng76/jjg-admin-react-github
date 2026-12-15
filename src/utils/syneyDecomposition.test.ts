@@ -41,11 +41,11 @@ describe('buildDecompositionCells', () => {
       settings,
     )
 
-    expect(cells.frontPlate).toEqual({ spec: '1060*446', qty: 2 })
-    expect(cells.upperMiddle).toEqual({ spec: '1575*550', qty: 1 })
-    expect(cells.lowerMiddle).toEqual({ spec: '1575*549', qty: 1 })
-    expect(cells.rearUpper).toEqual({ spec: '1575*360', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1575*504', qty: 1 })
+    expect(cells.frontPlate).toEqual([{ spec: '1060*446', qty: 2 }])
+    expect(cells.upperMiddle).toEqual([{ spec: '1575*550', qty: 1 }])
+    expect(cells.lowerMiddle).toEqual([{ spec: '1575*549', qty: 1 }])
+    expect(cells.rearUpper).toEqual([{ spec: '1575*360', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1575*504', qty: 1 }])
   })
 
   it('does not treat rear plate position text as the lower head marker', () => {
@@ -66,8 +66,8 @@ describe('buildDecompositionCells', () => {
       }),
     ])
 
-    expect(cells.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1525*612', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1525*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1525*612', qty: 1 }])
   })
 
   it('uses rear plate remark direction before a broad configured rear role', () => {
@@ -91,8 +91,8 @@ describe('buildDecompositionCells', () => {
       [{ part_no: 'XN2808AF', decomposition_role: 'rear_lower' }],
     )
 
-    expect(cells.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1525*612', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1525*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1525*612', qty: 1 }])
   })
 
   it('uses rear plate remark direction before a configured rear role for new part numbers', () => {
@@ -116,8 +116,8 @@ describe('buildDecompositionCells', () => {
       [{ part_no: 'XN3024ZZ', decomposition_role: 'rear_upper' }],
     )
 
-    expect(cells.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1525*540', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1525*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1525*540', qty: 1 }])
   })
 
   it('splits a configured single rear plate with Qty 2 into upper and lower 1+1', () => {
@@ -134,8 +134,8 @@ describe('buildDecompositionCells', () => {
       [{ part_no: 'XN3024ZZ', decomposition_role: 'rear_upper' }],
     )
 
-    expect(cells.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1525*540', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1525*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1525*540', qty: 1 }])
   })
 
   it('splits a configured single rear plate without PartName into upper and lower 1+1', () => {
@@ -151,8 +151,8 @@ describe('buildDecompositionCells', () => {
       [{ part_no: 'XN3024ZZ', decomposition_role: 'rear_upper' }],
     )
 
-    expect(cells.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1525*540', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1525*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1525*540', qty: 1 }])
   })
 
   it('splits a single BX rear plate with Qty 2 into upper and lower 1+1', () => {
@@ -165,8 +165,8 @@ describe('buildDecompositionCells', () => {
       }),
     ])
 
-    expect(cells.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1525*540', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1525*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1525*540', qty: 1 }])
   })
 
   it('routes FN rear plates by remark direction like AF', () => {
@@ -185,8 +185,8 @@ describe('buildDecompositionCells', () => {
       }),
     ])
 
-    expect(cells.rearUpper).toEqual({ spec: '1244*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1244*540', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1244*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1244*540', qty: 1 }])
   })
 
   it('splits a single DA middle plate into upper and lower 1+1', () => {
@@ -199,8 +199,8 @@ describe('buildDecompositionCells', () => {
       }),
     ])
 
-    expect(cells.upperMiddle).toEqual({ spec: '1244*550', qty: 1 })
-    expect(cells.lowerMiddle).toEqual({ spec: '1244*550', qty: 1 })
+    expect(cells.upperMiddle).toEqual([{ spec: '1244*550', qty: 1 }])
+    expect(cells.lowerMiddle).toEqual([{ spec: '1244*550', qty: 1 }])
   })
 
   it('splits a single DA middle plate with Qty 2 into 1+1', () => {
@@ -213,8 +213,8 @@ describe('buildDecompositionCells', () => {
       }),
     ])
 
-    expect(cells.upperMiddle).toEqual({ spec: '1244*550', qty: 1 })
-    expect(cells.lowerMiddle).toEqual({ spec: '1244*550', qty: 1 })
+    expect(cells.upperMiddle).toEqual([{ spec: '1244*550', qty: 1 }])
+    expect(cells.lowerMiddle).toEqual([{ spec: '1244*550', qty: 1 }])
   })
 
   it('routes DA middle plates by remark direction when flagged', () => {
@@ -233,8 +233,8 @@ describe('buildDecompositionCells', () => {
       }),
     ])
 
-    expect(cells.upperMiddle).toEqual({ spec: '1244*550', qty: 1 })
-    expect(cells.lowerMiddle).toEqual({ spec: '1244*550', qty: 1 })
+    expect(cells.upperMiddle).toEqual([{ spec: '1244*550', qty: 1 }])
+    expect(cells.lowerMiddle).toEqual([{ spec: '1244*550', qty: 1 }])
   })
 
   it('splits an unflagged single FN rear plate into upper and lower 1+1', () => {
@@ -247,8 +247,8 @@ describe('buildDecompositionCells', () => {
       }),
     ])
 
-    expect(cells.rearUpper).toEqual({ spec: '1244*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1244*540', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1244*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1244*540', qty: 1 }])
   })
 
   it('routes configured cross frame parts into the cross frame cell', () => {
@@ -264,7 +264,7 @@ describe('buildDecompositionCells', () => {
       settings,
     )
 
-    expect(cells.crossFrame).toEqual({ spec: 'L=1260', qty: 2 })
+    expect(cells.crossFrame).toEqual([{ spec: 'L=1260', qty: 2 }])
   })
 
   it('keeps legacy cross frame prefixes mapped without settings', () => {
@@ -273,7 +273,7 @@ describe('buildDecompositionCells', () => {
       item({ PartNo: 'XN2838CP1', ParamSpec: 'L=900', Qty: 2 }),
     ])
 
-    expect(cells.crossFrame).toEqual({ spec: 'L=900', qty: 3 })
+    expect(cells.crossFrame).toEqual([{ spec: 'L=900', qty: 3 }])
   })
 
   it('routes configured side_frame parts into upper and lower side frame cells', () => {
@@ -295,8 +295,8 @@ describe('buildDecompositionCells', () => {
       [{ part_no: 'XN3024CF', decomposition_role: 'side_frame' }],
     )
 
-    expect(cells.sideFrameUpper).toEqual({ spec: 'L=1420', qty: 1 })
-    expect(cells.sideFrameLower).toEqual({ spec: 'L=1680', qty: 2 })
+    expect(cells.sideFrameUpper).toEqual([{ spec: 'L=1420', qty: 1 }])
+    expect(cells.sideFrameLower).toEqual([{ spec: 'L=1680', qty: 2 }])
   })
 
   it('falls back to alternating legacy side frames when settings lack a side_frame role', () => {
@@ -308,8 +308,8 @@ describe('buildDecompositionCells', () => {
       [{ part_no: 'XN2808ED', decomposition_role: null }],
     )
 
-    expect(cells.sideFrameUpper).toEqual({ spec: 'L=1100', qty: 1 })
-    expect(cells.sideFrameLower).toEqual({ spec: 'L=1200', qty: 1 })
+    expect(cells.sideFrameUpper).toEqual([{ spec: 'L=1100', qty: 1 }])
+    expect(cells.sideFrameLower).toEqual([{ spec: 'L=1200', qty: 1 }])
   })
 
   it('skips Qty <= 0 without phantom 1+1, splits Qty > 2 evenly, fills empty half-slot, and distributes >= 3 items without dropping', () => {
@@ -322,28 +322,42 @@ describe('buildDecompositionCells', () => {
     const splitFive = buildDecompositionCells([
       item({ PartNo: 'XN2808AF1', ParamSpec: '1525*540', Qty: 5 }),
     ])
-    expect(splitFive.rearUpper).toEqual({ spec: '1525*540', qty: 3 })
-    expect(splitFive.rearLower).toEqual({ spec: '1525*540', qty: 2 })
+    expect(splitFive.rearUpper).toEqual([{ spec: '1525*540', qty: 3 }])
+    expect(splitFive.rearLower).toEqual([{ spec: '1525*540', qty: 2 }])
 
     const fillEmptyLower = buildDecompositionCells([
       item({ PartNo: 'XN2808AF1', ParamSpec: '1525*540', Qty: 1, Remark: '上头部' }),
       item({ PartNo: 'XN2808AF2', ParamSpec: '1525*600', Qty: 2, Remark: '后板' }),
     ])
-    expect(fillEmptyLower.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
-    expect(fillEmptyLower.rearLower).toEqual({ spec: '1525*600', qty: 2 })
+    expect(fillEmptyLower.rearUpper).toEqual([{ spec: '1525*540', qty: 1 }])
+    expect(fillEmptyLower.rearLower).toEqual([{ spec: '1525*600', qty: 2 }])
 
     const threeUnassigned = buildDecompositionCells([
       item({ PartNo: 'XN2808AF1', ParamSpec: '1525*540', Qty: 1 }),
       item({ PartNo: 'XN2808AF2', ParamSpec: '1525*540', Qty: 1 }),
       item({ PartNo: 'XN2808AF3', ParamSpec: '1525*540', Qty: 2 }),
     ])
-    expect(threeUnassigned.rearUpper).toEqual({ spec: '1525*540', qty: 3 })
-    expect(threeUnassigned.rearLower).toEqual({ spec: '1525*540', qty: 1 })
+    expect(threeUnassigned.rearUpper).toEqual([{ spec: '1525*540', qty: 3 }])
+    expect(threeUnassigned.rearLower).toEqual([{ spec: '1525*540', qty: 1 }])
 
     const sideFrameZeroFirst = buildDecompositionCells([
       item({ PartNo: 'XN2808ED1', ParamSpec: '', Qty: 0 }),
       item({ PartNo: 'XN2808ED1', ParamSpec: 'L=1300', Qty: 2 }),
     ])
-    expect(sideFrameZeroFirst.sideFrameUpper).toEqual({ spec: 'L=1300', qty: 2 })
+    expect(sideFrameZeroFirst.sideFrameUpper).toEqual([{ spec: 'L=1300', qty: 2 }])
   })
+})
+
+it('同侧不同规格分别累加，按首次出现排序', () => {
+  const group = buildDecompositionCells(['L=100', 'L=120', 'L=100'].map(ParamSpec => item({ PartNo: 'XN2808ED', Remark: '上头部', Qty: 2, ParamSpec })))
+  expect(group.sideFrameUpper).toEqual([{ spec: 'L=100', qty: 4 }, { spec: 'L=120', qty: 2 }])
+})
+it('加长板先看明确方向，再看配置，冲突或无配置时等待人工选择', () => {
+  const rule = [{ part_no: 'XN3024X', decomposition_role: 'extension_upper' }]
+  const base = item({ PartNo: 'XN3024X997', Qty: 3, ParamSpec: '1525*500' })
+  const unresolved: import('./syneyDecomposition').DecompositionReview[] = []
+  const group = buildDecompositionCells([base, { ...base, Remark: '下部' }, { ...base, Remark: '上头部 下头部' }, { ...base, PartNo: 'XN2808AL1' }], rule, { unresolved })
+  expect(group.extensionUpper).toEqual([{ spec: '1525*500', qty: 3 }])
+  expect(group.extensionLower).toEqual(group.extensionUpper)
+  expect(unresolved).toHaveLength(2)
 })

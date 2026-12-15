@@ -9,8 +9,8 @@ export function useUpdateDetail() {
   const { mutateAsync: updateItem, isPending: isUpdating } = useMutationWithInvalidation({
     mutationFn: updateSyneyStoreReport,
     invalidateQueries: reportNo
-      ? [syneyKeys.report.detail(reportNo), syneyKeys.spec.all]
-      : [syneyKeys.report.details(), syneyKeys.spec.all],
+      ? [syneyKeys.report.detail(reportNo), syneyKeys.report.selections(), syneyKeys.spec.all]
+      : [syneyKeys.report.details(), syneyKeys.report.selections(), syneyKeys.spec.all],
   })
 
   return {

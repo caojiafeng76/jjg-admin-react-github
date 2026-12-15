@@ -36,6 +36,7 @@ import { feedbackText } from '@/utils/feedbackText'
 import { sumScaled } from '@/utils/numberPrecision'
 import { jsonToArray } from '@/utils/syney'
 import { syneyKeys } from '../queryKeys'
+import { REPORT_STATUS_LABELS } from '../statusTones'
 import TableSelectionProvider from '../TableSelectionProvider'
 import { useTableSelection } from '../useTableSelection'
 import ConfirmButton from './ConfirmButton'
@@ -137,7 +138,13 @@ function ReportListContent() {
     }
     const selectedCount = tableSelectedKeys.length
     try {
-      await deleteReport(tableSelectedKeys.map(String))
+      const nos = tableSelectedKeys.map(String)
+      const blocked = (reports ?? []).filter(r => nos.includes(r.No) && REPORT_STATUS_LABELS[r.Status ?? ''] === '已校对')
+      if (blocked.length) {
+        messageApi.warning(`请先将以下对账单标记为未校对：${blocked.map(r => r.No).join('、')}`)
+        return
+      }
+      await deleteReport(nos)
       messageApi.success(feedbackText.deleted('对账单', selectedCount))
       setTableSelectedKeys([])
     }

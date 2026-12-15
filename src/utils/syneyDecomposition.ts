@@ -26,6 +26,31 @@ export interface DecompositionCells {
 }
 
 type CellKey = keyof DecompositionCells
+type AssignedCells = Partial<Record<CellKey, { item: ISyneyItem, qty: number }[]>>
+type Groups = Partial<Record<CellKey, DecompositionCell[]>>
+export type Direction = 'up' | 'down'
+export interface DecompositionReview {
+  key: string
+  no: string
+  soNo: string
+  item: ISyneyItem
+}
+interface Options {
+  directions?: ReadonlyMap<string, Direction>
+  unresolved?: DecompositionReview[]
+  missing?: DecompositionReview[]
+  order?: { id: number, No: string | null, SONo: string | null }
+}
+export function expandDecomposition(groups: Groups): DecompositionCells[] {
+  const rows: DecompositionCells[] = [{}]
+  for (const key of Object.keys(groups) as CellKey[]) {
+    groups[key]?.forEach((cell, i) => {
+      const row = rows[i] ??= {}
+      row[key] = cell
+    })
+  }
+  return rows
+}
 
 const ROLE_TO_CELL_KEY: Partial<Record<DecompositionRole, CellKey>> = {
   front_plate: 'frontPlate',
@@ -59,12 +84,7 @@ function getConfiguredCellKey(rule: SyneySafePartRule | null) {
   return role ? ROLE_TO_CELL_KEY[role] : undefined
 }
 
-function getLegacyCellKey(
-  partNo: string,
-  remark: string,
-  isUp: boolean,
-  isDown: boolean,
-): CellKey | undefined {
+function getLegacyCellKey(partNo: string): CellKey | undefined {
   if (startsWithAny(partNo, ['XN2808EB', 'XN3024BR'])) {
     return 'frontPlate'
   }
@@ -91,20 +111,6 @@ function getLegacyCellKey(
     ])
   ) {
     return 'lowerMiddle'
-  }
-
-  if (
-    (partNo.startsWith('XN2808AL') && remark.includes('上头部'))
-    || (partNo.startsWith('XN3024X997') && (isUp || !isDown))
-  ) {
-    return 'extensionUpper'
-  }
-
-  if (
-    (partNo.startsWith('XN2808AL') && remark.includes('下头部'))
-    || (partNo.startsWith('XN3024X997') && isDown)
-  ) {
-    return 'extensionLower'
   }
 
   if (startsWithAny(partNo, ['XN2808EC', 'XN2838CP'])) {
@@ -146,25 +152,31 @@ function isRearCellKey(key: CellKey): key is 'rearUpper' | 'rearLower' {
 }
 
 function addCell(
-  cells: DecompositionCells,
+  cells: AssignedCells,
   key: CellKey,
   item: ISyneyItem,
   qtyOverride?: number,
 ) {
-  const spec = item.ParamSpec || ''
-  const qty = qtyOverride ?? item.Qty ?? 0
+  const assigned = cells[key] ??= []
+  assigned.push({ item, qty: qtyOverride ?? item.Qty ?? 0 })
+}
 
-  if (qty <= 0 || !spec) {
-    return
+// 无方向板件在最后分配，按源明细顺序归并，确保首行和续行顺序稳定。
+function groupAssignedCells(cells: AssignedCells, items: ISyneyItem[]): Groups {
+  const order = new Map(items.map((item, i) => [item, i]))
+  const groups: Groups = {}
+  for (const key of Object.keys(cells) as CellKey[]) {
+    const assigned = cells[key] ?? []
+    assigned.sort((a, b) => (order.get(a.item) ?? 0) - (order.get(b.item) ?? 0))
+    const totals = new Map<string, number>()
+    for (const { item, qty } of assigned) {
+      const spec = item.ParamSpec?.trim()
+      if (spec && qty > 0)
+        totals.set(spec, (totals.get(spec) ?? 0) + qty)
+    }
+    groups[key] = Array.from(totals, ([spec, qty]) => ({ spec, qty }))
   }
-
-  const existing = cells[key]
-  if (existing && existing.spec === spec) {
-    existing.qty += qty
-    return
-  }
-
-  cells[key] = { spec, qty }
+  return groups
 }
 
 function isSideFrameCandidate(
@@ -188,64 +200,18 @@ interface NormalizedSideFrameItem {
 }
 
 function assignSideFrameCells(
-  cells: DecompositionCells,
+  cells: AssignedCells,
   sideFrameItems: NormalizedSideFrameItem[],
 ) {
   let genericSideFrameIndex = 0
-  const upperItems: ISyneyItem[] = []
-  const lowerItems: ISyneyItem[] = []
-
   for (const { item, isUp, isDown } of sideFrameItems) {
-    if (!item.ParamSpec || (item.Qty ?? 0) <= 0) {
-      continue
-    }
-
-    if (isUp && !isDown) {
-      upperItems.push(item)
-    }
-    else if (isDown && !isUp) {
-      lowerItems.push(item)
-    }
-    else {
-      if (genericSideFrameIndex % 2 === 0) {
-        upperItems.push(item)
-      }
-      else {
-        lowerItems.push(item)
-      }
-      genericSideFrameIndex += 1
-    }
-  }
-
-  const toSideFrameCell = (groupItems: ISyneyItem[]): DecompositionCell | undefined => {
-    let qty = 0
-    let spec = ''
-    for (const item of groupItems) {
-      const itemQty = item.Qty ?? 0
-      const itemSpec = item.ParamSpec || ''
-      if (itemQty > 0 && itemSpec) {
-        if (!spec) {
-          spec = itemSpec
-        }
-        qty += itemQty
-      }
-    }
-    return qty > 0 && spec ? { spec, qty } : undefined
-  }
-
-  const upperCell = toSideFrameCell(upperItems)
-  if (upperCell) {
-    cells.sideFrameUpper = upperCell
-  }
-
-  const lowerCell = toSideFrameCell(lowerItems)
-  if (lowerCell) {
-    cells.sideFrameLower = lowerCell
+    const upper = isUp !== isDown ? isUp : genericSideFrameIndex++ % 2 === 0
+    addCell(cells, upper ? 'sideFrameUpper' : 'sideFrameLower', item)
   }
 }
 
 function assignPairPlateCells(
-  cells: DecompositionCells,
+  cells: AssignedCells,
   upperKey: 'rearUpper' | 'upperMiddle',
   lowerKey: 'rearLower' | 'lowerMiddle',
   unassignedItems: ISyneyItem[],
@@ -302,13 +268,16 @@ function assignPairPlateCells(
 export function buildDecompositionCells(
   items: ISyneyItem[],
   settings?: SyneySafePartRule[],
-): DecompositionCells {
-  const cells: DecompositionCells = {}
+  options: Options = {},
+): Groups {
+  const cells: AssignedCells = {}
   const unassignedRearItems: ISyneyItem[] = []
   const unassignedMiddleItems: ISyneyItem[] = []
   const sideFrameItems: NormalizedSideFrameItem[] = []
 
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
+    if ((item.Qty ?? 0) <= 0)
+      continue
     const normalizedPartNo = normalizeSyneyPartNo(item.PartNo)
     const remark = item.Remark || ''
     const isUp = hasUpFlag(remark)
@@ -318,12 +287,42 @@ export function buildDecompositionCells(
       settings,
     )
 
-    if (isSideFrameCandidate(normalizedPartNo, configuredRule)) {
+    const configuredKey = getConfiguredCellKey(configuredRule)
+    const legacyKey = getLegacyCellKey(normalizedPartNo)
+    const side = isSideFrameCandidate(normalizedPartNo, configuredRule)
+    const extension = configuredKey === 'extensionUpper' || configuredKey === 'extensionLower'
+      || (!configuredKey && !side && startsWithAny(normalizedPartNo, ['XN2808AL', 'XN3024X997']))
+    const rear = isLegacyRearPlateCandidate(normalizedPartNo)
+    const middle = isLegacyMiddlePlateCandidate(normalizedPartNo)
+    if (!side && !extension && !rear && !middle && !configuredKey && !legacyKey)
+      continue
+    const review = {
+      key: [options.order?.id ?? item.PoId, item.id ?? `row${index}`].join(':'),
+      no: options.order?.No ?? item.No ?? '',
+      soNo: options.order?.SONo ?? item.SONo ?? '',
+      item,
+    }
+    if (!item.ParamSpec?.trim()) {
+      options.missing?.push(review)
+      continue
+    }
+    if (extension) {
+      const explicit = resolveDirectionCellKey(isUp, isDown, 'extensionUpper', 'extensionLower')
+      const target = explicit ?? (!isUp && !isDown ? configuredKey : undefined)
+      const answer = options.directions?.get(review.key)
+      if (target)
+        addCell(cells, target, item)
+      else if (answer)
+        addCell(cells, answer === 'up' ? 'extensionUpper' : 'extensionLower', item)
+      else options.unresolved?.push(review)
+      continue
+    }
+    if (side) {
       sideFrameItems.push({ item, isUp, isDown })
       continue
     }
 
-    if (isLegacyRearPlateCandidate(normalizedPartNo)) {
+    if (rear) {
       const rearKey = resolveDirectionCellKey(isUp, isDown, 'rearUpper', 'rearLower')
       if (rearKey) {
         addCell(cells, rearKey, item)
@@ -334,7 +333,7 @@ export function buildDecompositionCells(
       continue
     }
 
-    if (isLegacyMiddlePlateCandidate(normalizedPartNo)) {
+    if (middle) {
       const middleKey = resolveDirectionCellKey(isUp, isDown, 'upperMiddle', 'lowerMiddle')
       if (middleKey) {
         addCell(cells, middleKey, item)
@@ -345,7 +344,6 @@ export function buildDecompositionCells(
       continue
     }
 
-    const configuredKey = getConfiguredCellKey(configuredRule)
     if (configuredKey) {
       const rearKey = isRearCellKey(configuredKey)
         ? resolveDirectionCellKey(isUp, isDown, 'rearUpper', 'rearLower')
@@ -364,7 +362,6 @@ export function buildDecompositionCells(
       continue
     }
 
-    const legacyKey = getLegacyCellKey(normalizedPartNo, remark, isUp, isDown)
     if (legacyKey) {
       addCell(cells, legacyKey, item)
     }
@@ -377,5 +374,5 @@ export function buildDecompositionCells(
   assignPairPlateCells(cells, 'rearUpper', 'rearLower', unassignedRearItems)
   assignPairPlateCells(cells, 'upperMiddle', 'lowerMiddle', unassignedMiddleItems)
 
-  return cells
+  return groupAssignedCells(cells, items)
 }

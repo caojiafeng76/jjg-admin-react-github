@@ -21,7 +21,7 @@ describe('rear plate decomposition', () => {
 
     const cells = buildDecompositionCells([item])
 
-    expect(cells.rearUpper).toEqual({ spec: '1525*540', qty: 2 })
+    expect(cells.rearUpper).toEqual([{ spec: '1525*540', qty: 2 }])
     expect(cells.rearLower).toBeUndefined()
   })
 
@@ -40,7 +40,7 @@ describe('rear plate decomposition', () => {
 
     const cells = buildDecompositionCells([item])
 
-    expect(cells.rearUpper).toEqual({ spec: '1525*540', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1525*540', qty: 1 })
+    expect(cells.rearUpper).toEqual([{ spec: '1525*540', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1525*540', qty: 1 }])
   })
 })

@@ -1,8 +1,7 @@
-import type { Database } from './database.types'
 import type { ISyneyItem, ISyneyStoreReport } from './types'
 import supabase from '@services/supabase'
 import { handleApiError } from '@utils/errorHandler'
-import { chunkUniqueValues, fetchAllByInChunks } from './chunkedQuery'
+import { fetchAllByInChunks } from './chunkedQuery'
 import {
   extractFunctionInvokeErrorMessage,
   getFunctionRegion,
@@ -10,9 +9,6 @@ import {
 } from './functionInvokeHelpers'
 import { getAuthenticatedProxyHeaders } from './proxyAuth'
 import { resolveSyneyStoreReportProxyUrl } from './syneyStoreReportProxy'
-
-type SyneyStoreReportItemUpdate
-  = Database['public']['Tables']['syney-store-report-items']['Update']
 
 const FETCH_SYNEY_STORE_REPORT_TIMEOUT_MS = 45000
 const SYNEY_STORE_REPORT_API_URL = import.meta.env.VITE_SYNEY_STORE_REPORT_API_URL as string | undefined
@@ -364,16 +360,9 @@ export async function createSyneyStoreReport({
 }
 
 export async function deleteSyneyStoreReport(Nos: string[]) {
-  for (const chunk of chunkUniqueValues(Nos)) {
-    const { error } = await supabase
-      .from('syney-store-reports')
-      .delete()
-      .in('No', chunk)
-
-    if (error) {
-      throw handleApiError(error, '入库单删除失败')
-    }
-  }
+  const { error } = await supabase.rpc('delete_syney_reports', { p_nos: [...new Set(Nos)] })
+  if (error)
+    throw handleApiError(error, '删除对账单失败')
 }
 
 export async function updateSyneyStoreReports({
@@ -393,72 +382,14 @@ export async function updateSyneyStoreReports({
   }
 }
 
-function normalizeSyneyStoreReportItemPayload(
-  item: ISyneyItem,
-): SyneyStoreReportItemUpdate {
-  return {
-    No: item.No,
-    ParamSpec: item.ParamSpec,
-    PartName: item.PartName,
-    PartNo: item.PartNo,
-    Qty: item.Qty,
-    Remark: item.Remark,
-    SONo: item.SONo,
-    Spec: item.Spec,
-    TaxTotalPrice: item.TaxTotalPrice ?? null,
-    TaxUnitPrice: item.TaxUnitPrice ?? null,
-    Unit: item.Unit,
-  }
+export async function updateSyneyStoreReport({ reportNo, id, paramSpec }: { reportNo: string, id: number, paramSpec: string }) {
+  const { error } = await supabase.rpc('update_syney_report_item_spec', { p_no: reportNo, p_id: id, p_param_spec: paramSpec.trim() })
+  if (error)
+    throw handleApiError(error, '更新对账单参数规格失败')
 }
 
-export async function updateSyneyStoreReport({ item }: { item: ISyneyItem }) {
-  const payload = normalizeSyneyStoreReportItemPayload(item)
-
-  const { error: updateItemError } = await supabase
-    .from('syney-store-report-items')
-    .update(payload)
-    .eq('id', item.id!)
-    .select()
-    .single()
-
-  if (updateItemError) {
-    throw handleApiError(updateItemError, '更新入库单条目失败')
-  }
-
-  const { data: specFromRepo, error: checkSpecError } = await supabase
-    .from('syney-specs')
-    .select('id')
-    .eq('PartNo', item.PartNo || '')
-    .maybeSingle()
-
-  if (checkSpecError) {
-    throw handleApiError(checkSpecError, '检查踏板规格失败')
-  }
-
-  if (specFromRepo)
-    return
-
-  const { error: insertSpecError } = await supabase.from('syney-specs').insert([
-    {
-      ParamSpec: item.ParamSpec,
-      PartName: item.PartName,
-      PartNo: item.PartNo,
-      Spec: item.Spec,
-    },
-  ])
-
-  if (insertSpecError) {
-    throw handleApiError(insertSpecError, '创建踏板规格失败')
-  }
-}
-
-export async function deleteSyneyStoreReportItems(ids: string[]) {
-  const { error } = await supabase
-    .from('syney-store-report-items')
-    .delete()
-    .in('id', ids.map(Number))
-
-  if (error) {
-    throw handleApiError(error, '删除入库单条目失败')
-  }
+export async function deleteSyneyStoreReportItems({ reportNo, ids }: { reportNo: string, ids: number[] }) {
+  const { error } = await supabase.rpc('delete_syney_report_items', { p_no: reportNo, p_ids: ids })
+  if (error)
+    throw handleApiError(error, '删除对账单明细失败')
 }

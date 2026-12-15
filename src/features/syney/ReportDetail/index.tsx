@@ -1,5 +1,5 @@
 import type { FormInstance } from 'antd'
-import type { ISyneyItem } from '@/types'
+import type { SpecValues } from './DetailForm'
 import { ArrowLeftIcon } from '@heroicons/react/16/solid'
 import { CurrencyYenIcon } from '@heroicons/react/24/outline'
 
@@ -41,7 +41,7 @@ function ReportDetailContent() {
   const { tableSelectedKeys, setTableSelectedKeys } = useTableSelection()
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [formError, setFormError] = useState<unknown>(null)
-  const [detailFormRef, setDetailFormRef] = useState<FormInstance<ISyneyItem> | null>(null)
+  const [detailFormRef, setDetailFormRef] = useState<FormInstance<SpecValues> | null>(null)
 
   const { report, reportInfo, reportLoading, isFetching, error: detailError, refetch } = useDetail()
   const { updateItem, isUpdating } = useUpdateDetail()
@@ -109,10 +109,12 @@ function ReportDetailContent() {
     setTableSelectedKeys([])
   }
 
-  async function handleFinish(values: ISyneyItem) {
+  async function handleFinish(values: SpecValues) {
     setFormError(null)
     try {
-      await updateItem({ item: values })
+      if (!reportItem?.id || !reportNo)
+        throw new Error('请重新选择对账单明细')
+      await updateItem({ reportNo, id: reportItem.id, paramSpec: values.ParamSpec })
       message.success(feedbackText.updated('对账单明细'))
       handleCancel()
     }
@@ -126,16 +128,24 @@ function ReportDetailContent() {
       message.warning(feedbackText.selectRequired('删除'))
       return
     }
-    const ids = tableSelectedKeys.map(String)
+    if (!reportNo || !reportInfo)
+      return
+    if (REPORT_STATUS_LABELS[reportInfo.Status ?? ''] !== '未校对') {
+      message.warning('请先将对账单标记为未校对')
+      return
+    }
+    if (tableSelectedKeys.length >= total) {
+      message.warning('至少保留一条明细，如需清空请删除整单')
+      return
+    }
+    const ids = tableSelectedKeys.map(Number)
     try {
-      await deleteDetail(ids)
+      await deleteDetail({ reportNo, ids })
+      setTableSelectedKeys([])
       message.success(feedbackText.deleted('对账单明细', ids.length))
     }
     catch (err) {
       message.error(getUserErrorMessage(err, feedbackText.failed('删除', '对账单明细')))
-    }
-    finally {
-      setTableSelectedKeys([])
     }
   }
 

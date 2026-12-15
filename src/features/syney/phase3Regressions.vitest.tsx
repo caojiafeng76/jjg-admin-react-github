@@ -126,7 +126,7 @@ describe('Phase 3 syney query keys, invalidation scopes, and AbortSignal', () =>
     expect(syneyKeys.safePartSettings.all).toEqual(['syney-safe-part-settings'])
   })
 
-  it('ReportDetail/useUpdateDetail invalidates the active report detail and spec cache only', async () => {
+  it('ReportDetail/useUpdateDetail invalidates the active report detail and spec and export caches', async () => {
     const queryClient = createQueryClient()
     const activeDetailKey = syneyKeys.report.detail('K-2026')
     const otherDetailKey = syneyKeys.report.detail('K-OTHER')
@@ -134,7 +134,8 @@ describe('Phase 3 syney query keys, invalidation scopes, and AbortSignal', () =>
     const specAllKey = syneyKeys.spec.listAll()
     const reportListKey = syneyKeys.report.list({ page: 1, pageSize: 10, status: 'all' })
 
-    ;[activeDetailKey, otherDetailKey, specListKey, specAllKey, reportListKey].forEach(
+    const exportKey = syneyKeys.report.selected(['K-2026'])
+    ;[exportKey, activeDetailKey, otherDetailKey, specListKey, specAllKey, reportListKey].forEach(
       key => queryClient.setQueryData(key, 'cached'),
     )
 
@@ -143,23 +144,11 @@ describe('Phase 3 syney query keys, invalidation scopes, and AbortSignal', () =>
     })
 
     await act(async () => {
-      await result.current.updateItem({
-        item: {
-          id: 1,
-          No: 'K-2026',
-          ParamSpec: '1525*550',
-          PartName: '前沿板',
-          PartNo: 'XN2808EB',
-          Qty: 1,
-          Remark: null,
-          SONo: null,
-          Spec: '1000型',
-          Unit: '件',
-        },
-      })
+      await result.current.updateItem({ reportNo: 'K-2026', id: 1, paramSpec: '1525*550' })
     })
 
     expect(queryClient.getQueryState(activeDetailKey)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(exportKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(specListKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(specAllKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(otherDetailKey)?.isInvalidated).toBe(false)
@@ -173,7 +162,8 @@ describe('Phase 3 syney query keys, invalidation scopes, and AbortSignal', () =>
     const otherHeaderKey = syneyKeys.report.header('K-OTHER')
     const listKey = syneyKeys.report.list({ page: 1, pageSize: 10, status: 'all' })
 
-    ;[detailKey, headerKey, otherHeaderKey, listKey].forEach(
+    const exportKey = syneyKeys.report.selected(['K-2026', 'K-OTHER'])
+    ;[exportKey, detailKey, headerKey, otherHeaderKey, listKey].forEach(
       key => queryClient.setQueryData(key, 'cached'),
     )
 
@@ -182,12 +172,13 @@ describe('Phase 3 syney query keys, invalidation scopes, and AbortSignal', () =>
     })
 
     await act(async () => {
-      await result.current.deleteDetail(['11'])
+      await result.current.deleteDetail({ reportNo: 'K-2026', ids: [11] })
     })
 
     expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(headerKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(exportKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(otherHeaderKey)?.isInvalidated).toBe(false)
   })
 

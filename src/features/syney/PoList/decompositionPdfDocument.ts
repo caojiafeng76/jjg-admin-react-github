@@ -1,10 +1,10 @@
 import type jsPDF from 'jspdf'
 import type { SelectedSyneyPoWithItems } from '@/services/apiSyneyPos'
 import type { SyneySafePartSetting } from '@/services/apiSyneySafePartSettings'
-import type { DecompositionCell } from '@/utils/syneyDecomposition'
+import type { DecompositionCell, DecompositionCells, DecompositionReview, Direction } from '@/utils/syneyDecomposition'
 
 import { initializePDF, openPDFInNewWindow } from '@/utils/pdfUtils'
-import { buildDecompositionCells } from '@/utils/syneyDecomposition'
+import { buildDecompositionCells, expandDecomposition } from '@/utils/syneyDecomposition'
 
 const CONFIG = {
   ROWS_PER_PAGE: 4,
@@ -182,13 +182,18 @@ function drawDecompositionCell(
   doc.text(`${cell.qty}`, qtyX, y)
 }
 
+interface PrintRow {
+  po: SelectedSyneyPoWithItems['po']
+  number: number
+  continued: boolean
+  cells: DecompositionCells
+}
+export type ReviewDirections = (items: DecompositionReview[]) => Promise<Map<string, Direction> | null>
 function fillPageData(
   doc: jsPDF,
-  data: SelectedSyneyPoWithItems[],
-  pageIndex: number,
-  safePartSettings: SyneySafePartSetting[],
+  data: PrintRow[],
 ) {
-  data.forEach(({ po, items }, i) => {
+  data.forEach(({ po, number, continued, cells: decompositionCells }, i) => {
     const {
       SONo,
       Spec,
@@ -203,9 +208,10 @@ function fillPageData(
     const [xinghao, huanjing, leixing] = (Spec || '').split('-')
     const yBase = CONFIG.BASE_Y + i * CONFIG.ROW_HEIGHT
 
-    doc.setFontSize(20)
-    doc.text(`${pageIndex * CONFIG.ROWS_PER_PAGE + i + 1}`, 20, yBase + 1)
-    doc.text('1', 55, yBase - 9)
+    doc.setFontSize(continued ? 12 : 20)
+    doc.text(String(number) + (continued ? '续' : ''), 21.5, yBase + 1, { align: 'center' })
+    if (!continued)
+      doc.text('1', 55, yBase - 9)
 
     doc.setFontSize(10)
     doc.text(`${EndDate ? EndDate.substring(0, 10) : ''}`, 30, yBase - 9)
@@ -214,7 +220,7 @@ function fillPageData(
     doc.text(`${SerialNo ?? ''}`, 175, yBase + 7)
     doc.text(`${Brand || ''}`, 105, yBase + 7)
 
-    if (Technique && Technique !== 'null') {
+    if (!continued && Technique && Technique !== 'null') {
       const techniqueLines = Technique.split(',').filter(line => line.trim())
       techniqueLines.forEach((line, index) => {
         if (index < CONFIG.MAX_TECHNIQUE_LINES) {
@@ -236,13 +242,13 @@ function fillPageData(
       yBase - 2,
     )
 
-    doc.text(BorderMaterial || '橡胶', 273, yBase - 9)
+    if (!continued)
+      doc.text(BorderMaterial || '橡胶', 273, yBase - 9)
 
     if (Remark && Remark !== 'null' && Remark.trim() !== '') {
       doc.text(`${Remark}`, 50, yBase + 17)
     }
 
-    const decompositionCells = buildDecompositionCells(items, safePartSettings)
     const { sideFrameUpper, sideFrameLower, crossFrame } = decompositionCells
 
     if (sideFrameUpper) {
@@ -282,9 +288,8 @@ function fillPageData(
 export async function generateDecompositionPDF(
   selectedPosList: SelectedSyneyPoWithItems[],
   safePartSettings: SyneySafePartSetting[],
+  reviewDirections?: ReviewDirections,
 ) {
-  const doc = await initializePDF('l')
-
   // 按合同号升序排序
   const sortedPosList = [...selectedPosList].sort((a, b) => {
     const sonoA = a.po.SONo || ''
@@ -292,7 +297,31 @@ export async function generateDecompositionPDF(
     return sonoA.localeCompare(sonoB, 'zh-CN', { numeric: true })
   })
 
-  const total = sortedPosList.length
+  function prepare(directions?: Map<string, Direction>) {
+    const unresolved: DecompositionReview[] = []
+    const missing: DecompositionReview[] = []
+    const rows = sortedPosList.flatMap(({ po, items }, i) => {
+      const groups = buildDecompositionCells(items, safePartSettings, { order: po, directions, unresolved, missing })
+      return expandDecomposition(groups).map((cells, j) => ({ po, cells, number: i + 1, continued: j > 0 }))
+    })
+    return { rows, unresolved, missing }
+  }
+  let plan = prepare()
+  if (plan.missing.length) {
+    throw new Error(`请先补齐参数规格：${plan.missing.map(r => [r.no, r.soNo, r.item.PartNo].join('/')).join('、')}`)
+  }
+  if (plan.unresolved.length) {
+    if (!reviewDirections)
+      throw new Error('请核对加长板方向')
+    const answers = await reviewDirections(plan.unresolved)
+    if (!answers)
+      return false
+    plan = prepare(answers)
+    if (plan.unresolved.length)
+      throw new Error('请选齐加长板方向')
+  }
+  const doc = await initializePDF('l')
+  const total = plan.rows.length
   const totalPages = Math.ceil(total / CONFIG.ROWS_PER_PAGE)
 
   for (let pageIndex = 0; pageIndex < totalPages; pageIndex++) {
@@ -304,9 +333,9 @@ export async function generateDecompositionPDF(
 
     const start = pageIndex * CONFIG.ROWS_PER_PAGE
     const end = Math.min(start + CONFIG.ROWS_PER_PAGE, total)
-    const pageData = sortedPosList.slice(start, end)
+    const pageData = plan.rows.slice(start, end)
 
-    fillPageData(doc, pageData, pageIndex, safePartSettings)
+    fillPageData(doc, pageData)
 
     // 每 5 页让出一次控制权，避免长任务阻塞 UI
     if (pageIndex % 5 === 0) {
@@ -315,4 +344,5 @@ export async function generateDecompositionPDF(
   }
 
   openPDFInNewWindow(doc)
+  return true
 }

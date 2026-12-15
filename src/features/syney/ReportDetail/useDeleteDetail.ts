@@ -13,6 +13,7 @@ export function useDeleteDetail() {
           syneyKeys.report.detail(reportNo),
           syneyKeys.report.header(reportNo),
           syneyKeys.report.lists(),
+          syneyKeys.report.selections(),
         ]
       : [syneyKeys.report.all],
   })

@@ -390,6 +390,29 @@ describe('Phase 4 PDF 懒加载模块与回归验证', () => {
     expect(mocks.openPDFInNewWindow).toHaveBeenCalledTimes(2)
   })
 
+  it('四单六行跨页续打，每台只计一次', async () => {
+    const orders = [1, 2, 3, 4].map(id => createPoFixture({ id, SONo: `A${id}` }))
+    orders[3].items = ['540', '610', '680'].map((size, i) => ({ ...orders[3].items[0], id: i + 1, PartNo: 'XN2808FN2', Remark: '上头部', ParamSpec: `1525*${size}`, Qty: 2 }))
+    await generateDecompositionPDF(orders, safePartSettingsFixture)
+    const doc = mocks.jsPdfInstances[0]
+    expect(doc.addPage).toHaveBeenCalledTimes(1)
+    expect(doc.textCalls.filter(([t, x]) => t === '1' && x === 55)).toHaveLength(4)
+    expect(doc.textCalls.filter(([t]) => t === '4续')).toHaveLength(2)
+    expect(doc.textCalls.filter(([t]) => t === 'A4')).toHaveLength(3)
+    for (const spec of ['1525*540', '1525*610', '1525*680'])expect(doc.textCalls.filter(([t]) => t === spec)).toHaveLength(1)
+  })
+
+  it('加长板冲突需逐条选择，取消不生成，缺失规格拦截', async () => {
+    const order = createPoFixture()
+    order.items = [{ ...order.items[0], PartNo: 'XN2808AL1', Remark: '上头部 下头部', ParamSpec: '1525*640', Qty: 2 }]
+    expect(await generateDecompositionPDF([order], [], async () => null)).toBe(false)
+    expect(mocks.initializePDF).not.toHaveBeenCalled()
+    await generateDecompositionPDF([order], [], async rows => new Map([[rows[0].key, 'down' as const]]))
+    expect(mocks.jsPdfInstances[0].textCalls).toContainEqual(['1525*640', 183, 56, undefined])
+    order.items[0].ParamSpec = ' '
+    await expect(generateDecompositionPDF([order], [])).rejects.toThrow('补齐参数规格')
+  })
+
   it('usePrintDecomposition 限制最多 4 条订单并在合法选中时输出分解单', async () => {
     mocks.getSelectedPosWithItems.mockResolvedValue([createPoFixture()])
 

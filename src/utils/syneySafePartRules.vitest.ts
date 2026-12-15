@@ -86,9 +86,9 @@ describe('西尼安全件规则缓存与方向正则匹配', () => {
     ] as ISyneyItem[]
 
     const cells = buildDecompositionCells(items, settings)
-    expect(cells.sideFrameUpper).toEqual({ spec: '900*300', qty: 2 })
-    expect(cells.frontPlate).toEqual({ spec: '1325*400', qty: 1 })
-    expect(cells.rearLower).toEqual({ spec: '1325*648', qty: 1 })
+    expect(cells.sideFrameUpper).toEqual([{ spec: '900*300', qty: 2 }])
+    expect(cells.frontPlate).toEqual([{ spec: '1325*400', qty: 1 }])
+    expect(cells.rearLower).toEqual([{ spec: '1325*648', qty: 1 }])
   })
 
   it('按归一化后件号长度降序排序并忽略仅含符号的空规则', () => {
