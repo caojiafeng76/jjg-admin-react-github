@@ -1,11 +1,13 @@
 import type { TableColumnsType } from 'antd'
 import type { JintanProfilesStockIn } from '@/services/apiJintanProfilesStockIn'
-
 import type { JintanProfilesStockOut } from '@/services/apiJintanProfilesStockOut'
-import { Alert, Button, Pagination, Table } from 'antd'
+
+import { Alert, Button, Pagination } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { TableEmpty } from '@/ui/TableState'
 import { formatDateTime } from '@/utils/format'
+import JintanTable from '../JintanTable'
+import { useLocalView } from '../useTableView'
 import {
   JINTAN_PROFILES_DETAIL_RECORDS_PAGE_SIZE,
   useJintanProfilesStockInRecords,
@@ -107,10 +109,12 @@ export function JintanProfilesStockInRecordsTab({
   profileDataId?: string
 }) {
   const [page, setPage] = useState(1)
+  const control = useLocalView(() => setPage(1))
   const { data, isFetching, error, refetch } = useJintanProfilesStockInRecords({
     inventoryId,
     profileDataId,
     page,
+    view: control.view,
   })
   const columns = useMemo(() => stockInColumns, [])
 
@@ -126,7 +130,8 @@ export function JintanProfilesStockInRecordsTab({
 
   return (
     <>
-      <Table<JintanProfilesStockIn>
+      <JintanTable<JintanProfilesStockIn>
+        control={control}
         rowKey="id"
         loading={isFetching}
         columns={columns}
@@ -164,10 +169,12 @@ export function JintanProfilesStockOutRecordsTab({
   profileDataId?: string
 }) {
   const [page, setPage] = useState(1)
+  const control = useLocalView(() => setPage(1))
   const { data, isFetching, error, refetch } = useJintanProfilesStockOutRecords({
     inventoryId,
     profileDataId,
     page,
+    view: control.view,
   })
   const columns = useMemo(() => stockOutColumns, [])
 
@@ -183,7 +190,8 @@ export function JintanProfilesStockOutRecordsTab({
 
   return (
     <>
-      <Table<JintanProfilesStockOut>
+      <JintanTable<JintanProfilesStockOut>
+        control={control}
         rowKey="id"
         loading={isFetching}
         columns={columns}

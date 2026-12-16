@@ -415,6 +415,7 @@ export default function JintanMaterialsDataDetailDrawer({
               {tabItems.length > 0
                 ? (
                     <Tabs
+                      key={record?.id}
                       defaultActiveKey={String(tabItems[0]?.key ?? '')}
                       items={tabItems}
                     />

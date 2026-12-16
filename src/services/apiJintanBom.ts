@@ -47,3 +47,19 @@ export async function confirmBom(input: { filename: string, lines: BomLine[] }) 
 export async function revokeBom(input: { id: string, reason: string }) {
   return batch(await call('revoke', input))
 }
+
+export async function getAllBomHistory(signal: AbortSignal) {
+  const batches: BomBatch[] = []
+  const ids = new Set<string>()
+  while (true) {
+    const rows = await getBomHistory(batches.length, signal)
+    for (const row of rows) {
+      if (ids.has(row.id))
+        throw new Error('批次数据已变更，请重试')
+      ids.add(row.id)
+      batches.push(row)
+    }
+    if (rows.length < 30)
+      return batches
+  }
+}

@@ -1,14 +1,16 @@
 import type { TableColumnsType } from 'antd'
 import type { JintanInventoryAdjustment } from '@/services/apiJintanInventoryAdjustments'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Alert, Button, Pagination, Table } from 'antd'
-
+import { Alert, Button, Pagination } from 'antd'
 import { useEffect, useState } from 'react'
+
 import { queryConfig } from '@/config/queryClient'
 import { getJintanInventoryAdjustmentList } from '@/services/apiJintanInventoryAdjustments'
 import { TableEmpty } from '@/ui/TableState'
 import { formatDateTime } from '@/utils/format'
+import JintanTable from './JintanTable'
 import { jintanKeys } from './queryKeys'
+import { useLocalView } from './useTableView'
 
 const JINTAN_ADJUSTMENT_RECORDS_PAGE_SIZE = 10
 
@@ -87,17 +89,20 @@ export default function JintanInventoryAdjustmentRecordsTab({
   isInventoryLoading,
 }: JintanInventoryAdjustmentRecordsTabProps) {
   const [page, setPage] = useState(1)
+  const control = useLocalView(() => setPage(1))
   const pageSize = JINTAN_ADJUSTMENT_RECORDS_PAGE_SIZE
   const { data, isFetching, error, refetch } = useQuery({
     queryKey: ADJUSTMENT_KEY_FACTORIES[category]({
       inventoryId: inventoryId ?? '',
       page,
+      view: control.view,
       pageSize,
     }),
     queryFn: ({ signal }) =>
       getJintanInventoryAdjustmentList({
         inventoryId: inventoryId as string,
         page,
+        view: control.view,
         pageSize,
         signal,
       }),
@@ -130,7 +135,8 @@ export default function JintanInventoryAdjustmentRecordsTab({
 
   return (
     <>
-      <Table<JintanInventoryAdjustment>
+      <JintanTable<JintanInventoryAdjustment>
+        control={control}
         rowKey="id"
         loading={isFetching || Boolean(isInventoryLoading)}
         columns={columns}

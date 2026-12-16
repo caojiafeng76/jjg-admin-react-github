@@ -5,17 +5,15 @@ import { DocumentDuplicateIcon } from '@heroicons/react/16/solid'
 import { App, Button, Modal, Tooltip } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
-import {
-  getJintanPartsDataForExport,
 
-} from '@/services/apiJintanPartsData'
+import { getJintanPartsDataForExport } from '@/services/apiJintanPartsData'
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { parseJintanPartCategory } from '@/services/jintanPartCategory'
 import { JINTAN_PARTS_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { PARTS_DATA_FIELDS } from '@/services/jintanTable'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -30,6 +28,7 @@ import {
   JINTAN_PARTS_STOCK_IN_PERMISSION_KEY,
   JINTAN_PARTS_STOCK_OUT_PERMISSION_KEY,
 } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanPartsDataDetailDrawer from './JintanPartsDataDetailDrawer'
 import JintanPartsDataExcelImport from './JintanPartsDataExcelImport'
 import JintanPartsDataForm from './JintanPartsDataForm'
@@ -66,6 +65,8 @@ export default function JintanPartsDataPage() {
   const [isCopyCreate, setIsCopyCreate] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(PARTS_DATA_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [editingRecord, setEditingRecord] = useState<JintanPartsData | null>(
     null,
   )
@@ -93,11 +94,7 @@ export default function JintanPartsDataPage() {
     [filters, partCategory, itemType],
   )
 
-  const { data, isLoading, error, refetch } = useJintanPartsDataList({
-    page,
-    pageSize,
-    searchParams,
-  })
+  const { data, isLoading, error, refetch } = useJintanPartsDataList({ view, page, pageSize, searchParams })
 
   const createMutation = useCreateJintanPartsData()
   const updateMutation = useUpdateJintanPartsData()
@@ -238,7 +235,7 @@ export default function JintanPartsDataPage() {
     setIsExporting(true)
     try {
       const [exportRows, { exportJintanPartsDataToExcel }] = await Promise.all([
-        getJintanPartsDataForExport(filters, itemType, partCategory),
+        getJintanPartsDataForExport(filters, itemType, partCategory, view),
         loadJintanPartsDataExcel(),
       ])
 
@@ -258,15 +255,7 @@ export default function JintanPartsDataPage() {
     finally {
       setIsExporting(false)
     }
-  }, [
-    canManageParts,
-    message,
-    partCategory,
-    itemType,
-    filters,
-    viewerDenied,
-    viewerOperationTip,
-  ])
+  }, [view, canManageParts, message, partCategory, itemType, filters, viewerDenied, viewerOperationTip])
 
   const handleFinish = useCallback(
     async (values: JintanPartsDataFormValues) => {
@@ -344,6 +333,7 @@ export default function JintanPartsDataPage() {
     setSelectedRowKeys([])
 
     const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
+    nextSearchParamsURL.delete('table')
     nextSearchParamsURL.set('page', '1')
     writeJintanSearchFilters(nextSearchParamsURL, undefined, JINTAN_PARTS_SEARCH_FIELDS)
     nextSearchParamsURL.delete('partCategory')
@@ -428,6 +418,7 @@ export default function JintanPartsDataPage() {
             onRetry={refetch}
           >
             <JintanPartsDataTable
+              control={control}
               loading={isLoading}
               data={data?.items || []}
               selectedRowKeys={selectedRowKeys}

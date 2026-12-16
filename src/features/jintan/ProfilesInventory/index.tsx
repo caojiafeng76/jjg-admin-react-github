@@ -4,16 +4,14 @@ import type { JintanProfilesInventory, JintanProfilesInventoryFormValues, Jintan
 import { App, Modal } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
-import {
-  getJintanProfilesInventoryForExport,
 
-} from '@/services/apiJintanProfilesInventory'
+import { getJintanProfilesInventoryForExport } from '@/services/apiJintanProfilesInventory'
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { JINTAN_PROFILES_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { PROFILES_INVENTORY_FIELDS } from '@/services/jintanTable'
 import AppPagination from '@/ui/AppPagination'
 import EditButton from '@/ui/EditButton'
 import ExportButton from '@/ui/ExportButton'
@@ -21,6 +19,7 @@ import FilterBar from '@/ui/FilterBar'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import { TableState } from '@/ui/TableState'
 import { JINTAN_PROFILES_INVENTORY_PERMISSION_KEY } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanProfilesInventoryExcelImport from './JintanProfilesInventoryExcelImport'
 import JintanProfilesInventoryForm from './JintanProfilesInventoryForm'
 import JintanProfilesInventorySearch from './JintanProfilesInventorySearch'
@@ -49,6 +48,8 @@ export default function JintanProfilesInventoryPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(PROFILES_INVENTORY_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [editingRecord, setEditingRecord]
     = useState<JintanProfilesInventory | null>(null)
   const [formRef, setFormRef]
@@ -73,11 +74,7 @@ export default function JintanProfilesInventoryPage() {
     [filters, itemType],
   )
 
-  const { data, isLoading, error, refetch } = useJintanProfilesInventoryList({
-    page,
-    pageSize,
-    searchParams,
-  })
+  const { data, isLoading, error, refetch } = useJintanProfilesInventoryList({ view, page, pageSize, searchParams })
 
   const updateMutation = useUpdateJintanProfilesInventory()
   const importMutation = useImportJintanProfilesInventory()
@@ -126,7 +123,7 @@ export default function JintanProfilesInventoryPage() {
     try {
       const [exportRows, { exportJintanProfilesInventoryToExcel }]
         = await Promise.all([
-          getJintanProfilesInventoryForExport(filters, itemType),
+          getJintanProfilesInventoryForExport(filters, itemType, view),
           loadJintanProfilesInventoryExcel(),
         ])
 
@@ -146,14 +143,7 @@ export default function JintanProfilesInventoryPage() {
     finally {
       setIsExporting(false)
     }
-  }, [
-    canManageInventory,
-    message,
-    itemType,
-    filters,
-    viewerDenied,
-    viewerOperationTip,
-  ])
+  }, [view, canManageInventory, message, itemType, filters, viewerDenied, viewerOperationTip])
 
   const handleImport = useCallback(
     async (rows: JintanProfilesInventoryImportRow[]) => {
@@ -251,6 +241,7 @@ export default function JintanProfilesInventoryPage() {
     setSelectedRowKeys([])
 
     const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
+    nextSearchParamsURL.delete('table')
     nextSearchParamsURL.set('page', '1')
     writeJintanSearchFilters(nextSearchParamsURL, undefined, JINTAN_PROFILES_SEARCH_FIELDS)
     nextSearchParamsURL.delete('itemType')
@@ -308,6 +299,7 @@ export default function JintanProfilesInventoryPage() {
             onRetry={refetch}
           >
             <JintanProfilesInventoryTable
+              control={control}
               loading={isLoading}
               data={data?.items || []}
               selectedRowKeys={selectedRowKeys}

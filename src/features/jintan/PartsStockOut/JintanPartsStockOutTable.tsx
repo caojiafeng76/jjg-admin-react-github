@@ -1,13 +1,16 @@
 import type { TableColumnsType } from 'antd'
+import type { ViewControl } from '../useTableView'
 import type { JintanPartsStockOut } from '@/services/apiJintanPartsStockOut'
-import { Button, Table } from 'antd'
+import { Button } from 'antd'
 
 import { useMemo } from 'react'
 import { TableEmpty } from '@/ui/TableState'
 import { formatDateTime } from '@/utils/format'
 import { createKeyboardTableRowProps } from '@/utils/keyboardTableRow'
+import JintanTable from '../JintanTable'
 
 interface Props {
+  control?: ViewControl
   onSource: (id: string) => void
   data: JintanPartsStockOut[]
   loading: boolean
@@ -20,18 +23,7 @@ interface Props {
   emptyAction?: React.ReactNode
 }
 
-export default function JintanPartsStockOutTable({
-  data,
-  onSource,
-  loading,
-  selectedRowKeys,
-  onSelect,
-  page,
-  pageSize,
-  scrollY,
-  rowHeight,
-  emptyAction,
-}: Props) {
+export default function JintanPartsStockOutTable({ control, data, onSource, loading, selectedRowKeys, onSelect, page, pageSize, scrollY, rowHeight, emptyAction }: Props) {
   const columns: TableColumnsType<JintanPartsStockOut> = useMemo(
     () => [
       {
@@ -91,6 +83,7 @@ export default function JintanPartsStockOutTable({
       },
       {
         title: '清单来源',
+        dataIndex: 'bom_batch_id',
         width: 105,
         render: (_, r) => r.bom_batch_id
           ? (
@@ -124,7 +117,8 @@ export default function JintanPartsStockOutTable({
   )
 
   return (
-    <Table<JintanPartsStockOut>
+    <JintanTable<JintanPartsStockOut>
+      control={control}
       rowKey="id"
       loading={loading}
       columns={columns}

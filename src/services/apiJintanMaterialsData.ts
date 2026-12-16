@@ -1,5 +1,6 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanSearchFilters } from './jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 import { handleApiError } from '@/utils/errorHandler'
 import {
   chunkUniqueValues,
@@ -9,6 +10,7 @@ import {
   runWithConcurrency,
 } from './chunkedQuery'
 import { applyJintanSearchFilters, JINTAN_MATERIALS_SEARCH_FIELDS } from './jintanSearchFields'
+import { applyTableView, MATERIALS_DATA_FIELDS } from './jintanTable'
 import supabase from './supabase'
 
 export interface JintanMaterialsData {
@@ -88,11 +90,15 @@ async function checkJintanMaterialsDataExists(
 export async function getJintanMaterialsDataList({
   page,
   pageSize,
+  view,
+  signal,
   filters,
   itemType,
 }: {
   page: number
   pageSize: number
+  view?: TableView
+  signal?: AbortSignal
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }) {
@@ -108,9 +114,12 @@ export async function getJintanMaterialsDataList({
     query = query.eq('item_type', itemType)
   }
 
-  const { data, error, count } = await query
+  if (signal)
+    query = query.abortSignal(signal)
+  const { data, error, count } = await applyTableView(query, MATERIALS_DATA_FIELDS, view)
     .order('updated_at', { ascending: false })
     .order('material_name', { ascending: true })
+    .order('id', { ascending: true })
     .range(from, to)
 
   if (error) {
@@ -126,6 +135,7 @@ export async function getJintanMaterialsDataList({
 export async function getJintanMaterialsDataForExport(
   filters?: JintanSearchFilters,
   itemType?: JintanItemType,
+  view?: TableView,
 ) {
   const rows: JintanMaterialsData[] = []
   let from = 0
@@ -138,7 +148,7 @@ export async function getJintanMaterialsDataForExport(
       query = query.eq('item_type', itemType)
     }
 
-    const { data, error } = await query
+    const { data, error } = await applyTableView(query, MATERIALS_DATA_FIELDS, view)
       .order('updated_at', { ascending: false })
       .order('material_name', { ascending: true })
       .order('id', { ascending: true })

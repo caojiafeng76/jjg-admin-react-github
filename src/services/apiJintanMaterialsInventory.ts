@@ -1,9 +1,11 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanSearchFilters } from './jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 import { handleApiError } from '@/utils/errorHandler'
 import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
 import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
 import { applyJintanSearchFilters, JINTAN_MATERIALS_SEARCH_FIELDS } from './jintanSearchFields'
+import { applyTableView, MATERIALS_INVENTORY_FIELDS } from './jintanTable'
 import supabase from './supabase'
 
 export interface JintanMaterialsInventory {
@@ -64,11 +66,15 @@ function keywordFilter(keyword: string) {
 export async function getJintanMaterialsInventoryList({
   page,
   pageSize,
+  view,
+  signal,
   filters,
   itemType,
 }: {
   page: number
   pageSize: number
+  view?: TableView
+  signal?: AbortSignal
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }) {
@@ -84,9 +90,12 @@ export async function getJintanMaterialsInventoryList({
     query = query.eq('item_type', itemType)
   }
 
-  const { data, error, count } = await query
+  if (signal)
+    query = query.abortSignal(signal)
+  const { data, error, count } = await applyTableView(query, MATERIALS_INVENTORY_FIELDS, view)
     .order('updated_at', { ascending: false })
     .order('material_name', { ascending: true })
+    .order('id', { ascending: true })
     .range(from, to)
 
   if (error) {
@@ -125,6 +134,7 @@ export async function getJintanMaterialsInventoryByDataId(
 export async function getJintanMaterialsInventoryForExport(
   filters?: JintanSearchFilters,
   itemType?: JintanItemType,
+  view?: TableView,
 ) {
   const rows: JintanMaterialsInventory[] = []
   let from = 0
@@ -137,7 +147,7 @@ export async function getJintanMaterialsInventoryForExport(
       query = query.eq('item_type', itemType)
     }
 
-    const { data, error } = await query
+    const { data, error } = await applyTableView(query, MATERIALS_INVENTORY_FIELDS, view)
       .order('updated_at', { ascending: false })
       .order('material_name', { ascending: true })
       .order('id', { ascending: true })

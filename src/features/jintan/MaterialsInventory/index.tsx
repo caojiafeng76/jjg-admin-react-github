@@ -4,16 +4,14 @@ import type { JintanMaterialsInventory, JintanMaterialsInventoryFormValues, Jint
 import { App, Modal } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
-import {
-  getJintanMaterialsInventoryForExport,
 
-} from '@/services/apiJintanMaterialsInventory'
+import { getJintanMaterialsInventoryForExport } from '@/services/apiJintanMaterialsInventory'
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { JINTAN_MATERIALS_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { MATERIALS_INVENTORY_FIELDS } from '@/services/jintanTable'
 import AppPagination from '@/ui/AppPagination'
 import EditButton from '@/ui/EditButton'
 import ExportButton from '@/ui/ExportButton'
@@ -21,6 +19,7 @@ import FilterBar from '@/ui/FilterBar'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import { TableState } from '@/ui/TableState'
 import { JINTAN_MATERIALS_INVENTORY_PERMISSION_KEY } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanMaterialsInventoryExcelImport from './JintanMaterialsInventoryExcelImport'
 import JintanMaterialsInventoryForm from './JintanMaterialsInventoryForm'
 import JintanMaterialsInventorySearch from './JintanMaterialsInventorySearch'
@@ -49,6 +48,8 @@ export default function JintanMaterialsInventoryPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(MATERIALS_INVENTORY_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [editingRecord, setEditingRecord]
     = useState<JintanMaterialsInventory | null>(null)
   const [formRef, setFormRef]
@@ -73,11 +74,7 @@ export default function JintanMaterialsInventoryPage() {
     [filters, itemType],
   )
 
-  const { data, isLoading, error, refetch } = useJintanMaterialsInventoryList({
-    page,
-    pageSize,
-    searchParams,
-  })
+  const { data, isLoading, error, refetch } = useJintanMaterialsInventoryList({ view, page, pageSize, searchParams })
 
   const updateMutation = useUpdateJintanMaterialsInventory()
   const importMutation = useImportJintanMaterialsInventory()
@@ -126,7 +123,7 @@ export default function JintanMaterialsInventoryPage() {
     try {
       const [exportRows, { exportJintanMaterialsInventoryToExcel }]
         = await Promise.all([
-          getJintanMaterialsInventoryForExport(filters, itemType),
+          getJintanMaterialsInventoryForExport(filters, itemType, view),
           loadJintanMaterialsInventoryExcel(),
         ])
 
@@ -146,14 +143,7 @@ export default function JintanMaterialsInventoryPage() {
     finally {
       setIsExporting(false)
     }
-  }, [
-    canManageInventory,
-    message,
-    itemType,
-    filters,
-    viewerDenied,
-    viewerOperationTip,
-  ])
+  }, [view, canManageInventory, message, itemType, filters, viewerDenied, viewerOperationTip])
 
   const handleImport = useCallback(
     async (rows: JintanMaterialsInventoryImportRow[]) => {
@@ -251,6 +241,7 @@ export default function JintanMaterialsInventoryPage() {
     setSelectedRowKeys([])
 
     const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
+    nextSearchParamsURL.delete('table')
     nextSearchParamsURL.set('page', '1')
     writeJintanSearchFilters(nextSearchParamsURL, undefined, JINTAN_MATERIALS_SEARCH_FIELDS)
     nextSearchParamsURL.delete('itemType')
@@ -308,6 +299,7 @@ export default function JintanMaterialsInventoryPage() {
             onRetry={refetch}
           >
             <JintanMaterialsInventoryTable
+              control={control}
               loading={isLoading}
               data={data?.items || []}
               selectedRowKeys={selectedRowKeys}

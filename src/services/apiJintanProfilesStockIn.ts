@@ -1,7 +1,9 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanSearchFilters } from './jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 import { handleApiError } from '@/utils/errorHandler'
 import { applyJintanSearchFilters, JINTAN_PROFILES_SEARCH_FIELDS } from './jintanSearchFields'
+import { applyTableView, PROFILES_STOCK_IN_FIELDS } from './jintanTable'
 import supabase from './supabase'
 
 export interface JintanProfilesStockIn {
@@ -28,6 +30,7 @@ export interface JintanProfilesStockInFormValues {
 export async function getJintanProfilesStockInList({
   page,
   pageSize,
+  view,
   filters,
   itemType,
   inventoryId,
@@ -36,6 +39,7 @@ export async function getJintanProfilesStockInList({
 }: {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
   inventoryId?: string
@@ -65,8 +69,9 @@ export async function getJintanProfilesStockInList({
   if (signal)
     query = query.abortSignal(signal)
 
-  const { data, error, count } = await query
+  const { data, error, count } = await applyTableView(query, PROFILES_STOCK_IN_FIELDS, view)
     .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
     .range((page - 1) * pageSize, page * pageSize - 1)
 
   if (error)

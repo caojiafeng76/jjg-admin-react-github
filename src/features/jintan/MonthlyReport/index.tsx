@@ -1,11 +1,12 @@
 import type { Dayjs } from 'dayjs'
-import type { JintanMonthlyReportCategory } from '@/services/apiJintanMonthlyReport'
+import type { JintanMonthlyReport, JintanMonthlyReportCategory } from '@/services/apiJintanMonthlyReport'
+import { ArrowPathIcon } from '@heroicons/react/16/solid'
 import { useQueryClient } from '@tanstack/react-query'
-import { App, DatePicker, Segmented, Select } from 'antd'
+import { App, Button, DatePicker, Segmented, Select } from 'antd'
 import dayjs from 'dayjs'
-
 import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+
 import { useTableHeight } from '@/hooks/useTableHeight'
 import {
   JINTAN_MONTHLY_REPORT_CATEGORIES,
@@ -19,12 +20,14 @@ import {
   JINTAN_PART_CATEGORY_OPTIONS,
   parseJintanPartCategory,
 } from '@/services/jintanPartCategory'
+import { localRows } from '@/services/jintanTable'
 import ExportButton from '@/ui/ExportButton'
 import FilterBar from '@/ui/FilterBar'
 import { TableState } from '@/ui/TableState'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
 import { JINTAN_MONTHLY_REPORT_PERMISSION_KEY } from '../permissions'
+import { readView, useTableView } from '../useTableView'
 import JintanMonthlyReportTable from './JintanMonthlyReportTable'
 import {
   filterJintanMonthlyReport,
@@ -36,6 +39,7 @@ import {
   useJintanMonthlyReport,
 } from './useJintanMonthlyReport'
 
+const REPORT_FIELDS = ['part_category', 'item_type', 'item_model', 'item_name', 'specification', 'item_color', 'material', 'opening_quantity', 'stock_in_quantity', 'stock_out_quantity', 'stock_adjust_quantity', 'closing_quantity'] as const
 function loadJintanMonthlyReportExcel() {
   return import('@/utils/jintanMonthlyReportExcel')
 }
@@ -73,9 +77,17 @@ export default function JintanMonthlyReportPage() {
 
   const { data: report, isLoading, isFetching, error, refetch }
     = useJintanMonthlyReport(month)
+  const control = useTableView(REPORT_FIELDS, () => {}, `table_${category}`)
+  const applyViews = useCallback((source: JintanMonthlyReport) => {
+    const result = { ...source }
+    for (const key of JINTAN_MONTHLY_REPORT_CATEGORIES) {
+      result[key] = localRows(source[key], readView(searchParams, REPORT_FIELDS, `table_${key}`))
+    }
+    return result
+  }, [searchParams])
   const data = useMemo(
-    () => report && filterJintanMonthlyReport(report, { itemType, partCategory }),
-    [report, itemType, partCategory],
+    () => report && applyViews(filterJintanMonthlyReport(report, { itemType, partCategory })),
+    [report, itemType, partCategory, applyViews],
   )
 
   const { tableContainerRef, scrollY, rowHeight } = useTableHeight({
@@ -103,11 +115,12 @@ export default function JintanMonthlyReportPage() {
   const handleExport = useCallback(async () => {
     setIsExporting(true)
     try {
-      const [fullReport, { exportJintanMonthlyReportToExcel }] = await Promise.all([
+      const [rawReport, { exportJintanMonthlyReportToExcel }] = await Promise.all([
         queryClient.query(jintanMonthlyReportQueryOptions(month)),
         loadJintanMonthlyReportExcel(),
       ])
 
+      const fullReport = applyViews(rawReport)
       const selectedReport = filterJintanMonthlyReport(fullReport, {
         itemType,
         partCategory,
@@ -139,7 +152,7 @@ export default function JintanMonthlyReportPage() {
     finally {
       setIsExporting(false)
     }
-  }, [itemType, message, month, partCategory, queryClient])
+  }, [itemType, message, month, partCategory, queryClient, applyViews])
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -196,6 +209,17 @@ export default function JintanMonthlyReportPage() {
           options={JINTAN_PART_CATEGORY_OPTIONS}
           onChange={value => updateSearchParam('partCategory', value)}
         />
+        <Button
+          icon={<ArrowPathIcon className="size-4" />}
+          onClick={() => setSearchParams((prev) => {
+            const next = new URLSearchParams(prev)
+            for (const key of JINTAN_MONTHLY_REPORT_CATEGORIES)next.delete(`table_${key}`)
+            next.delete('itemType')
+            next.delete('partCategory')
+            return next
+          }, { replace: true })}
+        >重置
+        </Button>
       </FilterBar>
 
       <div
@@ -204,6 +228,7 @@ export default function JintanMonthlyReportPage() {
       >
         <TableState loading={isLoading && !data} error={error} hasData={Boolean(data)} onRetry={refetch}>
           <JintanMonthlyReportTable
+            control={control}
             loading={isFetching}
             data={data?.[category] ?? []}
             categoryLabel={categoryLabel}

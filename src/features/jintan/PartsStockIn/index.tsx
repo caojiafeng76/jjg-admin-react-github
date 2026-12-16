@@ -7,13 +7,14 @@ import type {
 import { App, Modal } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { parseJintanPartCategory } from '@/services/jintanPartCategory'
 import { JINTAN_PARTS_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { PARTS_STOCK_IN_FIELDS } from '@/services/jintanTable'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -22,6 +23,7 @@ import FilterBar from '@/ui/FilterBar'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import { TableState } from '@/ui/TableState'
 import { JINTAN_PARTS_STOCK_IN_PERMISSION_KEY } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanPartsStockInForm from './JintanPartsStockInForm'
 import JintanPartsStockInSearch from './JintanPartsStockInSearch'
 import JintanPartsStockInTable from './JintanPartsStockInTable'
@@ -55,17 +57,13 @@ export default function JintanPartsStockInPage() {
     null,
   )
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(PARTS_STOCK_IN_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [formRef, setFormRef]
     = useState<FormInstance<JintanPartsStockInFormValues> | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
 
-  const { data, isLoading, error, refetch } = useJintanPartsStockInList({
-    page,
-    pageSize,
-    filters,
-    partCategory,
-    itemType,
-  })
+  const { data, isLoading, error, refetch } = useJintanPartsStockInList({ view, page, pageSize, filters, partCategory, itemType })
   const createMutation = useCreateJintanPartsStockIn()
   const updateMutation = useUpdateJintanPartsStockInRemarks()
   const deleteMutation = useDeleteJintanPartsStockIn()
@@ -171,8 +169,10 @@ export default function JintanPartsStockInPage() {
   ])
 
   const handleSearch = useCallback(
-    (params: JintanPartsFieldSearchValues) => {
+    (params: JintanPartsFieldSearchValues, reset = false) => {
       const next = new URLSearchParams(urlParams)
+      if (reset)
+        next.delete('table')
       next.set('page', '1')
       writeJintanSearchFilters(next, params, JINTAN_PARTS_SEARCH_FIELDS)
       if (params.partCategory)
@@ -222,7 +222,7 @@ export default function JintanPartsStockInPage() {
         <JintanPartsStockInSearch
           values={searchValues}
           onSearch={handleSearch}
-          onReset={() => handleSearch({})}
+          onReset={() => handleSearch({}, true)}
         />
       </FilterBar>
 
@@ -238,6 +238,7 @@ export default function JintanPartsStockInPage() {
             onRetry={refetch}
           >
             <JintanPartsStockInTable
+              control={control}
               data={data?.items || []}
               loading={isLoading}
               selectedRowKeys={selectedRowKeys}

@@ -7,12 +7,13 @@ import type {
 import { App, Modal } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { JINTAN_PROFILES_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { PROFILES_STOCK_IN_FIELDS } from '@/services/jintanTable'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -21,6 +22,7 @@ import FilterBar from '@/ui/FilterBar'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import { TableState } from '@/ui/TableState'
 import { JINTAN_PROFILES_STOCK_IN_PERMISSION_KEY } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanProfilesStockInForm from './JintanProfilesStockInForm'
 import JintanProfilesStockInSearch from './JintanProfilesStockInSearch'
 import JintanProfilesStockInTable from './JintanProfilesStockInTable'
@@ -52,16 +54,13 @@ export default function JintanProfilesStockInPage() {
   const [editingRecord, setEditingRecord]
     = useState<JintanProfilesStockIn | null>(null)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(PROFILES_STOCK_IN_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [formRef, setFormRef]
     = useState<FormInstance<JintanProfilesStockInFormValues> | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
 
-  const { data, isLoading, error, refetch } = useJintanProfilesStockInList({
-    page,
-    pageSize,
-    filters,
-    itemType,
-  })
+  const { data, isLoading, error, refetch } = useJintanProfilesStockInList({ view, page, pageSize, filters, itemType })
   const createMutation = useCreateJintanProfilesStockIn()
   const updateMutation = useUpdateJintanProfilesStockInRemarks()
   const deleteMutation = useDeleteJintanProfilesStockIn()
@@ -167,8 +166,10 @@ export default function JintanProfilesStockInPage() {
   ])
 
   const handleSearch = useCallback(
-    (params: JintanFieldSearchValues) => {
+    (params: JintanFieldSearchValues, reset = false) => {
       const next = new URLSearchParams(urlParams)
+      if (reset)
+        next.delete('table')
       next.set('page', '1')
       writeJintanSearchFilters(next, params, JINTAN_PROFILES_SEARCH_FIELDS)
       if (params.itemType)
@@ -215,7 +216,7 @@ export default function JintanProfilesStockInPage() {
         <JintanProfilesStockInSearch
           values={searchValues}
           onSearch={handleSearch}
-          onReset={() => handleSearch({})}
+          onReset={() => handleSearch({}, true)}
         />
       </FilterBar>
 
@@ -231,6 +232,7 @@ export default function JintanProfilesStockInPage() {
             onRetry={refetch}
           >
             <JintanProfilesStockInTable
+              control={control}
               data={data?.items || []}
               loading={isLoading}
               selectedRowKeys={selectedRowKeys}

@@ -1,12 +1,15 @@
 import type { TableColumnsType } from 'antd'
+import type { ViewControl } from '../useTableView'
 import type { JintanMonthlyReportRow } from '@/services/apiJintanMonthlyReport'
 import { Table } from 'antd'
 
 import { useMemo } from 'react'
 import { TableEmpty } from '@/ui/TableState'
+import JintanTable from '../JintanTable'
 import { sumJintanMonthlyReportRows } from './reportUtils'
 
 export interface JintanMonthlyReportTableProps {
+  control: ViewControl
   loading: boolean
   data: JintanMonthlyReportRow[]
   categoryLabel: string
@@ -37,6 +40,7 @@ function renderSignedQuantity(value: number | null | undefined) {
 }
 
 export default function JintanMonthlyReportTable({
+  control,
   loading,
   data,
   categoryLabel,
@@ -147,7 +151,8 @@ export default function JintanMonthlyReportTable({
   const totals = useMemo(() => sumJintanMonthlyReportRows(data), [data])
 
   return (
-    <Table<JintanMonthlyReportRow>
+    <JintanTable<JintanMonthlyReportRow>
+      control={control}
       rowKey="inventory_id"
       loading={loading}
       columns={columns}

@@ -1,6 +1,7 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanPartCategory } from './jintanPartCategory'
 import type { JintanSearchFilters } from './jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 import { handleApiError } from '@/utils/errorHandler'
 import {
   chunkUniqueValues,
@@ -12,6 +13,7 @@ import {
 import { describeJintanColor } from './jintanColor'
 import { DEFAULT_JINTAN_PART_CATEGORY } from './jintanPartCategory'
 import { applyJintanSearchFilters, JINTAN_PARTS_SEARCH_FIELDS } from './jintanSearchFields'
+import { applyTableView, PARTS_DATA_FIELDS } from './jintanTable'
 import supabase from './supabase'
 
 export interface JintanPartsData {
@@ -100,12 +102,16 @@ async function checkJintanPartsDataExists(
 export async function getJintanPartsDataList({
   page,
   pageSize,
+  view,
+  signal,
   filters,
   partCategory,
   itemType,
 }: {
   page: number
   pageSize: number
+  view?: TableView
+  signal?: AbortSignal
   filters?: JintanSearchFilters
   partCategory?: JintanPartCategory
   itemType?: JintanItemType
@@ -123,9 +129,12 @@ export async function getJintanPartsDataList({
     query = query.eq('item_type', itemType)
   }
 
-  const { data, error, count } = await query
+  if (signal)
+    query = query.abortSignal(signal)
+  const { data, error, count } = await applyTableView(query, PARTS_DATA_FIELDS, view)
     .order('updated_at', { ascending: false })
     .order('part_name', { ascending: true })
+    .order('id', { ascending: true })
     .range(from, to)
 
   if (error) {
@@ -142,6 +151,7 @@ export async function getJintanPartsDataForExport(
   filters?: JintanSearchFilters,
   itemType?: JintanItemType,
   partCategory?: JintanPartCategory,
+  view?: TableView,
 ) {
   const rows: JintanPartsData[] = []
   let from = 0
@@ -157,7 +167,7 @@ export async function getJintanPartsDataForExport(
       query = query.eq('item_type', itemType)
     }
 
-    const { data, error } = await query
+    const { data, error } = await applyTableView(query, PARTS_DATA_FIELDS, view)
       .order('updated_at', { ascending: false })
       .order('part_name', { ascending: true })
       .order('id', { ascending: true })

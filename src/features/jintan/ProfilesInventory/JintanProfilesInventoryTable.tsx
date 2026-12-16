@@ -1,13 +1,15 @@
 import type { TableColumnsType } from 'antd'
+import type { ViewControl } from '../useTableView'
 import type { JintanProfilesInventory } from '@/services/apiJintanProfilesInventory'
-import { Table } from 'antd'
 
 import { useMemo } from 'react'
 import { TableEmpty } from '@/ui/TableState'
 import { formatDateTime } from '@/utils/format'
 import { createKeyboardTableRowProps } from '@/utils/keyboardTableRow'
+import JintanTable from '../JintanTable'
 
 interface Props {
+  control?: ViewControl
   loading: boolean
   data: JintanProfilesInventory[]
   selectedRowKeys: React.Key[]
@@ -18,16 +20,7 @@ interface Props {
   rowHeight?: number
 }
 
-export default function JintanProfilesInventoryTable({
-  loading,
-  data,
-  selectedRowKeys,
-  onSelect,
-  page,
-  pageSize,
-  scrollY = 400,
-  rowHeight = 40,
-}: Props) {
+export default function JintanProfilesInventoryTable({ control, loading, data, selectedRowKeys, onSelect, page, pageSize, scrollY = 400, rowHeight = 40 }: Props) {
   const columns: TableColumnsType<JintanProfilesInventory> = useMemo(
     () => [
       {
@@ -117,7 +110,8 @@ export default function JintanProfilesInventoryTable({
   )
 
   return (
-    <Table<JintanProfilesInventory>
+    <JintanTable<JintanProfilesInventory>
+      control={control}
       rowKey="id"
       loading={loading}
       columns={columns}

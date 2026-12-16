@@ -1,6 +1,7 @@
 import type { JintanItemType } from '@/services/jintanItemType'
 import type { JintanPartCategory } from '@/services/jintanPartCategory'
 import type { JintanSearchFilters } from '@/services/jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 
 import { useMutationWithInvalidation } from '@hooks/useMutationWithInvalidation'
 import {
@@ -18,10 +19,12 @@ import { jintanKeys } from '../queryKeys'
 export function useJintanPartsDataList({
   page,
   pageSize,
+  view,
   searchParams,
 }: {
   page: number
   pageSize: number
+  view?: TableView
   searchParams: {
     filters?: JintanSearchFilters
     partCategory?: JintanPartCategory
@@ -32,18 +35,13 @@ export function useJintanPartsDataList({
     queryKey: jintanKeys.partsData.list({
       page,
       pageSize,
+      view,
       filters: searchParams.filters,
       partCategory: searchParams.partCategory,
       itemType: searchParams.itemType,
     }),
-    queryFn: () =>
-      getJintanPartsDataList({
-        page,
-        pageSize,
-        filters: searchParams.filters,
-        partCategory: searchParams.partCategory,
-        itemType: searchParams.itemType,
-      }),
+    queryFn: ({ signal }) =>
+      getJintanPartsDataList({ signal, page, pageSize, view, filters: searchParams.filters, partCategory: searchParams.partCategory, itemType: searchParams.itemType }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

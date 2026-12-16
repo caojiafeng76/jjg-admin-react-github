@@ -1,3 +1,4 @@
+import type { TableView } from '@/services/jintanTable'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -31,12 +32,14 @@ export function useJintanProfilesStockInRecords({
   inventoryId,
   profileDataId,
   page,
+  view,
   pageSize = JINTAN_PROFILES_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
   profileDataId?: string
   page: number
+  view?: TableView
   pageSize?: number
   enabled?: boolean
 }) {
@@ -46,16 +49,19 @@ export function useJintanProfilesStockInRecords({
           dataId: profileDataId,
           page,
           pageSize,
+          view,
         })
       : jintanKeys.profilesStockIn.byInventory({
           inventoryId: inventoryId ?? '',
           page,
           pageSize,
+          view,
         }),
     queryFn: ({ signal }) =>
       getJintanProfilesStockInList({
         page,
         pageSize,
+        view,
         inventoryId,
         profileDataId,
         signal,
@@ -72,12 +78,14 @@ export function useJintanProfilesStockOutRecords({
   inventoryId,
   profileDataId,
   page,
+  view,
   pageSize = JINTAN_PROFILES_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
   profileDataId?: string
   page: number
+  view?: TableView
   pageSize?: number
   enabled?: boolean
 }) {
@@ -87,16 +95,19 @@ export function useJintanProfilesStockOutRecords({
           dataId: profileDataId,
           page,
           pageSize,
+          view,
         })
       : jintanKeys.profilesStockOut.byInventory({
           inventoryId: inventoryId ?? '',
           page,
           pageSize,
+          view,
         }),
     queryFn: ({ signal }) =>
       getJintanProfilesStockOutList({
         page,
         pageSize,
+        view,
         inventoryId,
         profileDataId,
         signal,

@@ -1,3 +1,4 @@
+import type { TableView } from '@/services/jintanTable'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -31,12 +32,14 @@ export function useJintanMaterialsStockInRecords({
   inventoryId,
   materialDataId,
   page,
+  view,
   pageSize = JINTAN_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
   materialDataId?: string
   page: number
+  view?: TableView
   pageSize?: number
   enabled?: boolean
 }) {
@@ -46,16 +49,19 @@ export function useJintanMaterialsStockInRecords({
           dataId: materialDataId,
           page,
           pageSize,
+          view,
         })
       : jintanKeys.materialsStockIn.byInventory({
           inventoryId: inventoryId ?? '',
           page,
           pageSize,
+          view,
         }),
     queryFn: ({ signal }) =>
       getJintanMaterialsStockInList({
         page,
         pageSize,
+        view,
         inventoryId,
         materialDataId,
         signal,
@@ -72,12 +78,14 @@ export function useJintanMaterialsStockOutRecords({
   inventoryId,
   materialDataId,
   page,
+  view,
   pageSize = JINTAN_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
   materialDataId?: string
   page: number
+  view?: TableView
   pageSize?: number
   enabled?: boolean
 }) {
@@ -87,16 +95,19 @@ export function useJintanMaterialsStockOutRecords({
           dataId: materialDataId,
           page,
           pageSize,
+          view,
         })
       : jintanKeys.materialsStockOut.byInventory({
           inventoryId: inventoryId ?? '',
           page,
           pageSize,
+          view,
         }),
     queryFn: ({ signal }) =>
       getJintanMaterialsStockOutList({
         page,
         pageSize,
+        view,
         inventoryId,
         materialDataId,
         signal,

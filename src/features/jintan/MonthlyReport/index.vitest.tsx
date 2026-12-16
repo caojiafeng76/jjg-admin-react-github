@@ -111,6 +111,16 @@ describe('jintanMonthlyReportPage', () => {
     expect(screen.queryByText('铝合金立柱')).toBeNull()
   })
 
+  it('各页签按独立条件计算合计和导出范围', async () => {
+    getReport.mockResolvedValue(report)
+    const params = new URLSearchParams({ month: '2026-10', table_parts: JSON.stringify({ filters: { closing_quantity: ['100', ''] } }), table_profiles: JSON.stringify({ filters: { item_name: ['立柱'] } }) })
+    renderPage(`/jintan-monthly-report?${params}`)
+    expect(await screen.findByText('配件（0）')).toBeTruthy()
+    fireEvent.click(screen.getByText('型材（1）'))
+    expect(await screen.findByText('合计')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /导出月度报表/ }))
+    await waitFor(() => expect(exportToExcel).toHaveBeenCalledWith({ ...report, parts: [] }, '2026-10', undefined))
+  })
   it('switches between categories', async () => {
     getReport.mockResolvedValue(report)
     renderPage()

@@ -4,17 +4,13 @@ import type { JintanPartsInventory, JintanPartsInventoryFormValues, JintanPartsI
 import { useQueryClient } from '@tanstack/react-query'
 import { App, Modal, Tag, Tooltip } from 'antd'
 import dayjs from 'dayjs'
-
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { usePermission } from '@/hooks/usePermission'
+
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
-import {
-  getJintanPartsInventoryForExport,
-  JINTAN_PARTS_STOCK_STATUSES,
-
-} from '@/services/apiJintanPartsInventory'
+import { getJintanPartsInventoryForExport, JINTAN_PARTS_STOCK_STATUSES } from '@/services/apiJintanPartsInventory'
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { parseJintanPartCategory } from '@/services/jintanPartCategory'
 import {
@@ -22,6 +18,7 @@ import {
   readJintanSearchFilters,
   writeJintanSearchFilters,
 } from '@/services/jintanSearchFields'
+import { PARTS_INVENTORY_FIELDS } from '@/services/jintanTable'
 import AppPagination from '@/ui/AppPagination'
 import EditButton from '@/ui/EditButton'
 import ExportButton from '@/ui/ExportButton'
@@ -32,6 +29,7 @@ import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
 import { jintanMonthlyReportQueryOptions } from '../MonthlyReport/useJintanMonthlyReport'
 import { JINTAN_MONTHLY_REPORT_PERMISSION_KEY, JINTAN_PARTS_INVENTORY_PERMISSION_KEY } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanPartsInventoryExcelImport from './JintanPartsInventoryExcelImport'
 import JintanPartsInventoryForm from './JintanPartsInventoryForm'
 import JintanPartsInventorySearch from './JintanPartsInventorySearch'
@@ -75,6 +73,8 @@ export default function JintanPartsInventoryPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(PARTS_INVENTORY_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [editingRecord, setEditingRecord]
     = useState<JintanPartsInventory | null>(null)
   const [formRef, setFormRef]
@@ -103,15 +103,12 @@ export default function JintanPartsInventoryPage() {
     [filters, status, partCategory, itemType],
   )
 
-  const { data, isLoading, error, refetch } = useJintanPartsInventoryList({
-    page,
-    pageSize,
-    searchParams,
-  })
+  const { data, isLoading, error, refetch } = useJintanPartsInventoryList({ view, page, pageSize, searchParams })
   const { data: statusSummary } = useJintanPartsInventorySummary(
     filters,
     itemType,
     partCategory,
+    view.filters,
   )
 
   const updateMutation = useUpdateJintanPartsInventory()
@@ -161,12 +158,7 @@ export default function JintanPartsInventoryPage() {
     try {
       const [exportRows, { exportJintanPartsInventoryToExcel }]
         = await Promise.all([
-          getJintanPartsInventoryForExport({
-            filters,
-            status,
-            partCategory,
-            itemType,
-          }),
+          getJintanPartsInventoryForExport({ view, filters, status, partCategory, itemType }),
           loadJintanPartsInventoryExcel(),
         ])
 
@@ -186,16 +178,7 @@ export default function JintanPartsInventoryPage() {
     finally {
       setIsExporting(false)
     }
-  }, [
-    canManageInventory,
-    filters,
-    partCategory,
-    itemType,
-    message,
-    status,
-    viewerDenied,
-    viewerOperationTip,
-  ])
+  }, [view, canManageInventory, filters, partCategory, itemType, message, status, viewerDenied, viewerOperationTip])
 
   async function handleExportRequisition() {
     if (viewerDenied || !canManageInventory || !canViewReport || !selectedRowKeys.length || exportingRequisition)
@@ -338,6 +321,7 @@ export default function JintanPartsInventoryPage() {
     setSelectedRowKeys([])
 
     const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
+    nextSearchParamsURL.delete('table')
     nextSearchParamsURL.set('page', '1')
     writeJintanSearchFilters(
       nextSearchParamsURL,
@@ -459,6 +443,7 @@ export default function JintanPartsInventoryPage() {
             onRetry={refetch}
           >
             <JintanPartsInventoryTable
+              control={control}
               loading={isLoading}
               data={data?.items || []}
               selectedRowKeys={selectedRowKeys}

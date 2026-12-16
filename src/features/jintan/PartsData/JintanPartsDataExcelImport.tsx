@@ -1,6 +1,7 @@
 import type { TableColumnsType } from 'antd'
 import type { JintanPartsDataFormValues } from '@/services/apiJintanPartsData'
 import ExcelImportModal from '@/ui/ExcelImportModal'
+import { JintanPreview } from '../JintanTable'
 
 function loadExcel() {
   return import('@/utils/jintanPartsDataExcel')
@@ -77,6 +78,7 @@ export default function JintanPartsDataExcelImport({
     <ExcelImportModal<JintanPartsDataFormValues>
       title="批量导入配件资料"
       tip="请先下载模板，按模板列顺序填写；表头需保持不变；空白行会自动跳过；类型、颜色、类别列选填，类型留空按 A，类别留空按 通用；类别、类型、名称、规格与颜色均相同的行视为重复，导入会失败。"
+      renderPreview={JintanPreview}
       columns={PREVIEW_COLUMNS}
       parseFile={async (file) => {
         const { parseJintanPartsDataExcel } = await loadExcel()

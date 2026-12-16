@@ -1,11 +1,13 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanPartCategory } from './jintanPartCategory'
 import type { JintanSearchFilters } from './jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 import { handleApiError } from '@/utils/errorHandler'
 import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
 import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
 import { describeJintanColor } from './jintanColor'
 import { applyJintanSearchFilters, JINTAN_PARTS_SEARCH_FIELDS } from './jintanSearchFields'
+import { applyTableView, PARTS_INVENTORY_FIELDS } from './jintanTable'
 import publicSupabase from './publicSupabase'
 import supabase from './supabase'
 
@@ -95,6 +97,8 @@ function keywordFilter(keyword: string) {
 export async function getJintanPartsInventoryList({
   page,
   pageSize,
+  view,
+  signal,
   filters,
   status,
   partCategory,
@@ -102,6 +106,8 @@ export async function getJintanPartsInventoryList({
 }: {
   page: number
   pageSize: number
+  view?: TableView
+  signal?: AbortSignal
   filters?: JintanSearchFilters
   status?: JintanPartsStockStatus
   partCategory?: JintanPartCategory
@@ -126,10 +132,13 @@ export async function getJintanPartsInventoryList({
     query = query.eq('item_type', itemType)
   }
 
-  const { data, error, count } = await query
+  if (signal)
+    query = query.abortSignal(signal)
+  const { data, error, count } = await applyTableView(query, PARTS_INVENTORY_FIELDS, view)
     .order('stock_status_rank', { ascending: true })
     .order('updated_at', { ascending: false })
     .order('part_name', { ascending: true })
+    .order('id', { ascending: true })
     .range(from, to)
 
   if (error) {
@@ -165,17 +174,7 @@ export async function getJintanPartsInventoryByDataId(
   return (data as JintanPartsInventory | null) ?? null
 }
 
-export async function getJintanPartsInventoryForExport({
-  filters,
-  status,
-  partCategory,
-  itemType,
-}: {
-  filters?: JintanSearchFilters
-  status?: JintanPartsStockStatus
-  partCategory?: JintanPartCategory
-  itemType?: JintanItemType
-} = {}) {
+export async function getJintanPartsInventoryForExport({ view, filters, status, partCategory, itemType }: { view?: TableView, filters?: JintanSearchFilters, status?: JintanPartsStockStatus, partCategory?: JintanPartCategory, itemType?: JintanItemType } = {}) {
   const rows: JintanPartsInventory[] = []
   let from = 0
 
@@ -194,7 +193,7 @@ export async function getJintanPartsInventoryForExport({
       query = query.eq('item_type', itemType)
     }
 
-    const { data, error } = await query
+    const { data, error } = await applyTableView(query, PARTS_INVENTORY_FIELDS, view)
       .order('stock_status_rank', { ascending: true })
       .order('updated_at', { ascending: false })
       .order('part_name', { ascending: true })
@@ -222,7 +221,23 @@ export async function getJintanPartsInventoryStatusSummary(
   filters?: JintanSearchFilters,
   itemType?: JintanItemType,
   partCategory?: JintanPartCategory,
+  columnFilters?: TableView['filters'],
 ): Promise<JintanPartsStockStatusSummary> {
+  if (columnFilters) {
+    const counts = await Promise.all(JINTAN_PARTS_STOCK_STATUSES.map(async (status) => {
+      const query = supabase.from('jintan_parts_inventory').select('id', { count: 'exact', head: true }).eq('stock_status', status)
+      applyJintanSearchFilters(query, filters, JINTAN_PARTS_SEARCH_FIELDS)
+      if (itemType)
+        query.eq('item_type', itemType)
+      if (partCategory)
+        query.eq('part_category', partCategory)
+      const { count, error } = await applyTableView(query, PARTS_INVENTORY_FIELDS, { filters: columnFilters })
+      if (error)
+        throw handleApiError(error, '获取配件库存状态统计失败')
+      return count ?? 0
+    }))
+    return { danger: counts[0], warning: counts[1], safe: counts[2], unset: counts[3] }
+  }
   const { data, error } = await supabase.rpc(
     'get_jintan_parts_inventory_status_summary',
     {

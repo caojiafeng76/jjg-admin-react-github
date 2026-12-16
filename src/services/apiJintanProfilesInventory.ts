@@ -1,10 +1,12 @@
 import type { JintanItemType } from './jintanItemType'
 import type { JintanSearchFilters } from './jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 import { handleApiError } from '@/utils/errorHandler'
 import { buildPostgrestOrIlikeFilter } from '@/utils/postgrestFilters'
 import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
 import { describeJintanColor } from './jintanColor'
 import { applyJintanSearchFilters, JINTAN_PROFILES_SEARCH_FIELDS } from './jintanSearchFields'
+import { applyTableView, PROFILES_INVENTORY_FIELDS } from './jintanTable'
 import supabase from './supabase'
 
 export interface JintanProfilesInventory {
@@ -68,11 +70,15 @@ function keywordFilter(keyword: string) {
 export async function getJintanProfilesInventoryList({
   page,
   pageSize,
+  view,
+  signal,
   filters,
   itemType,
 }: {
   page: number
   pageSize: number
+  view?: TableView
+  signal?: AbortSignal
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }) {
@@ -88,9 +94,12 @@ export async function getJintanProfilesInventoryList({
     query = query.eq('item_type', itemType)
   }
 
-  const { data, error, count } = await query
+  if (signal)
+    query = query.abortSignal(signal)
+  const { data, error, count } = await applyTableView(query, PROFILES_INVENTORY_FIELDS, view)
     .order('updated_at', { ascending: false })
     .order('profile_name', { ascending: true })
+    .order('id', { ascending: true })
     .range(from, to)
 
   if (error) {
@@ -129,6 +138,7 @@ export async function getJintanProfilesInventoryByDataId(
 export async function getJintanProfilesInventoryForExport(
   filters?: JintanSearchFilters,
   itemType?: JintanItemType,
+  view?: TableView,
 ) {
   const rows: JintanProfilesInventory[] = []
   let from = 0
@@ -141,7 +151,7 @@ export async function getJintanProfilesInventoryForExport(
       query = query.eq('item_type', itemType)
     }
 
-    const { data, error } = await query
+    const { data, error } = await applyTableView(query, PROFILES_INVENTORY_FIELDS, view)
       .order('updated_at', { ascending: false })
       .order('profile_name', { ascending: true })
       .order('id', { ascending: true })

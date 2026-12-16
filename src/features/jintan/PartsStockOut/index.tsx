@@ -7,13 +7,14 @@ import type {
 import { App, Modal } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { parseJintanPartCategory } from '@/services/jintanPartCategory'
 import { JINTAN_PARTS_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { PARTS_STOCK_OUT_FIELDS } from '@/services/jintanTable'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -23,6 +24,7 @@ import FormErrorAlert from '@/ui/FormErrorAlert'
 import PrintButton from '@/ui/PrintButton'
 import { TableState } from '@/ui/TableState'
 import { JINTAN_PARTS_STOCK_OUT_PERMISSION_KEY } from '../permissions'
+import { useTableView } from '../useTableView'
 import BomHistory from './BomHistory'
 import JintanPartsBomStockOutModal from './JintanPartsBomStockOutModal'
 import JintanPartsStockOutForm from './JintanPartsStockOutForm'
@@ -59,17 +61,13 @@ export default function JintanPartsStockOutPage() {
   const [editingRecord, setEditingRecord]
     = useState<JintanPartsStockOut | null>(null)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(PARTS_STOCK_OUT_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [formRef, setFormRef]
     = useState<FormInstance<JintanPartsStockOutFormValues> | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
 
-  const { data, isLoading, error, refetch } = useJintanPartsStockOutList({
-    page,
-    pageSize,
-    filters,
-    partCategory,
-    itemType,
-  })
+  const { data, isLoading, error, refetch } = useJintanPartsStockOutList({ view, page, pageSize, filters, partCategory, itemType })
   const createMutation = useCreateJintanPartsStockOut()
   const updateMutation = useUpdateJintanPartsStockOutRemarks()
   const deleteMutation = useDeleteJintanPartsStockOut()
@@ -204,8 +202,10 @@ export default function JintanPartsStockOutPage() {
   ])
 
   const handleSearch = useCallback(
-    (params: JintanPartsFieldSearchValues) => {
+    (params: JintanPartsFieldSearchValues, reset = false) => {
       const next = new URLSearchParams(urlParams)
+      if (reset)
+        next.delete('table')
       next.set('page', '1')
       writeJintanSearchFilters(next, params, JINTAN_PARTS_SEARCH_FIELDS)
       if (params.partCategory)
@@ -267,7 +267,7 @@ export default function JintanPartsStockOutPage() {
         <JintanPartsStockOutSearch
           values={searchValues}
           onSearch={handleSearch}
-          onReset={() => handleSearch({})}
+          onReset={() => handleSearch({}, true)}
         />
       </FilterBar>
 
@@ -283,6 +283,7 @@ export default function JintanPartsStockOutPage() {
             onRetry={refetch}
           >
             <JintanPartsStockOutTable
+              control={control}
               onSource={setBatchId}
               data={data?.items || []}
               loading={isLoading}

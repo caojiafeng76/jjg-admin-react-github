@@ -1,11 +1,13 @@
 import type { TableColumnsType } from 'antd'
 import type { JintanMaterialsStockIn } from '@/services/apiJintanMaterialsStockIn'
-
 import type { JintanMaterialsStockOut } from '@/services/apiJintanMaterialsStockOut'
-import { Alert, Button, Pagination, Table } from 'antd'
+
+import { Alert, Button, Pagination } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { TableEmpty } from '@/ui/TableState'
 import { formatDateTime } from '@/utils/format'
+import JintanTable from '../JintanTable'
+import { useLocalView } from '../useTableView'
 import {
   JINTAN_MATERIALS_DETAIL_RECORDS_PAGE_SIZE,
   useJintanMaterialsStockInRecords,
@@ -107,10 +109,12 @@ export function JintanMaterialsStockInRecordsTab({
   materialDataId?: string
 }) {
   const [page, setPage] = useState(1)
+  const control = useLocalView(() => setPage(1))
   const { data, isFetching, error, refetch } = useJintanMaterialsStockInRecords({
     inventoryId,
     materialDataId,
     page,
+    view: control.view,
   })
   const columns = useMemo(() => stockInColumns, [])
 
@@ -126,7 +130,8 @@ export function JintanMaterialsStockInRecordsTab({
 
   return (
     <>
-      <Table<JintanMaterialsStockIn>
+      <JintanTable<JintanMaterialsStockIn>
+        control={control}
         rowKey="id"
         loading={isFetching}
         columns={columns}
@@ -164,11 +169,13 @@ export function JintanMaterialsStockOutRecordsTab({
   materialDataId?: string
 }) {
   const [page, setPage] = useState(1)
+  const control = useLocalView(() => setPage(1))
   const { data, isFetching, error, refetch } = useJintanMaterialsStockOutRecords(
     {
       inventoryId,
       materialDataId,
       page,
+      view: control.view,
     },
   )
   const columns = useMemo(() => stockOutColumns, [])
@@ -185,7 +192,8 @@ export function JintanMaterialsStockOutRecordsTab({
 
   return (
     <>
-      <Table<JintanMaterialsStockOut>
+      <JintanTable<JintanMaterialsStockOut>
+        control={control}
         rowKey="id"
         loading={isFetching}
         columns={columns}

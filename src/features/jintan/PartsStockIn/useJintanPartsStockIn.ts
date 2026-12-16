@@ -1,6 +1,7 @@
 import type { JintanItemType } from '@/services/jintanItemType'
 import type { JintanPartCategory } from '@/services/jintanPartCategory'
 import type { JintanSearchFilters } from '@/services/jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { queryConfig } from '@/config/queryClient'
@@ -16,12 +17,14 @@ import { jintanKeys } from '../queryKeys'
 export function useJintanPartsStockInList({
   page,
   pageSize,
+  view,
   filters,
   partCategory,
   itemType,
 }: {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   partCategory?: JintanPartCategory
   itemType?: JintanItemType
@@ -30,6 +33,7 @@ export function useJintanPartsStockInList({
     queryKey: jintanKeys.partsStockIn.list({
       page,
       pageSize,
+      view,
       filters,
       partCategory,
       itemType,
@@ -38,6 +42,7 @@ export function useJintanPartsStockInList({
       getJintanPartsStockInList({
         page,
         pageSize,
+        view,
         filters,
         partCategory,
         itemType,

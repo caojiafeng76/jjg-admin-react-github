@@ -5,16 +5,14 @@ import { DocumentDuplicateIcon } from '@heroicons/react/16/solid'
 import { App, Button, Modal, Tooltip } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
-import {
-  getJintanMaterialsDataForExport,
 
-} from '@/services/apiJintanMaterialsData'
+import { getJintanMaterialsDataForExport } from '@/services/apiJintanMaterialsData'
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { JINTAN_MATERIALS_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { MATERIALS_DATA_FIELDS } from '@/services/jintanTable'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -29,6 +27,7 @@ import {
   JINTAN_MATERIALS_STOCK_IN_PERMISSION_KEY,
   JINTAN_MATERIALS_STOCK_OUT_PERMISSION_KEY,
 } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanMaterialsDataDetailDrawer from './JintanMaterialsDataDetailDrawer'
 import JintanMaterialsDataExcelImport from './JintanMaterialsDataExcelImport'
 import JintanMaterialsDataForm from './JintanMaterialsDataForm'
@@ -73,6 +72,8 @@ export default function JintanMaterialsDataPage() {
   const [isCopyCreate, setIsCopyCreate] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(MATERIALS_DATA_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [editingRecord, setEditingRecord]
     = useState<JintanMaterialsData | null>(null)
   const [formRef, setFormRef]
@@ -97,11 +98,7 @@ export default function JintanMaterialsDataPage() {
     [filters, itemType],
   )
 
-  const { data, isLoading, error, refetch } = useJintanMaterialsDataList({
-    page,
-    pageSize,
-    searchParams,
-  })
+  const { data, isLoading, error, refetch } = useJintanMaterialsDataList({ view, page, pageSize, searchParams })
 
   const createMutation = useCreateJintanMaterialsData()
   const updateMutation = useUpdateJintanMaterialsData()
@@ -249,7 +246,7 @@ export default function JintanMaterialsDataPage() {
     try {
       const [exportRows, { exportJintanMaterialsDataToExcel }]
         = await Promise.all([
-          getJintanMaterialsDataForExport(filters, itemType),
+          getJintanMaterialsDataForExport(filters, itemType, view),
           loadJintanMaterialsDataExcel(),
         ])
 
@@ -269,14 +266,7 @@ export default function JintanMaterialsDataPage() {
     finally {
       setIsExporting(false)
     }
-  }, [
-    canManageMaterials,
-    message,
-    itemType,
-    filters,
-    viewerDenied,
-    viewerOperationTip,
-  ])
+  }, [view, canManageMaterials, message, itemType, filters, viewerDenied, viewerOperationTip])
 
   const handleFinish = useCallback(
     async (values: JintanMaterialsDataFormValues) => {
@@ -347,6 +337,7 @@ export default function JintanMaterialsDataPage() {
     setSelectedRowKeys([])
 
     const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
+    nextSearchParamsURL.delete('table')
     nextSearchParamsURL.set('page', '1')
     writeJintanSearchFilters(nextSearchParamsURL, undefined, JINTAN_MATERIALS_SEARCH_FIELDS)
     nextSearchParamsURL.delete('itemType')
@@ -430,6 +421,7 @@ export default function JintanMaterialsDataPage() {
             onRetry={refetch}
           >
             <JintanMaterialsDataTable
+              control={control}
               loading={isLoading}
               data={data?.items || []}
               selectedRowKeys={selectedRowKeys}

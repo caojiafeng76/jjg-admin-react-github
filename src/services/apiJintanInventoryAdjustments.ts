@@ -1,4 +1,6 @@
+import type { TableView } from '@/services/jintanTable'
 import { handleApiError } from '@/utils/errorHandler'
+import { applyTableView } from './jintanTable'
 import supabase from './supabase'
 
 export interface JintanInventoryAdjustment {
@@ -16,11 +18,13 @@ export async function getJintanInventoryAdjustmentList({
   inventoryId,
   page,
   pageSize,
+  view,
   signal,
 }: {
   inventoryId: string
   page: number
   pageSize: number
+  view?: TableView
   signal?: AbortSignal
 }) {
   const from = (page - 1) * pageSize
@@ -33,7 +37,9 @@ export async function getJintanInventoryAdjustmentList({
       { count: 'exact' },
     )
     .eq('inventory_id', inventoryId)
+  applyTableView(query, ['quantity_before', 'quantity_after', 'difference', 'remarks', 'operator_name', 'created_at'], view)
     .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
     .range(from, to)
 
   if (signal) {

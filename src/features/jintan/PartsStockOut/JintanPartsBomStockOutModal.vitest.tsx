@@ -168,6 +168,13 @@ describe('JintanPartsBomStockOutModal', () => {
     expect(screen.getByText(/仅统计 35/)).toBeInTheDocument()
     const submit = screen.getByRole('button', { name: /确认出库.*978/ })
     expect(submit).toBeDisabled()
+    if (!fail) {
+      const header = screen.getByRole('columnheader', { name: '规格' })
+      fireEvent.click(header.querySelector('[role=button]')!)
+      fireEvent.change(await screen.findByPlaceholderText('输入关键词'), { target: { value: '无匹配规格' } })
+      fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }))
+      expect(await screen.findByText(/当前显示 0/)).toBeInTheDocument()
+    }
     fireEvent.click(accept)
     fireEvent.click(submit)
     await waitFor(() => expect(mockState.mutateAsync).toHaveBeenCalledTimes(1))

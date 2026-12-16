@@ -1,5 +1,6 @@
 import type { JintanItemType } from '@/services/jintanItemType'
 import type { JintanSearchFilters } from '@/services/jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 
 import { useMutationWithInvalidation } from '@hooks/useMutationWithInvalidation'
 import {
@@ -17,10 +18,12 @@ import { jintanKeys } from '../queryKeys'
 export function useJintanMaterialsDataList({
   page,
   pageSize,
+  view,
   searchParams,
 }: {
   page: number
   pageSize: number
+  view?: TableView
   searchParams: {
     filters?: JintanSearchFilters
     itemType?: JintanItemType
@@ -30,16 +33,12 @@ export function useJintanMaterialsDataList({
     queryKey: jintanKeys.materialsData.list({
       page,
       pageSize,
+      view,
       filters: searchParams.filters,
       itemType: searchParams.itemType,
     }),
-    queryFn: () =>
-      getJintanMaterialsDataList({
-        page,
-        pageSize,
-        filters: searchParams.filters,
-        itemType: searchParams.itemType,
-      }),
+    queryFn: ({ signal }) =>
+      getJintanMaterialsDataList({ signal, page, pageSize, view, filters: searchParams.filters, itemType: searchParams.itemType }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

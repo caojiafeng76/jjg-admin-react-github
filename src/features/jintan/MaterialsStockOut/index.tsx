@@ -7,12 +7,13 @@ import type {
 import { App, Modal } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
+
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { JINTAN_MATERIALS_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { MATERIALS_STOCK_OUT_FIELDS } from '@/services/jintanTable'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -21,6 +22,7 @@ import FilterBar from '@/ui/FilterBar'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import { TableState } from '@/ui/TableState'
 import { JINTAN_MATERIALS_STOCK_OUT_PERMISSION_KEY } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanMaterialsStockOutForm from './JintanMaterialsStockOutForm'
 import JintanMaterialsStockOutSearch from './JintanMaterialsStockOutSearch'
 import JintanMaterialsStockOutTable from './JintanMaterialsStockOutTable'
@@ -52,16 +54,13 @@ export default function JintanMaterialsStockOutPage() {
   const [editingRecord, setEditingRecord]
     = useState<JintanMaterialsStockOut | null>(null)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(MATERIALS_STOCK_OUT_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [formRef, setFormRef]
     = useState<FormInstance<JintanMaterialsStockOutFormValues> | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
 
-  const { data, isLoading, error, refetch } = useJintanMaterialsStockOutList({
-    page,
-    pageSize,
-    filters,
-    itemType,
-  })
+  const { data, isLoading, error, refetch } = useJintanMaterialsStockOutList({ view, page, pageSize, filters, itemType })
   const createMutation = useCreateJintanMaterialsStockOut()
   const updateMutation = useUpdateJintanMaterialsStockOutRemarks()
   const deleteMutation = useDeleteJintanMaterialsStockOut()
@@ -167,8 +166,10 @@ export default function JintanMaterialsStockOutPage() {
   ])
 
   const handleSearch = useCallback(
-    (params: JintanFieldSearchValues) => {
+    (params: JintanFieldSearchValues, reset = false) => {
       const next = new URLSearchParams(urlParams)
+      if (reset)
+        next.delete('table')
       next.set('page', '1')
       writeJintanSearchFilters(next, params, JINTAN_MATERIALS_SEARCH_FIELDS)
       if (params.itemType)
@@ -215,7 +216,7 @@ export default function JintanMaterialsStockOutPage() {
         <JintanMaterialsStockOutSearch
           values={searchValues}
           onSearch={handleSearch}
-          onReset={() => handleSearch({})}
+          onReset={() => handleSearch({}, true)}
         />
       </FilterBar>
 
@@ -231,6 +232,7 @@ export default function JintanMaterialsStockOutPage() {
             onRetry={refetch}
           >
             <JintanMaterialsStockOutTable
+              control={control}
               data={data?.items || []}
               loading={isLoading}
               selectedRowKeys={selectedRowKeys}

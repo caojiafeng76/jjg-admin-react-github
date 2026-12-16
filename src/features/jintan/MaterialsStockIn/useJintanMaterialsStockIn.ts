@@ -1,5 +1,6 @@
 import type { JintanItemType } from '@/services/jintanItemType'
 import type { JintanSearchFilters } from '@/services/jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 
 import { useMutationWithInvalidation } from '@hooks/useMutationWithInvalidation'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -15,11 +16,13 @@ import { jintanKeys } from '../queryKeys'
 export function useJintanMaterialsStockInList({
   page,
   pageSize,
+  view,
   filters,
   itemType,
 }: {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }) {
@@ -27,11 +30,12 @@ export function useJintanMaterialsStockInList({
     queryKey: jintanKeys.materialsStockIn.list({
       page,
       pageSize,
+      view,
       filters,
       itemType,
     }),
     queryFn: ({ signal }) =>
-      getJintanMaterialsStockInList({ page, pageSize, filters, itemType, signal }),
+      getJintanMaterialsStockInList({ page, pageSize, view, filters, itemType, signal }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

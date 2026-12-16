@@ -1,13 +1,14 @@
 import type { BomPreview } from './bomPreview'
 import type { ParsedBomWorkbookResult } from './bomStockOutMatching'
 import type { JintanPartsInventoryOption as Stock } from '@/services/apiJintanPartsInventory'
-import { Alert, App, Button, Modal, Select, Table, Upload } from 'antd'
+import { Alert, App, Button, Modal, Select, Upload } from 'antd'
 import { useMemo, useRef, useState } from 'react'
 import { checkBom } from '@/services/apiJintanBom'
 import ExcelParseErrorList from '@/ui/ExcelParseErrorList'
 import FormErrorAlert from '@/ui/FormErrorAlert'
 import ImportButton from '@/ui/ImportButton'
 import { feedbackText } from '@/utils/feedbackText'
+import { PreviewTable } from '../JintanTable'
 import { applyBomChoices, prepareBomPreview, quantity, sourceKey, sourceLabel } from './bomPreview'
 import { formatInventoryOptionLabel, isStatisticsOnly } from './bomStockOutMatching'
 import { useConfirmBom } from './useBom'
@@ -184,22 +185,23 @@ export default function JintanPartsBomStockOutModal({ permissionKey, disabled = 
               {negative > 0 && <Alert type="warning" showIcon title={`${negative} 项出库后库存为负，仍可出库`} />}
               {invalid && <Alert type="error" title="汇总数量或结余超出支持范围" />}
               <strong className="block">出库配件明细 · 已匹配 {plan.totals.length} 种库存</strong>
-              <Table
+              <PreviewTable
+                key={draft.file.name + draft.file.lastModified}
                 size="small"
                 rowKey="id"
                 pagination={false}
-                dataSource={plan.totals}
+                dataSource={plan.totals.map(r => ({ ...r, stockName: `${r.stock.part_category} / ${r.stock.item_type} · ${r.stock.part_name}`, specification: r.stock.specification, material: r.stock.material, color: r.stock.color, current: r.stock.quantity, balance: r.stock.quantity - r.quantity }))}
                 scroll={{ y: 300 }}
                 locale={{ emptyText: plan.stockTotal ? '请先指定库存配件' : plan.countedTotal ? '仅含统计项，无需出库' : '没有可出库的新订单' }}
                 expandable={{ expandedRowRender: r => <div className="max-h-44 overflow-auto text-xs">{r.items.map(i => <div key={`${i.sheetName}:${i.rowNumber}`}>{i.orderNo} · {i.sheetName} 第 {i.rowNumber} 行 · {sourceLabel(i)} · {i.quantity} 件</div>)}</div> }}
                 columns={[
-                  { title: '库存配件', render: (_, r) => `${r.stock.part_category} / ${r.stock.item_type} · ${r.stock.part_name}` },
-                  { title: '规格', render: (_, r) => r.stock.specification || '—' },
-                  { title: '材质', render: (_, r) => r.stock.material || '—' },
-                  { title: '颜色', render: (_, r) => r.stock.color || '—' },
-                  { title: '当前库存', align: 'right', render: (_, r) => r.stock.quantity },
+                  { title: '库存配件', dataIndex: 'stockName', render: (_, r) => `${r.stock.part_category} / ${r.stock.item_type} · ${r.stock.part_name}` },
+                  { title: '规格', dataIndex: 'specification', render: (_, r) => r.stock.specification || '—' },
+                  { title: '材质', dataIndex: 'material', render: (_, r) => r.stock.material || '—' },
+                  { title: '颜色', dataIndex: 'color', render: (_, r) => r.stock.color || '—' },
+                  { title: '当前库存', dataIndex: 'current', align: 'right', render: (_, r) => r.stock.quantity },
                   { title: '出库数量', align: 'right', dataIndex: 'quantity' },
-                  { title: '预计结余', align: 'right', render: (_, r) => <strong className={r.stock.quantity < r.quantity ? 'text-warning' : ''}>{r.stock.quantity - r.quantity}</strong> },
+                  { title: '预计结余', dataIndex: 'balance', align: 'right', render: (_, r) => <strong className={r.stock.quantity < r.quantity ? 'text-warning' : ''}>{r.stock.quantity - r.quantity}</strong> },
                 ]}
               />
               {!!plan.statistics.length && (

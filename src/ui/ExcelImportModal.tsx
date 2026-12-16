@@ -19,6 +19,7 @@ export interface ExcelParseResult<T extends object> {
 export interface ExcelImportModalProps<T extends object> {
   title: string
   tip: ReactNode
+  renderPreview?: (rows: (T & { _idx: number })[], columns: TableColumnsType<T & { _idx: number }>) => ReactNode
   columns: TableColumnsType<T & { _idx: number }>
   parseFile: (file: File) => Promise<ExcelParseResult<T>>
   onImport: (rows: T[]) => Promise<void>
@@ -49,6 +50,7 @@ function isExcelFile(file: File): boolean {
 export default function ExcelImportModal<T extends object>({
   title,
   tip,
+  renderPreview,
   columns,
   parseFile,
   onImport,
@@ -62,6 +64,7 @@ export default function ExcelImportModal<T extends object>({
 }: ExcelImportModalProps<T>) {
   const [modalOpen, setModalOpen] = useState(false)
   const [fileList, setFileList] = useState<UploadFile[]>([])
+  const [previewKey, setPreviewKey] = useState(0)
   const [parsedRows, setParsedRows] = useState<T[]>([])
   const [parseErrors, setParseErrors] = useState<string[]>([])
   const [importError, setImportError] = useState<unknown>(null)
@@ -83,6 +86,7 @@ export default function ExcelImportModal<T extends object>({
     setImportError(null)
     try {
       const { rows, errors } = await parseFile(file)
+      setPreviewKey(key => key + 1)
       setParsedRows(rows)
       setParseErrors(errors)
       setFileList([{ uid: file.name, name: file.name, status: 'done' }])
@@ -212,18 +216,24 @@ export default function ExcelImportModal<T extends object>({
           {parsedRows.length > 0
             ? (
                 <div>
-                  <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-                    预览（共 {parsedRows.length} 条）
-                  </p>
-                  <Table
-                    size="small"
-                    rowKey="_idx"
-                    rowClassName={zebraRowClassName}
-                    dataSource={previewData}
-                    columns={columns}
-                    pagination={{ pageSize: 10, size: 'small' }}
-                    scroll={{ y: 320 }}
-                  />
+                  {renderPreview
+                    ? <div key={previewKey}>{renderPreview(previewData, columns)}</div>
+                    : (
+                        <>
+                          <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                            预览（共 {parsedRows.length} 条）
+                          </p>
+                          <Table
+                            size="small"
+                            rowKey="_idx"
+                            rowClassName={zebraRowClassName}
+                            dataSource={previewData}
+                            columns={columns}
+                            pagination={{ pageSize: 10, size: 'small' }}
+                            scroll={{ y: 320 }}
+                          />
+                        </>
+                      )}
                 </div>
               )
             : null}

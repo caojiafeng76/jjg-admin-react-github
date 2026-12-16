@@ -1,6 +1,7 @@
 import type { TableColumnsType } from 'antd'
 import type { JintanPartsInventoryImportRow } from '@/services/apiJintanPartsInventory'
 import ExcelImportModal from '@/ui/ExcelImportModal'
+import { JintanPreview } from '../JintanTable'
 
 function loadExcel() {
   return import('@/utils/jintanPartsInventoryExcel')
@@ -73,6 +74,7 @@ export default function JintanPartsInventoryExcelImport({
     <ExcelImportModal<JintanPartsInventoryImportRow>
       title="批量导入配件库存"
       tip="请先下载模板，按模板列顺序填写；表头需保持不变；空白行会自动跳过；类型、颜色、类别列选填，类型留空按 A，类别留空按 通用；类别、类型、名称、规格与颜色均相同的行视为重复；库存数量需为非负整数；导入会覆盖对应配件的库存数量与备注，配件需已存在于配件资料。"
+      renderPreview={JintanPreview}
       columns={PREVIEW_COLUMNS}
       parseFile={async (file) => {
         const { parseJintanPartsInventoryExcel } = await loadExcel()

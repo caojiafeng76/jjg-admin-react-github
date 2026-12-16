@@ -1,11 +1,13 @@
 import type { JintanItemType } from '@/services/jintanItemType'
 import type { JintanPartCategory } from '@/services/jintanPartCategory'
 import type { JintanSearchFilters } from '@/services/jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 import { normalizeJintanSearchFilters } from '@/services/jintanSearchFields'
 
 export interface JintanPartsListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   partCategory?: JintanPartCategory
   itemType?: JintanItemType
@@ -14,6 +16,7 @@ export interface JintanPartsListKeyParams {
 export interface JintanPartsInventoryListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   status?: string
   partCategory?: JintanPartCategory
@@ -23,6 +26,7 @@ export interface JintanPartsInventoryListKeyParams {
 export interface JintanPartsStockInListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   partCategory?: JintanPartCategory
   itemType?: JintanItemType
@@ -31,6 +35,7 @@ export interface JintanPartsStockInListKeyParams {
 export interface JintanPartsStockOutListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   partCategory?: JintanPartCategory
   itemType?: JintanItemType
@@ -39,6 +44,7 @@ export interface JintanPartsStockOutListKeyParams {
 export interface JintanProfilesListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }
@@ -46,6 +52,7 @@ export interface JintanProfilesListKeyParams {
 export interface JintanProfilesInventoryListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }
@@ -53,6 +60,7 @@ export interface JintanProfilesInventoryListKeyParams {
 export interface JintanProfilesStockInListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }
@@ -60,6 +68,7 @@ export interface JintanProfilesStockInListKeyParams {
 export interface JintanProfilesStockOutListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }
@@ -67,6 +76,7 @@ export interface JintanProfilesStockOutListKeyParams {
 export interface JintanMaterialsListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }
@@ -74,6 +84,7 @@ export interface JintanMaterialsListKeyParams {
 export interface JintanMaterialsInventoryListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }
@@ -81,6 +92,7 @@ export interface JintanMaterialsInventoryListKeyParams {
 export interface JintanMaterialsStockInListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }
@@ -88,6 +100,7 @@ export interface JintanMaterialsStockInListKeyParams {
 export interface JintanMaterialsStockOutListKeyParams {
   page: number
   pageSize: number
+  view?: TableView
   filters?: JintanSearchFilters
   itemType?: JintanItemType
 }
@@ -96,12 +109,14 @@ export interface JintanStockByInventoryKeyParams {
   inventoryId: string
   page: number
   pageSize: number
+  view?: TableView
 }
 
 export interface JintanStockByDataKeyParams {
   dataId: string
   page: number
   pageSize: number
+  view?: TableView
 }
 
 function normalizeKeyword(keyword?: string): string {
@@ -135,6 +150,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           partCategory: params.partCategory ?? '',
           itemType: params.itemType ?? '',
@@ -161,6 +177,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           status: params.status ?? '',
           partCategory: params.partCategory ?? '',
@@ -171,10 +188,12 @@ export const jintanKeys = {
       filters?: JintanSearchFilters,
       itemType?: JintanItemType,
       partCategory?: JintanPartCategory,
+      columnFilters?: TableView['filters'],
     ) =>
       [
         PARTS_INVENTORY_ROOT,
         'summary',
+        columnFilters,
         normalizeJintanSearchFilters(filters),
         partCategory ?? '',
         itemType ?? '',
@@ -187,6 +206,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
   },
@@ -200,6 +220,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     byData: (params: JintanStockByDataKeyParams) =>
@@ -210,6 +231,7 @@ export const jintanKeys = {
           dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     list: (params: JintanPartsStockInListKeyParams) =>
@@ -219,6 +241,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           partCategory: params.partCategory ?? '',
           itemType: params.itemType ?? '',
@@ -235,6 +258,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     byData: (params: JintanStockByDataKeyParams) =>
@@ -245,6 +269,7 @@ export const jintanKeys = {
           dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     list: (params: JintanPartsStockOutListKeyParams) =>
@@ -268,6 +293,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           itemType: params.itemType ?? '',
         },
@@ -286,6 +312,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           itemType: params.itemType ?? '',
         },
@@ -298,6 +325,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
   },
@@ -311,6 +339,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     byData: (params: JintanStockByDataKeyParams) =>
@@ -321,6 +350,7 @@ export const jintanKeys = {
           dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     list: (params: JintanProfilesStockInListKeyParams) =>
@@ -330,6 +360,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           itemType: params.itemType ?? '',
         },
@@ -345,6 +376,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     byData: (params: JintanStockByDataKeyParams) =>
@@ -355,6 +387,7 @@ export const jintanKeys = {
           dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     list: (params: JintanProfilesStockOutListKeyParams) =>
@@ -377,6 +410,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           itemType: params.itemType ?? '',
         },
@@ -395,6 +429,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           itemType: params.itemType ?? '',
         },
@@ -407,6 +442,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
   },
@@ -420,6 +456,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     byData: (params: JintanStockByDataKeyParams) =>
@@ -430,6 +467,7 @@ export const jintanKeys = {
           dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     list: (params: JintanMaterialsStockInListKeyParams) =>
@@ -439,6 +477,7 @@ export const jintanKeys = {
         {
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
           filters: normalizeJintanSearchFilters(params.filters),
           itemType: params.itemType ?? '',
         },
@@ -454,6 +493,7 @@ export const jintanKeys = {
           inventoryId: params.inventoryId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     byData: (params: JintanStockByDataKeyParams) =>
@@ -464,6 +504,7 @@ export const jintanKeys = {
           dataId: params.dataId,
           page: params.page,
           pageSize: params.pageSize,
+          view: params.view,
         },
       ] as const,
     list: (params: JintanMaterialsStockOutListKeyParams) =>

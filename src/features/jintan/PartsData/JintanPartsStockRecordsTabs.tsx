@@ -1,11 +1,13 @@
 import type { TableColumnsType } from 'antd'
 import type { JintanPartsStockIn } from '@/services/apiJintanPartsStockIn'
-
 import type { JintanPartsStockOut } from '@/services/apiJintanPartsStockOut'
-import { Alert, Button, Pagination, Table } from 'antd'
+
+import { Alert, Button, Pagination } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { TableEmpty } from '@/ui/TableState'
 import { formatDateTime } from '@/utils/format'
+import JintanTable from '../JintanTable'
+import { useLocalView } from '../useTableView'
 import {
   JINTAN_PARTS_DETAIL_RECORDS_PAGE_SIZE,
   useJintanPartsStockInRecords,
@@ -107,10 +109,12 @@ export function JintanPartsStockInRecordsTab({
   partDataId?: string
 }) {
   const [page, setPage] = useState(1)
+  const control = useLocalView(() => setPage(1))
   const { data, isFetching, error, refetch } = useJintanPartsStockInRecords({
     inventoryId,
     partDataId,
     page,
+    view: control.view,
   })
   const columns = useMemo(() => stockInColumns, [])
 
@@ -126,7 +130,8 @@ export function JintanPartsStockInRecordsTab({
 
   return (
     <>
-      <Table<JintanPartsStockIn>
+      <JintanTable<JintanPartsStockIn>
+        control={control}
         rowKey="id"
         loading={isFetching}
         columns={columns}
@@ -164,10 +169,12 @@ export function JintanPartsStockOutRecordsTab({
   partDataId?: string
 }) {
   const [page, setPage] = useState(1)
+  const control = useLocalView(() => setPage(1))
   const { data, isFetching, error, refetch } = useJintanPartsStockOutRecords({
     inventoryId,
     partDataId,
     page,
+    view: control.view,
   })
   const columns = useMemo(() => stockOutColumns, [])
 
@@ -183,7 +190,8 @@ export function JintanPartsStockOutRecordsTab({
 
   return (
     <>
-      <Table<JintanPartsStockOut>
+      <JintanTable<JintanPartsStockOut>
+        control={control}
         rowKey="id"
         loading={isFetching}
         columns={columns}

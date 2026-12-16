@@ -2,6 +2,7 @@ import type { JintanPartsStockStatus } from '@services/apiJintanPartsInventory'
 import type { JintanItemType } from '@/services/jintanItemType'
 import type { JintanPartCategory } from '@/services/jintanPartCategory'
 import type { JintanSearchFilters } from '@/services/jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 
 import { useMutationWithInvalidation } from '@hooks/useMutationWithInvalidation'
 import {
@@ -21,10 +22,12 @@ import { jintanKeys } from '../queryKeys'
 export function useJintanPartsInventoryList({
   page,
   pageSize,
+  view,
   searchParams,
 }: {
   page: number
   pageSize: number
+  view?: TableView
   searchParams: {
     filters?: JintanSearchFilters
     status?: JintanPartsStockStatus
@@ -36,20 +39,14 @@ export function useJintanPartsInventoryList({
     queryKey: jintanKeys.partsInventory.list({
       page,
       pageSize,
+      view,
       filters: searchParams.filters,
       status: searchParams.status,
       partCategory: searchParams.partCategory,
       itemType: searchParams.itemType,
     }),
-    queryFn: () =>
-      getJintanPartsInventoryList({
-        page,
-        pageSize,
-        filters: searchParams.filters,
-        status: searchParams.status,
-        partCategory: searchParams.partCategory,
-        itemType: searchParams.itemType,
-      }),
+    queryFn: ({ signal }) =>
+      getJintanPartsInventoryList({ signal, page, pageSize, view, filters: searchParams.filters, status: searchParams.status, partCategory: searchParams.partCategory, itemType: searchParams.itemType }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,
@@ -60,10 +57,11 @@ export function useJintanPartsInventorySummary(
   filters?: JintanSearchFilters,
   itemType?: JintanItemType,
   partCategory?: JintanPartCategory,
+  columnFilters?: TableView['filters'],
 ) {
   return useQuery({
-    queryKey: jintanKeys.partsInventory.summary(filters, itemType, partCategory),
-    queryFn: () => getJintanPartsInventoryStatusSummary(filters, itemType, partCategory),
+    queryKey: jintanKeys.partsInventory.summary(filters, itemType, partCategory, columnFilters),
+    queryFn: () => getJintanPartsInventoryStatusSummary(filters, itemType, partCategory, columnFilters),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,

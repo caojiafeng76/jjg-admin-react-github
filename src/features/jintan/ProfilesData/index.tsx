@@ -5,16 +5,14 @@ import { DocumentDuplicateIcon } from '@heroicons/react/16/solid'
 import { App, Button, Modal, Tooltip } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-
 import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
-import {
-  getJintanProfilesDataForExport,
 
-} from '@/services/apiJintanProfilesData'
+import { getJintanProfilesDataForExport } from '@/services/apiJintanProfilesData'
 import { parseJintanItemType } from '@/services/jintanItemType'
 import { JINTAN_PROFILES_SEARCH_FIELDS, readJintanSearchFilters, writeJintanSearchFilters } from '@/services/jintanSearchFields'
+import { PROFILES_DATA_FIELDS } from '@/services/jintanTable'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -29,6 +27,7 @@ import {
   JINTAN_PROFILES_STOCK_IN_PERMISSION_KEY,
   JINTAN_PROFILES_STOCK_OUT_PERMISSION_KEY,
 } from '../permissions'
+import { useTableView } from '../useTableView'
 import JintanProfilesDataDetailDrawer from './JintanProfilesDataDetailDrawer'
 import JintanProfilesDataExcelImport from './JintanProfilesDataExcelImport'
 import JintanProfilesDataForm from './JintanProfilesDataForm'
@@ -73,6 +72,8 @@ export default function JintanProfilesDataPage() {
   const [isCopyCreate, setIsCopyCreate] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const control = useTableView(PROFILES_DATA_FIELDS, () => setSelectedRowKeys([]))
+  const view = control.view
   const [editingRecord, setEditingRecord] = useState<JintanProfilesData | null>(
     null,
   )
@@ -98,11 +99,7 @@ export default function JintanProfilesDataPage() {
     [filters, itemType],
   )
 
-  const { data, isLoading, error, refetch } = useJintanProfilesDataList({
-    page,
-    pageSize,
-    searchParams,
-  })
+  const { data, isLoading, error, refetch } = useJintanProfilesDataList({ view, page, pageSize, searchParams })
 
   const createMutation = useCreateJintanProfilesData()
   const updateMutation = useUpdateJintanProfilesData()
@@ -250,7 +247,7 @@ export default function JintanProfilesDataPage() {
     try {
       const [exportRows, { exportJintanProfilesDataToExcel }]
         = await Promise.all([
-          getJintanProfilesDataForExport(filters, itemType),
+          getJintanProfilesDataForExport(filters, itemType, view),
           loadJintanProfilesDataExcel(),
         ])
 
@@ -270,14 +267,7 @@ export default function JintanProfilesDataPage() {
     finally {
       setIsExporting(false)
     }
-  }, [
-    canManageProfiles,
-    message,
-    itemType,
-    filters,
-    viewerDenied,
-    viewerOperationTip,
-  ])
+  }, [view, canManageProfiles, message, itemType, filters, viewerDenied, viewerOperationTip])
 
   const handleFinish = useCallback(
     async (values: JintanProfilesDataFormValues) => {
@@ -348,6 +338,7 @@ export default function JintanProfilesDataPage() {
     setSelectedRowKeys([])
 
     const nextSearchParamsURL = new URLSearchParams(searchParamsURL)
+    nextSearchParamsURL.delete('table')
     nextSearchParamsURL.set('page', '1')
     writeJintanSearchFilters(nextSearchParamsURL, undefined, JINTAN_PROFILES_SEARCH_FIELDS)
     nextSearchParamsURL.delete('itemType')
@@ -431,6 +422,7 @@ export default function JintanProfilesDataPage() {
             onRetry={refetch}
           >
             <JintanProfilesDataTable
+              control={control}
               loading={isLoading}
               data={data?.items || []}
               selectedRowKeys={selectedRowKeys}

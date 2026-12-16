@@ -1,3 +1,4 @@
+import type { TableView } from '@/services/jintanTable'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
@@ -31,12 +32,14 @@ export function useJintanPartsStockInRecords({
   inventoryId,
   partDataId,
   page,
+  view,
   pageSize = JINTAN_PARTS_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
   partDataId?: string
   page: number
+  view?: TableView
   pageSize?: number
   enabled?: boolean
 }) {
@@ -46,16 +49,19 @@ export function useJintanPartsStockInRecords({
           dataId: partDataId,
           page,
           pageSize,
+          view,
         })
       : jintanKeys.partsStockIn.byInventory({
           inventoryId: inventoryId ?? '',
           page,
           pageSize,
+          view,
         }),
     queryFn: ({ signal }) =>
       getJintanPartsStockInList({
         page,
         pageSize,
+        view,
         inventoryId,
         partDataId,
         signal,
@@ -72,12 +78,14 @@ export function useJintanPartsStockOutRecords({
   inventoryId,
   partDataId,
   page,
+  view,
   pageSize = JINTAN_PARTS_DETAIL_RECORDS_PAGE_SIZE,
   enabled = true,
 }: {
   inventoryId?: string
   partDataId?: string
   page: number
+  view?: TableView
   pageSize?: number
   enabled?: boolean
 }) {
@@ -87,16 +95,19 @@ export function useJintanPartsStockOutRecords({
           dataId: partDataId,
           page,
           pageSize,
+          view,
         })
       : jintanKeys.partsStockOut.byInventory({
           inventoryId: inventoryId ?? '',
           page,
           pageSize,
+          view,
         }),
     queryFn: ({ signal }) =>
       getJintanPartsStockOutList({
         page,
         pageSize,
+        view,
         inventoryId,
         partDataId,
         signal,

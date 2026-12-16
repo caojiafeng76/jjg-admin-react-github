@@ -1,5 +1,6 @@
 import type { JintanItemType } from '@/services/jintanItemType'
 import type { JintanSearchFilters } from '@/services/jintanSearchFields'
+import type { TableView } from '@/services/jintanTable'
 
 import { useMutationWithInvalidation } from '@hooks/useMutationWithInvalidation'
 import {
@@ -16,10 +17,12 @@ import { jintanKeys } from '../queryKeys'
 export function useJintanProfilesInventoryList({
   page,
   pageSize,
+  view,
   searchParams,
 }: {
   page: number
   pageSize: number
+  view?: TableView
   searchParams: {
     filters?: JintanSearchFilters
     itemType?: JintanItemType
@@ -29,16 +32,12 @@ export function useJintanProfilesInventoryList({
     queryKey: jintanKeys.profilesInventory.list({
       page,
       pageSize,
+      view,
       filters: searchParams.filters,
       itemType: searchParams.itemType,
     }),
-    queryFn: () =>
-      getJintanProfilesInventoryList({
-        page,
-        pageSize,
-        filters: searchParams.filters,
-        itemType: searchParams.itemType,
-      }),
+    queryFn: ({ signal }) =>
+      getJintanProfilesInventoryList({ signal, page, pageSize, view, filters: searchParams.filters, itemType: searchParams.itemType }),
     placeholderData: keepPreviousData,
     throwOnError: false,
     ...queryConfig.list,
