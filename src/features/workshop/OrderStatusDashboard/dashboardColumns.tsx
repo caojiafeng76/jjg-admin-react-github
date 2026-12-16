@@ -64,6 +64,7 @@ export interface DashboardColumnFilters {
   completionRate: NumberFilterOptions
   transferQuantity: NumberFilterOptions
   transferWorkshops: TextFilterOptions
+  surplusQuantity: NumberFilterOptions
   inventoryQuantity: NumberFilterOptions
 }
 
@@ -129,6 +130,7 @@ export function createDashboardColumnFilters({
   const completionRateSet = new Set<number>()
   const transferQuantitySet = new Set<number>()
   const transferWorkshopsSet = new Set<string>()
+  const surplusQuantitySet = new Set<number>()
   const inventoryQuantitySet = new Set<number>()
 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
@@ -149,6 +151,7 @@ export function createDashboardColumnFilters({
     if (row.transferWorkshops?.length) {
       pushUniqueText(transferWorkshopsSet, row.transferWorkshops.join('、'))
     }
+    surplusQuantitySet.add(row.surplusQuantity)
     inventoryQuantitySet.add(Number(row.inventoryQuantity || 0))
 
     for (let colIndex = 0; colIndex < sortedJobColumns.length; colIndex += 1) {
@@ -181,6 +184,7 @@ export function createDashboardColumnFilters({
     completionRate: toSortedNumberFilters(completionRateSet, v => `${v}%`),
     transferQuantity: toSortedNumberFilters(transferQuantitySet),
     transferWorkshops: toSortedTextFilters(transferWorkshopsSet),
+    surplusQuantity: toSortedNumberFilters(surplusQuantitySet),
     inventoryQuantity: toSortedNumberFilters(inventoryQuantitySet),
   }
 }
@@ -472,6 +476,18 @@ export function createOrderStatusDashboardColumns({
           : '') === (value as string),
       filterSearch: true,
       render: renderTransferWorkshops,
+    },
+    {
+      title: <Tooltip title="杂项成品累计调入数量，撤销出库后扣除，转为库存料时不扣除">结余材料</Tooltip>,
+      dataIndex: 'surplusQuantity',
+      key: 'surplusQuantity',
+      width: 92,
+      align: 'right',
+      fixed: 'right',
+      filters: columnFilters.surplusQuantity,
+      onFilter: (value, record) => record.surplusQuantity === Number(value),
+      filterSearch: true,
+      render: renderQuantity,
     },
     {
       title: '库存',

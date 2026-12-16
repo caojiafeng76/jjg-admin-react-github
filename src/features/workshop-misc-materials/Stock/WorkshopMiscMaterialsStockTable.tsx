@@ -138,9 +138,12 @@ export default function WorkshopMiscMaterialsStockTable({
         width: 120,
         render: renderText,
       },
-      ...(direction === 'in'
-        ? [{ title: '来源项目号', dataIndex: 'source_project_no', width: 146, render: renderText }]
-        : []),
+      {
+        title: direction === 'in' ? '来源项目号' : '目标项目号',
+        dataIndex: direction === 'in' ? 'source_project_no' : 'target_project_no',
+        width: 146,
+        render: renderText,
+      },
       {
         title: '备注',
         dataIndex: 'remarks',
@@ -166,7 +169,7 @@ export default function WorkshopMiscMaterialsStockTable({
       dataSource={data}
       rowSelection={{ type: 'radio', selectedRowKeys, onChange: onSelect }}
       pagination={false}
-      scroll={{ x: direction === 'in' ? 1606 : 1460, y: data.length > 0 ? scrollY : undefined }}
+      scroll={{ x: 1606, y: data.length > 0 ? scrollY : undefined }}
       size="small"
       locale={{
         emptyText: (

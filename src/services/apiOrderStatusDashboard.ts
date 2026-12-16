@@ -358,6 +358,7 @@ export function mergeOrderStatusDashboardData({
     const autoCutQuantity = getAutoCutQuantity(jobOutputs)
     const stock = rpcResult.stockByOrder?.[order.id]
     const convertedQuantity = stock?.converted
+    const surplusQuantity = Number(stock?.surplus ?? 0)
     const netTransferQuantity = stock?.netTransfer
 
     return {
@@ -373,6 +374,7 @@ export function mergeOrderStatusDashboardData({
       precisionCuttingDetails: order.precisionCuttingDetails ?? [],
       autoCutQuantity,
       convertedQuantity,
+      surplusQuantity,
       netTransferQuantity,
       inventoryQuantity: calculateInventoryQuantity({
         autoCutQuantity,
@@ -380,6 +382,7 @@ export function mergeOrderStatusDashboardData({
         defectQuantity: totalDefectQuantity,
         netTransferQuantity,
         precisionCuttingQuantity,
+        surplusQuantity,
         transferQuantity,
       }),
       extrusionQuantity: Number(order.extrusionQuantity || 0),

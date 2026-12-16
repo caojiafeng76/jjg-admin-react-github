@@ -113,7 +113,7 @@ export type OrderStatusDashboardRpcItem = WorkshopOrder & {
 }
 
 export interface OrderStatusDashboardRpcResult {
-  stockByOrder?: Record<string, { netTransfer: number, converted: number }>
+  stockByOrder?: Record<string, { netTransfer: number, converted: number, surplus?: number }>
   items?: OrderStatusDashboardRpcItem[]
   kpis?: Partial<OrderStatusDashboardKpis>
   materialTransferCount?: number
@@ -258,9 +258,11 @@ export interface OrderStatusDashboardItem extends WorkshopOrder {
   autoCutQuantity: number
   /** 有效的成品入库流水合计。旧版查询没有这个字段，不能发起转换。 */
   convertedQuantity?: number
+  /** 杂项成品累计调入，仅撤销对应出库单时减少。 */
+  surplusQuantity: number
   /** 精切转入 - 转移出去。明细的可见范围可能受限。 */
   netTransferQuantity?: number
-  /** 库存 = 净转入 + 自动切合格 - 各工序报废 - 已转库存料 */
+  /** 库存 = 净转入 + 自动切合格 + 结余材料 - 各工序报废 - 已转库存料 */
   inventoryQuantity: number
   extrusionQuantity: number
   extrusionDetails: OrderStatusExtrusionDetail[]

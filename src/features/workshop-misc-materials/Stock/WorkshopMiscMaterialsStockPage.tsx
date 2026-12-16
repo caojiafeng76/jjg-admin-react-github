@@ -11,7 +11,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
 import { WORKSHOP_MISC_MATERIALS_STOCK_LABELS } from '@/services/apiWorkshopMiscMaterialsStock'
-import { STOCK_IN_SEARCH_FIELDS } from '@/services/workshopMiscMaterialsSearchFields'
+import { STOCK_IN_SEARCH_FIELDS, STOCK_OUT_SEARCH_FIELDS } from '@/services/workshopMiscMaterialsSearchFields'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -21,6 +21,7 @@ import { TableState } from '@/ui/TableState'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
 import { WORKSHOP_MISC_MATERIALS_STOCK_PERMISSION_KEYS } from '../permissions'
+import { useStockAssignmentAccess } from '../useStockAssignmentAccess'
 import { useWorkshopMiscMaterialsListParams } from '../useWorkshopMiscMaterialsListParams'
 import WorkshopMiscMaterialsSearch from '../WorkshopMiscMaterialsSearch'
 import {
@@ -67,6 +68,13 @@ export default function WorkshopMiscMaterialsStockPage({
   const deleteMutation = useDeleteWorkshopMiscMaterialsStock(direction)
   const selected = data?.items.find(item => item.id === selectedRowKeys[0])
   const sourceProject = direction === 'in' ? selected?.source_project_no : null
+  const targetProject = direction === 'out' ? selected?.target_project_no : null
+  const assignment = useStockAssignmentAccess()
+  const deleteTitle = targetProject
+    ? `删除后将从项目 ${targetProject} 扣回 ${selected?.finished_quantity} 支并退回成品库存，项目库存不足时无法撤销`
+    : sourceProject
+      ? `删除后将扣减成品库存，并恢复项目 ${sourceProject} 的 ${selected?.finished_quantity} 支库存`
+      : `删除材料${label}记录`
   const { tableContainerRef, paginationRef, scrollY, rowHeight }
     = useTableHeight({ targetRowCount: 10 })
 
@@ -150,13 +158,20 @@ export default function WorkshopMiscMaterialsStockPage({
   const handleDelete = useCallback(async () => {
     if (!guard())
       return
-    if (selectedRowKeys.length !== 1) {
+    if (selectedRowKeys.length !== 1 || !selected) {
       message.warning(feedbackText.selectRequired('删除'))
       return
     }
+    if (targetProject && assignment.deniedTip) {
+      message.warning(assignment.deniedTip)
+      return
+    }
     try {
-      await deleteMutation.mutateAsync(selectedRowKeys[0] as string)
-      message.success(`${feedbackText.deleted(entity)}，${sourceProject ? `项目 ${sourceProject} 的库存已恢复` : '库存已回退'}`)
+      await deleteMutation.mutateAsync(selected.id)
+      const result = targetProject
+        ? `已从项目 ${targetProject} 退回 ${selected.finished_quantity} 支成品`
+        : sourceProject ? `项目 ${sourceProject} 的库存已恢复` : '库存已回退'
+      message.success(`${feedbackText.deleted(entity)}，${result}`)
       setSelectedRowKeys([])
     }
     catch (deleteError) {
@@ -164,7 +179,7 @@ export default function WorkshopMiscMaterialsStockPage({
         getUserErrorMessage(deleteError, feedbackText.failed('删除', entity)),
       )
     }
-  }, [deleteMutation, entity, guard, message, selectedRowKeys, sourceProject])
+  }, [assignment.deniedTip, deleteMutation, entity, guard, message, selected, selectedRowKeys.length, sourceProject, targetProject])
 
   const handleSearch = useCallback(
     (next?: Parameters<typeof setFilters>[0]) => {
@@ -196,14 +211,15 @@ export default function WorkshopMiscMaterialsStockPage({
           onConfirm={handleDelete}
           isDeleting={deleteMutation.isPending}
           count={selectedRowKeys.length}
-          title={sourceProject ? `删除后将扣减成品库存，并恢复项目 ${sourceProject} 的 ${selected?.finished_quantity} 支库存` : `删除材料${label}记录`}
+          title={deleteTitle}
           itemName={entity}
-          permissionKey={permissionKey}
+          permissionKey={viewerDenied ? undefined : (targetProject && assignment.missingPermission) || permissionKey}
+          noPermissionTip={targetProject ? assignment.deniedTip : undefined}
         />
       </div>
 
       <WorkshopMiscMaterialsSearch
-        fields={direction === 'in' ? STOCK_IN_SEARCH_FIELDS : undefined}
+        fields={direction === 'in' ? STOCK_IN_SEARCH_FIELDS : STOCK_OUT_SEARCH_FIELDS}
         values={filters}
         onSearch={handleSearch}
         onReset={() => handleSearch(undefined)}

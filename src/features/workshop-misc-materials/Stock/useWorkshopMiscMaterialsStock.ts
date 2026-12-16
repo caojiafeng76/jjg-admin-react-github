@@ -113,7 +113,7 @@ export function useDeleteWorkshopMiscMaterialsStock(
     mutationFn: (id: string) => deleteWorkshopMiscMaterialsStock(direction, id),
     invalidateQueries: [
       ...stockChangeInvalidation(direction),
-      ...(direction === 'in' ? [[ORDER_STATUS_DASHBOARD_KEY]] : []),
+      [ORDER_STATUS_DASHBOARD_KEY],
     ],
   })
 }

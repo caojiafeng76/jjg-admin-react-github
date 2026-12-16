@@ -72,13 +72,14 @@ export function getAutoCutQuantity(jobOutputs: Record<string, number>) {
   )
 }
 
-/** 转库存料只扣减项目库存，不计入转移量或完工率。 */
+/** 杂项成品调入、转回只影响库存，不计入转移量或完工率。 */
 export function calculateInventoryQuantity({
   autoCutQuantity,
   convertedQuantity = 0,
   defectQuantity,
   netTransferQuantity,
   precisionCuttingQuantity,
+  surplusQuantity = 0,
   transferQuantity,
 }: {
   autoCutQuantity: number
@@ -86,11 +87,13 @@ export function calculateInventoryQuantity({
   defectQuantity: number
   netTransferQuantity?: number
   precisionCuttingQuantity: number
+  surplusQuantity?: number
   transferQuantity: number
 }) {
   return roundTo(
     (netTransferQuantity ?? (toFiniteNumber(precisionCuttingQuantity) - toFiniteNumber(transferQuantity)))
     + toFiniteNumber(autoCutQuantity)
+    + toFiniteNumber(surplusQuantity)
     - toFiniteNumber(defectQuantity)
     - toFiniteNumber(convertedQuantity),
     3,

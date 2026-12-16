@@ -5,15 +5,17 @@ import {
   applyWorkshopMiscMaterialsKeyword,
   applyWorkshopMiscMaterialsSearchFilters,
   STOCK_IN_SEARCH_FIELDS,
+  STOCK_OUT_SEARCH_FIELDS,
 } from './workshopMiscMaterialsSearchFields'
 
-/** 入库 / 出库两张流水表结构一致，共用一套读写函数 */
+/** 出入库共用一套读写函数，项目号按方向区分。 */
 export type WorkshopMiscMaterialsStockDirection = 'in' | 'out'
 
 export interface WorkshopMiscMaterialsStockRecord {
   id: string
   inventory_id: string
   source_project_no?: string | null
+  target_project_no?: string | null
   model: string
   customer_model: string
   specification: string
@@ -39,13 +41,6 @@ const TABLES = {
   in: 'workshop_misc_materials_stock_in',
   out: 'workshop_misc_materials_stock_out',
 } as const
-
-/**
- * 两张表列完全相同；收窄成单个表名，避免 supabase-js 对联合表名推导出联合类型
- */
-function stockTable(direction: WorkshopMiscMaterialsStockDirection) {
-  return TABLES[direction] as typeof TABLES.in
-}
 
 export const WORKSHOP_MISC_MATERIALS_STOCK_LABELS = {
   in: '入库',
@@ -79,14 +74,14 @@ export async function getWorkshopMiscMaterialsStockList(
   },
 ): Promise<{ items: WorkshopMiscMaterialsStockRecord[], total: number }> {
   let query = supabase
-    .from(stockTable(direction))
+    .from(TABLES[direction])
     .select(
       (materialDataId
         ? '*, inventory:workshop_misc_materials_inventory!inner(material_data_id)'
         : '*') as '*',
       { count: 'exact' },
     )
-  query = applyWorkshopMiscMaterialsSearchFilters(query, filters, direction === 'in' ? STOCK_IN_SEARCH_FIELDS : undefined)
+  query = applyWorkshopMiscMaterialsSearchFilters(query, filters, direction === 'in' ? STOCK_IN_SEARCH_FIELDS : STOCK_OUT_SEARCH_FIELDS)
   query = applyWorkshopMiscMaterialsKeyword(query, keyword)
   if (inventoryId)
     query = query.eq('inventory_id', inventoryId)
@@ -140,7 +135,7 @@ export async function createWorkshopMiscMaterialsStock(
     throw new Error(`请至少填写一项大于 0 的${label}数量`)
   }
 
-  const { error } = await supabase.from(stockTable(direction)).insert({
+  const { error } = await supabase.from(TABLES[direction]).insert({
     inventory_id: values.inventory_id,
     raw_material_quantity: raw,
     semi_finished_quantity: semi,
@@ -156,7 +151,7 @@ export async function updateWorkshopMiscMaterialsStockRemarks(
   { id, remarks }: { id: string, remarks: string },
 ): Promise<void> {
   const { error } = await supabase
-    .from(stockTable(direction))
+    .from(TABLES[direction])
     .update({ remarks: remarks.trim() })
     .eq('id', id)
     .select('id')
@@ -174,7 +169,7 @@ export async function deleteWorkshopMiscMaterialsStock(
   id: string,
 ): Promise<void> {
   const { error } = await supabase
-    .from(stockTable(direction))
+    .from(TABLES[direction])
     .delete()
     .eq('id', id)
     .select('id')

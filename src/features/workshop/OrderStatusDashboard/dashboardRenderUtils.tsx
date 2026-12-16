@@ -143,6 +143,7 @@ export function getInventoryBreakdownText(record: OrderStatusDashboardItem) {
       ? `项目净转入 ${renderDetailQuantity(record.netTransferQuantity)}`
       : `精切 ${renderDetailQuantity(record.precisionCuttingQuantity)}`,
     `+ 自动切 ${renderDetailQuantity(record.autoCutQuantity)}`,
+    record.surplusQuantity && `+ 结余材料 ${renderDetailQuantity(record.surplusQuantity)}`,
     `- 报废 ${renderDetailQuantity(record.totalDefectQuantity)}`,
     !showNet && `- 转移 ${renderDetailQuantity(record.transferQuantity)}`,
     record.convertedQuantity && `- 已转库存料 ${renderDetailQuantity(record.convertedQuantity)}`,

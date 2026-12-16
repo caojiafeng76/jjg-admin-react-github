@@ -13,6 +13,7 @@ const columns: TableColumnsType<OrderStatusDashboardItem> = [
   { key: 'project_no', dataIndex: 'project_no', title: '项目号', width: 120 },
   { key: 'order_quantity', dataIndex: 'order_quantity', title: '订单数量', width: 80 },
   { key: 'job-切割', title: '切割', width: 72 },
+  { key: 'surplusQuantity', dataIndex: 'surplusQuantity', title: '结余材料', width: 92 },
   { key: 'inventoryQuantity', dataIndex: 'inventoryQuantity', title: '库存', width: 80 },
   { key: 'productionStatus', dataIndex: 'productionStatus', title: '生产状态', width: 120 },
 ]
@@ -24,6 +25,7 @@ const rows = [
     order_quantity: 1200,
     jobOutputs: { 切割: 60 },
     inventoryQuantity: -6,
+    surplusQuantity: 30,
     productionStatus: '延期',
   },
   {
@@ -32,6 +34,7 @@ const rows = [
     order_quantity: 93,
     jobOutputs: { 切割: 95 },
     inventoryQuantity: 2,
+    surplusQuantity: 5,
     productionStatus: '延期',
   },
 ] as unknown as OrderStatusDashboardItem[]
@@ -71,7 +74,7 @@ describe('renderOrderStatusSummary', () => {
       cell => cell.textContent,
     )
 
-    expect(cells).toEqual(['汇总', '', '1,293', '155', '-4', '延期 2'])
+    expect(cells).toEqual(['汇总', '', '1,293', '155', '35', '-4', '延期 2'])
   })
 
   it('renders nothing when there are no rows', () => {

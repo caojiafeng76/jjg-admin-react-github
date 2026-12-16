@@ -102,6 +102,8 @@ function renderSummaryCellContent(
       return renderSummaryAverage(summary.completionRate)
     case 'transferQuantity':
       return renderSummaryNumber(summary.transferQuantity)
+    case 'surplusQuantity':
+      return renderSummaryNumber(summary.surplusQuantity)
     case 'inventoryQuantity':
       return renderSummaryNumber(summary.inventoryQuantity, {
         dangerWhenNegative: true,

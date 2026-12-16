@@ -5,7 +5,8 @@ import type {
   WorkshopMiscMaterialsInventoryImportRow,
 } from '@/services/apiWorkshopMiscMaterialsInventory'
 import type { WorkshopMiscMaterialsSearchFilters } from '@/services/workshopMiscMaterialsSearchFields'
-import { App, Modal } from 'antd'
+import { ArrowsRightLeftIcon } from '@heroicons/react/16/solid'
+import { App, Modal, Tooltip } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 
 import { usePermission } from '@/hooks/usePermission'
@@ -17,6 +18,7 @@ import EditButton from '@/ui/EditButton'
 import ExcelImportModal from '@/ui/ExcelImportModal'
 import ExportButton from '@/ui/ExportButton'
 import FormErrorAlert from '@/ui/FormErrorAlert'
+import PermissionButton from '@/ui/PermissionButton'
 import { TableState } from '@/ui/TableState'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
@@ -26,9 +28,11 @@ import {
   preloadWorkshopMiscMaterialsExcel,
 } from '../loadWorkshopMiscMaterialsExcel'
 import { WORKSHOP_MISC_MATERIALS_INVENTORY_PERMISSION_KEY } from '../permissions'
+import { useStockAssignmentAccess } from '../useStockAssignmentAccess'
 import { useWorkshopMiscMaterialsListParams } from '../useWorkshopMiscMaterialsListParams'
 import WorkshopMiscMaterialsInventoryAdjustForm from '../WorkshopMiscMaterialsInventoryAdjustForm'
 import WorkshopMiscMaterialsSearch from '../WorkshopMiscMaterialsSearch'
+import StockAssignmentModal from './StockAssignmentModal'
 import {
   useImportWorkshopMiscMaterialsInventory,
   useUpdateWorkshopMiscMaterialsInventory,
@@ -85,19 +89,21 @@ const IMPORT_COLUMNS: TableColumnsType<
 export default function WorkshopMiscMaterialsInventoryPage() {
   const { message } = App.useApp()
   const canManage = usePermission(WORKSHOP_MISC_MATERIALS_INVENTORY_PERMISSION_KEY)
+  const assignment = useStockAssignmentAccess()
   const { viewerDenied, viewerOperationTip } = useViewerOperationGuard()
   const { page, pageSize, filters, setFilters, stepBackIfEmpty }
     = useWorkshopMiscMaterialsListParams()
 
   const [editingRecord, setEditingRecord]
     = useState<WorkshopMiscMaterialsInventory | null>(null)
+  const [assigningRecord, setAssigningRecord] = useState<WorkshopMiscMaterialsInventory | null>(null)
   const [isExporting, setIsExporting] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [formRef, setFormRef]
     = useState<FormInstance<WorkshopMiscMaterialsInventoryFormValues> | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
 
-  const { data, isLoading, error, refetch } = useWorkshopMiscMaterialsInventoryList({
+  const { data, isLoading, isPlaceholderData, error, refetch } = useWorkshopMiscMaterialsInventoryList({
     page,
     pageSize,
     filters,
@@ -131,17 +137,26 @@ export default function WorkshopMiscMaterialsInventoryPage() {
     formRef?.resetFields()
   }, [formRef])
 
+  const selected = selectedRowKeys.length === 1 && !isPlaceholderData
+    ? data?.items.find(item => item.id === selectedRowKeys[0])
+    : undefined
+
   const handleEdit = useCallback(() => {
-    const record = selectedRowKeys.length === 1
-      ? data?.items.find(item => item.id === selectedRowKeys[0])
-      : undefined
-    if (!record) {
+    if (!selected) {
       message.warning('请选择一条数据进行编辑')
       return
     }
     setFormError(null)
-    setEditingRecord(record)
-  }, [data?.items, message, selectedRowKeys])
+    setEditingRecord(selected)
+  }, [message, selected])
+
+  function handleAssign() {
+    if (assignment.deniedTip || !selected || selected.finished_quantity <= 0) {
+      message.warning(assignment.deniedTip ?? (selected ? '当前没有可调的成品库存' : '请先选择一条材料库存'))
+      return
+    }
+    setAssigningRecord(selected)
+  }
 
   const handleFinish = useCallback(
     async (values: WorkshopMiscMaterialsInventoryFormValues) => {
@@ -215,6 +230,18 @@ export default function WorkshopMiscMaterialsInventoryPage() {
           handleEdit={handleEdit}
           permissionKey={WORKSHOP_MISC_MATERIALS_INVENTORY_PERMISSION_KEY}
         />
+        <Tooltip title={viewerDenied ? viewerOperationTip : undefined}>
+          <PermissionButton
+            type="text"
+            permissionKey={assignment.missingPermission ?? WORKSHOP_MISC_MATERIALS_INVENTORY_PERMISSION_KEY}
+            noPermissionTip={assignment.deniedTip}
+            disabled={viewerDenied || isPlaceholderData}
+            icon={<ArrowsRightLeftIcon className="size-4" />}
+            onClick={handleAssign}
+          >
+            调整到项目号
+          </PermissionButton>
+        </Tooltip>
         <ExportButton
           handleExport={handleExport}
           loading={isExporting}
@@ -270,6 +297,17 @@ export default function WorkshopMiscMaterialsInventoryPage() {
           <AppPagination total={data?.total || 0} />
         </div>
       </div>
+
+      {assigningRecord && !assignment.deniedTip && (
+        <StockAssignmentModal
+          inventory={assigningRecord}
+          onCancel={() => setAssigningRecord(null)}
+          onSuccess={() => {
+            setAssigningRecord(null)
+            setSelectedRowKeys([])
+          }}
+        />
+      )}
 
       <Modal
         title="编辑材料库存"

@@ -91,6 +91,8 @@ export const workshopMiscMaterialsKeys = {
   },
   stockIn,
   stockOut,
+  stockTargets: (id: string, updatedAt: string) =>
+    ['workshop-misc-materials-stock-targets', id, updatedAt] as const,
   stock: (direction: WorkshopMiscMaterialsStockDirection) =>
     direction === 'in' ? stockIn : stockOut,
   monthlyReport: {

@@ -25,6 +25,7 @@ export function createDashboardOrder(overrides: Partial<OrderStatusDashboardItem
     precisionCuttingQuantity: 0,
     precisionCuttingDetails: [],
     autoCutQuantity: 0,
+    surplusQuantity: 0,
     inventoryQuantity: 0,
     extrusionQuantity: 0,
     extrusionDetails: [],

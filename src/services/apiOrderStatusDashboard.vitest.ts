@@ -441,6 +441,38 @@ describe('buildPackagingProductionDetailsForDashboard', () => {
 })
 
 describe('inventory calculations', () => {
+  it('结余材料只累计未撤销的调入，转回只扣库存，不计入转移、产出和完工率', async () => {
+    const items = [{ id: 'A', transferQuantity: 9, precisionCuttingQuantity: 15, totalDefectQuantity: 2, completionRate: 60, yieldRate: 99, totalQualifiedQuantity: 11 }]
+    const read = async (surplus: number, converted: number) => {
+      mockRpc.mockResolvedValueOnce({
+        data: { items, packagingRows: [], stockByOrder: { A: { netTransfer: 2, converted, surplus } } },
+        error: null,
+      })
+      const result = await getOrderStatusDashboard({ page: 1, pageSize: 20, processRows: [] })
+      return result.items[0]
+    }
+    expect(await read(30, 0)).toMatchObject({ inventoryQuantity: 30, surplusQuantity: 30 })
+    expect(await read(30, 10)).toMatchObject({
+      surplusQuantity: 30,
+      inventoryQuantity: 20,
+      convertedQuantity: 10,
+      transferQuantity: 9,
+      totalQualifiedQuantity: 11,
+      completionRate: 60,
+      yieldRate: 99,
+    })
+    expect(await read(30, 30)).toMatchObject({ inventoryQuantity: 0, surplusQuantity: 30 })
+    expect(await read(0, 0)).toMatchObject({ inventoryQuantity: 0, surplusQuantity: 0 })
+    expect(calculateInventoryQuantity({
+      precisionCuttingQuantity: 20,
+      autoCutQuantity: 3,
+      defectQuantity: 2,
+      transferQuantity: 10,
+      surplusQuantity: 7,
+      convertedQuantity: 1,
+    })).toBe(17)
+  })
+
   it('按项目扣减有效入库，新增产出可再转，删除入库恢复库存且完工率不变', async () => {
     const items = [{ id: 'A', transferQuantity: 12, precisionCuttingQuantity: 20, totalDefectQuantity: 2, completionRate: 60 }]
     const read = async (netTransfer: number, converted: number) => {
@@ -470,6 +502,7 @@ describe('inventory calculations', () => {
     const result = await getOrderStatusDashboard(args)
     expect(result.items[0].inventoryQuantity).toBe(3)
     expect(result.items[0].convertedQuantity).toBeUndefined()
+    expect(result.items[0].surplusQuantity).toBe(0)
     expect(mockRpc.mock.calls.map(([name]) => name)).toEqual(['get_order_status_dashboard_with_stock', 'get_order_status_dashboard_v2'])
     mockRpc.mockResolvedValueOnce({ error: { code: '42501', message: 'permission denied' } })
     await expect(getOrderStatusDashboard(args)).rejects.toThrow(/权限/)

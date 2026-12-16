@@ -7,6 +7,7 @@ import {
   readWorkshopMiscMaterialsSearchFilters,
   sanitizeWorkshopMiscMaterialsKeyword,
   STOCK_IN_SEARCH_FIELDS,
+  STOCK_OUT_SEARCH_FIELDS,
   writeWorkshopMiscMaterialsSearchFilters,
 } from './workshopMiscMaterialsSearchFields'
 
@@ -29,6 +30,21 @@ function fakeQuery() {
 }
 
 describe('车间杂项材料筛选与关键词搜索', () => {
+  it('出库只按目标项目号筛选，入库和库存不会使用目标列，重置可清空', () => {
+    const params = new URLSearchParams()
+    writeWorkshopMiscMaterialsSearchFilters(params, { targetProjectNo: ' T_01 ' })
+    const filters = readWorkshopMiscMaterialsSearchFilters(params)
+    expect(normalizeWorkshopMiscMaterialsSearchFilters(filters)).toEqual({ targetProjectNo: 'T_01' })
+    const query = fakeQuery()
+    applyWorkshopMiscMaterialsSearchFilters(query, filters)
+    applyWorkshopMiscMaterialsSearchFilters(query, filters, STOCK_IN_SEARCH_FIELDS)
+    expect(query.ilikeCalls).toEqual([])
+    applyWorkshopMiscMaterialsSearchFilters(query, { ...filters, sourceProjectNo: 'X' }, STOCK_OUT_SEARCH_FIELDS)
+    expect(query.ilikeCalls).toEqual([['target_project_no', '%T\\_01%']])
+    writeWorkshopMiscMaterialsSearchFilters(params)
+    expect(params.has('targetProjectNo')).toBe(false)
+  })
+
   it('仅入库列表筛选来源项目号，保留 URL 与缓存键中的项目号', () => {
     const params = new URLSearchParams()
     writeWorkshopMiscMaterialsSearchFilters(params, { sourceProjectNo: ' P_01 ' })

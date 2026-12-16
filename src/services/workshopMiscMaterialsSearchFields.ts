@@ -11,6 +11,7 @@ export type WorkshopMiscMaterialsSearchFieldKey
     | 'specification'
     | 'category'
     | 'sourceProjectNo'
+    | 'targetProjectNo'
 
 export type WorkshopMiscMaterialsSearchFilters = Partial<
   Record<WorkshopMiscMaterialsSearchFieldKey, string>
@@ -32,18 +33,27 @@ export const WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS: readonly WorkshopMiscMateria
   { key: 'category', column: 'category', label: '类别' },
 ]
 
-/** 所有可能出现的筛选键，按固定顺序，用于 queryKey 归一化与 URL 清理 */
 export const STOCK_IN_SEARCH_FIELDS: readonly WorkshopMiscMaterialsSearchField[] = [
   ...WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS,
   { key: 'sourceProjectNo', column: 'source_project_no', label: '来源项目号' },
 ]
+
+const TARGET_PROJECT_FIELD: WorkshopMiscMaterialsSearchField = {
+  key: 'targetProjectNo',
+  column: 'target_project_no',
+  label: '目标项目号',
+}
+export const STOCK_OUT_SEARCH_FIELDS = [...WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS, TARGET_PROJECT_FIELD]
+
+/** 归一化与 URL 清理覆盖两个方向，实际查询仅使用对应单据上的字段。 */
+const ALL_SEARCH_FIELDS = [...STOCK_IN_SEARCH_FIELDS, TARGET_PROJECT_FIELD]
 
 /** trim、去掉空值并按固定键序输出，保证 queryKey 稳定 */
 export function normalizeWorkshopMiscMaterialsSearchFilters(
   filters?: WorkshopMiscMaterialsSearchFilters,
 ): WorkshopMiscMaterialsSearchFilters {
   const result: WorkshopMiscMaterialsSearchFilters = {}
-  for (const { key } of STOCK_IN_SEARCH_FIELDS) {
+  for (const { key } of ALL_SEARCH_FIELDS) {
     const value = filters?.[key]?.trim()
     if (value)
       result[key] = value
@@ -72,7 +82,7 @@ export function readWorkshopMiscMaterialsSearchFilters(
   params: URLSearchParams,
 ): WorkshopMiscMaterialsSearchFilters {
   const result: WorkshopMiscMaterialsSearchFilters = {}
-  for (const field of STOCK_IN_SEARCH_FIELDS) {
+  for (const field of ALL_SEARCH_FIELDS) {
     const value = params.get(field.key)?.trim()
     if (value)
       result[field.key] = value
@@ -86,7 +96,7 @@ export function writeWorkshopMiscMaterialsSearchFilters(
   filters?: WorkshopMiscMaterialsSearchFilters,
 ): void {
   params.delete('keyword')
-  for (const field of STOCK_IN_SEARCH_FIELDS) {
+  for (const field of ALL_SEARCH_FIELDS) {
     const value = filters?.[field.key]?.trim()
     if (value)
       params.set(field.key, value)

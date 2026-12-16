@@ -49,6 +49,18 @@ describe('orderStatusDashboardExcelWorkbook', () => {
     expect(headers.filter(header => header === '精切')).toHaveLength(1)
   })
 
+  it('结余材料与净库存分别导出数值、汇总，和看板列序一致', () => {
+    const bytes = buildOrderStatusDashboardExcelBuffer([
+      createDashboardOrder({ surplusQuantity: 30, inventoryQuantity: 20 }),
+      createDashboardOrder({ surplusQuantity: 6, inventoryQuantity: -1 }),
+    ], [])
+    const sheet = getSheet(XLSX.read(bytes, { type: 'array' }))
+    const headers = getHeaders(sheet)
+    expect(headers.indexOf('结余材料')).toBe(headers.indexOf('库存') - 1)
+    expect(getCell(sheet, '结余材料', 1)).toMatchObject({ t: 'n', v: 30 })
+    expect(getTableData(sheet).at(-1)).toMatchObject({ 结余材料: 36, 库存: 19 })
+  })
+
   it('sums rework and transfer counts and averages finite rates using the frontend rules', () => {
     const first = createDashboardOrder({ extrusionQuantity: 7, precisionCuttingQuantity: 5, transferQuantity: 3, completionRate: 81, yieldRate: 98.2 })
     first.reworkRepairInfo = { totalQuantity: 10, pendingWorkshopCount: 0, pendingProductionCount: 1, pendingTechnicalCount: 2, pendingQualityCount: 3, completedCount: 4 }

@@ -4047,6 +4047,7 @@ export type Database = {
       }
       workshop_misc_materials_stock_out: {
         Row: {
+          assigned_by: string | null
           category: string
           created_at: string
           customer_model: string
@@ -4058,11 +4059,14 @@ export type Database = {
           remarks: string
           semi_finished_quantity: number
           specification: string
+          target_order_id: string | null
+          target_project_no: string | null
           total_quantity: number | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          assigned_by?: string | null
           category?: string
           created_at?: string
           customer_model?: string
@@ -4074,10 +4078,13 @@ export type Database = {
           remarks?: string
           semi_finished_quantity?: number
           specification?: string
+          target_order_id?: string | null
+          target_project_no?: string | null
           total_quantity?: never
           updated_at?: string
         }
         Update: {
+          assigned_by?: string | null
           category?: string
           created_at?: string
           customer_model?: string
@@ -4089,6 +4096,8 @@ export type Database = {
           remarks?: string
           semi_finished_quantity?: number
           specification?: string
+          target_order_id?: string | null
+          target_project_no?: string | null
           total_quantity?: never
           updated_at?: string
         }
@@ -4098,6 +4107,20 @@ export type Database = {
             columns: ["inventory_id"]
             isOneToOne: false
             referencedRelation: "workshop_misc_materials_inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workshop_misc_materials_stock_out_target_order_id_fkey"
+            columns: ["target_order_id"]
+            isOneToOne: false
+            referencedRelation: "order_status_dashboard_order_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workshop_misc_materials_stock_out_target_order_id_fkey"
+            columns: ["target_order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_orders"
             referencedColumns: ["id"]
           },
         ]
@@ -4704,6 +4727,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      assign_workshop_stock_to_order: {
+        Args: {
+          p_inventory_id: string
+          p_inventory_updated_at: string
+          p_order_id: string
+          p_project_no: string
+          p_quantity: number
+        }
+        Returns: string
+      }
       consume_proxy_rate_limit: {
         Args: { p_ip: string; p_scope: string }
         Returns: boolean
@@ -5158,6 +5191,10 @@ export type Database = {
           product_models: string[]
           project_nos: string[]
         }[]
+      }
+      get_workshop_stock_targets: {
+        Args: { p_inventory_id: string; p_inventory_updated_at: string }
+        Returns: Json
       }
       import_syney_purchase_order: {
         Args: { p_groups: Json; p_po_no: string }

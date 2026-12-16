@@ -149,6 +149,7 @@ export interface DashboardSummary {
   jobOutputs: Record<string, number>
   orderQuantity: number
   precisionCuttingQuantity: number
+  surplusQuantity: number
   productionStatusCounts: Record<OrderProductionStatus, number>
   reworkRepairInfo: ReworkRepairInfo
   transferQuantity: number
@@ -167,6 +168,7 @@ export function buildDashboardSummary(
     jobOutputs: Object.fromEntries(jobKeys.map(key => [key, 0])),
     orderQuantity: 0,
     precisionCuttingQuantity: 0,
+    surplusQuantity: 0,
     productionStatusCounts: { 正常: 0, 预警: 0, 延期: 0 },
     reworkRepairInfo: {
       totalQuantity: 0,
@@ -189,6 +191,7 @@ export function buildDashboardSummary(
     summary.orderQuantity += Number(row.order_quantity || 0)
     summary.extrusionQuantity += Number(row.extrusionQuantity || 0)
     summary.precisionCuttingQuantity += Number(row.precisionCuttingQuantity || 0)
+    summary.surplusQuantity += Number(row.surplusQuantity || 0)
     summary.transferQuantity += Number(row.transferQuantity || 0)
     summary.inventoryQuantity += Number(row.inventoryQuantity || 0)
 
