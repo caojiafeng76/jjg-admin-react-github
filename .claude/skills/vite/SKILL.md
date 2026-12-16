@@ -1,6 +1,6 @@
 ---
 name: vite
-description: Vite build tool configuration, plugin API, SSR, and Vite 8 Rolldown migration. Use when working with Vite projects, vite.config.ts, Vite plugins, or building libraries/SSR apps with Vite.
+description: 调整 JJG 的 Vite 8 配置、别名、插件、开发服务器、环境变量、分包和构建产物时使用。
 metadata:
   author: Anthony Fu
   version: "2026.11.5"
@@ -9,14 +9,12 @@ metadata:
 
 # Vite
 
-> Based on Vite v8.3.5 (Rolldown-powered), generated at 2026-11-05. Vite 8 uses the Rolldown bundler and the Oxc transformer instead of esbuild + Rollup.
+## 仓库入口
 
-Vite is a next-generation frontend build tool with fast dev server (native ESM + HMR) and optimized production builds.
-
-## Preferences
-
-- Use TypeScript: prefer `vite.config.ts`
-- Always use ESM, avoid CommonJS
+- 以 [vite.config.ts](../../../vite.config.ts)、[package.json](../../../package.json) 和锁文件为准。上游参考基于 Vite 8.3.5，实际版本可运行 `bunx --no-install vite --version`。使用 TypeScript 和 ESM。
+- 开发用 `bun run dev`，构建用 `bun run build`（含 `tsc -b`），本地预览用 `bun run preview`。修改构建配置或依赖按[任务矩阵](../../../.github/ai-task-matrix.md)执行全量检查。验证产物先构建，再跑 `bun run check:bundle`。
+- 别名改动联查 `tsconfig.app.json` 和 [vitest.config.ts](../../../vitest.config.ts)。保留既有去重、HTTPS、预连接和压缩逻辑。调整分包先查 `build.rolldownOptions.output.codeSplitting.groups` 和路由懒加载。
+- 客户端环境变量会进入浏览器。不要暴露服务端凭据。以下库模式、SSR 和旧版本迁移资料仅在对应任务使用。
 
 ## Core
 
@@ -38,35 +36,3 @@ Vite is a next-generation frontend build tool with fast dev server (native ESM +
 |-------|-------------|-----------|
 | Environment API | Vite 6+ multi-environment support, custom runtimes | [environment-api](references/environment-api.md) |
 | Rolldown Migration | Vite 8 changes: Rolldown bundler, Oxc transformer, config migration | [rolldown-migration](references/rolldown-migration.md) |
-
-## Quick Reference
-
-### CLI Commands
-
-```bash
-vite              # Start dev server
-vite build        # Production build
-vite preview      # Preview production build
-vite build --ssr  # SSR build
-```
-
-### Common Config
-
-```ts
-import { defineConfig } from 'vite'
-
-export default defineConfig({
-  plugins: [],
-  resolve: { alias: { '@': '/src' } },
-  server: { port: 3000, proxy: { '/api': 'http://localhost:8080' } },
-  build: { target: 'esnext', outDir: 'dist' },
-})
-```
-
-### Official Plugins
-
-- `@vitejs/plugin-vue` - Vue 3 SFC support
-- `@vitejs/plugin-vue-jsx` - Vue 3 JSX
-- `@vitejs/plugin-react` - React with Oxc/Babel
-- `@vitejs/plugin-react-swc` - React with SWC
-- `@vitejs/plugin-legacy` - Legacy browser support

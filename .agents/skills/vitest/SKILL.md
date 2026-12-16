@@ -1,24 +1,20 @@
 ---
 name: vitest
-description: Vitest fast unit testing framework powered by Vite with Jest-compatible API. Use when writing tests, mocking, configuring coverage, or working with test filtering and fixtures.
+description: 编写、调试或选择 JJG 的 Vitest 组件、Hook、服务、脚本守卫测试，以及调整 jsdom、mock、覆盖率和测试配置时使用。
 metadata:
   author: Anthony Fu
   version: "2026.10.23"
   source: Generated from https://github.com/vitest-dev/vitest, scripts located at https://github.com/antfu/skills
 ---
 
-Vitest is a next-generation testing framework powered by Vite. It provides a Jest-compatible API with native ESM, TypeScript, and JSX support out of the box. Vitest shares the same config, transformers, resolvers, and plugins with your Vite app.
+# Vitest
 
-**Key Features:**
-- Vite-native: Uses Vite's transformation pipeline for fast HMR-like test updates
-- Jest-compatible: Drop-in replacement for most Jest test suites
-- Smart watch mode: Only reruns affected tests based on module graph
-- Native ESM, TypeScript, JSX support without configuration
-- Multi-threaded workers for parallel test execution
-- Built-in coverage via V8 or Istanbul
-- Snapshot testing, mocking, and spy utilities
+## 选择运行入口
 
-> The skill is based on Vitest 5.1.0-beta.1, generated at 2026-10-23.
+- 以 [vitest.config.ts](../../../vitest.config.ts)、[测试初始化](../../../src/test/setup.ts)和 [package.json](../../../package.json) 为准。参考文档来自 5.1 预发布版，具体参数用 `bunx --no-install vitest --help` 核对。项目已配置 React、jsdom、Testing Library 和 V8 覆盖率。
+- Vitest 收集 `src/**/*.{test,spec,vitest}.{ts,tsx}` 和 `scripts/**/*.vitest.{ts,tsx}`。单独调试用 `bunx --no-install vitest run <path>`。Node 脚本和代理的 `.test.mjs` / `.test.js` 由 `bun run test:node` 显式列出，新增时核对该清单与[增量脚本](../../../scripts/test-changed.mjs)。
+- 按[任务矩阵](../../../.github/ai-task-matrix.md)使用 `bun run test:changed` 或完整的 `bun run test`。后者依次运行 Node 和 Vitest。覆盖率用 `bun run test:coverage`。直接运行 `bun test` 使用的是 Bun 自己的测试器。
+- 增量检查还会按文件名选择静态守卫。单文件调试通过后仍需重新运行适用范围。遇到超时先定位异步等待、清理和资源争用，可分开运行构建与测试。保留全局超时和覆盖率门槛。
 
 ## Core
 

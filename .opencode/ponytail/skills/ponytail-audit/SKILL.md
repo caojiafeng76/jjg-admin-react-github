@@ -1,41 +1,12 @@
 ---
 name: ponytail-audit
-description: >
-  Whole-repo audit for over-engineering. Like ponytail-review, but scans the
-  entire codebase instead of a diff: a ranked list of what to delete, simplify,
-  or replace with stdlib/native equivalents. Use when the user says "audit this
-  codebase", "audit for over-engineering", "what can I delete from this repo",
-  "find bloat", "ponytail-audit", or "/ponytail-audit". One-shot report, does
-  not apply fixes.
+description: /ponytail-audit 或全仓过度设计专项审查。查找重复能力、未使用依赖和可安全简化的抽象，输出只读报告。
 ---
 
-ponytail-review, repo-wide. Scan the whole tree instead of a diff. Rank
-findings biggest cut first.
+# 全仓精简审查
 
-## Tags
+使用[精简评审](../ponytail-review/SKILL.md)的证据标准，范围扩展到仓库。优先查项目维护的源代码、脚本、测试、构建及部署入口。排除依赖目录、产物、缓存、重复镜像与其他工作树。
 
-Same as ponytail-review:
+核实前端、服务端、FC 打包、Edge Functions 和动态加载是否仍使用候选代码。数据库迁移历史、生成类型和按权限加载的模块不能仅凭静态引用少判为可删除。
 
-- `delete:` dead code, unused flexibility, speculative feature. Replacement: nothing.
-- `stdlib:` hand-rolled thing the standard library ships. Name the function.
-- `native:` dependency or code doing what the platform already does. Name the feature.
-- `yagni:` abstraction with one implementation, config nobody sets, layer with one caller.
-- `shrink:` same logic, fewer lines. Show the shorter form.
-
-## Hunt
-
-Deps the stdlib or platform already ships, single-implementation interfaces,
-factories with one product, wrappers that only delegate, files exporting one
-thing, dead flags and config, hand-rolled stdlib.
-
-## Output
-
-One line per finding, ranked: `<tag> <what to cut>. <replacement>. [path]`.
-End with `net: -<N> lines, -<M> deps possible.` Nothing to cut: `Lean already. Ship.`
-
-## Boundaries
-
-Scope: over-engineering and complexity only. Correctness bugs, security holes,
-and performance are explicitly out of scope. Route them to a normal review
-pass. Lists findings, applies nothing. One-shot.
-"stop ponytail-audit" or "normal mode" to revert.
+按风险和证据列出位置、影响、可行替代与验证办法。只有可复核时才给出节省估算。说明覆盖范围和遗漏，保留用户另行要求的评审维度。只读，不改变模式。

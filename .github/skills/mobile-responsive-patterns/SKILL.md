@@ -1,66 +1,19 @@
 ---
 name: mobile-responsive-patterns
-description: This skill should be used when the user asks to "make this page mobile friendly", "build employee mobile pages", "improve responsive layout", "design H5 workflow", "adapt admin page for phone", or works on mobile-first order entry, scan flows, touch interactions, or employee-side pages.
+description: JJG 的手机布局、员工及班组长入口、桌面响应式适配、H5、扫码、公开二维码和触屏录入。用于设计、修改和评审这些流程。
 ---
 
-# Mobile Responsive Patterns
+# 移动端与扫码
 
-Use this skill when building or reviewing mobile and employee-side experiences in this repository.
+先用[页面工作流](../../../.agents/skills/query-before-page-edit/SKILL.md)定位当前路由、布局、操作人和服务。按入口选择检查范围，不因窄屏自动新增独立页面或改变权限。
 
-## Purpose
+| 入口 | 需要核对 |
+| --- | --- |
+| 桌面管理页窄屏 | 当前页面的断点、筛选和列表视图，检查是否已有同域移动组件。保留实际需要的管理操作 |
+| 员工或班组长 | [布局选择](../../../src/ui/AppLayout.tsx)、[移动导航](../../../src/ui/EmployeeMobileLayout.tsx)和[角色视角](../../../src/config/access.ts)。角色决定操作视角，访问资格另查页面权限和服务端 |
+| 登录后扫码 | [扫码中心](../../../src/features/production-order/MobileScanHubPage.tsx)与工单、物料转移、精加工切割的目标路由。核对员工绑定、扫码传参、直接访问和返回路径 |
+| 公开二维码 | [公开路由](../../../src/routes/router.tsx)、各域路径常量、[公开页外壳](../../../src/ui/PublicQrPageShell.tsx)和真实服务入口。用未登录状态验证，检查可读字段、提交授权和错误信息 |
 
-This project is expanding from a desktop-oriented admin panel into employee-side mobile flows. The right pattern is not “shrink the desktop page until it fits.” The right pattern is to redesign the workflow for narrow screens, touch input, and high-frequency entry.
+优先复用 [mobile 组件](../../../src/ui/mobile/)中的扫码壳、底部选择、数字输入和项目摘要。长表格可按任务拆成卡片或分步输入。检查触控目标、键盘遮挡、底部按钮、安全区、滚动、暗色与长中文。
 
-## Read First
-
-Read the mobile planning material and the target feature before implementing:
-
-- `docs/员工手机端工单录入开发计划.md`
-- relevant mobile routes, layouts, and feature modules in `src/`
-
-If the task touches scanning or quick entry flows, inspect the related docs under `docs/` as well.
-
-## Workflow
-
-1. Decide whether the task is truly responsive or should be a separate mobile flow.
-   If the desktop page is table-heavy, modal-heavy, or management-oriented, prefer a dedicated mobile screen instead of forcing responsive compression.
-2. Reduce task scope per screen.
-   Keep one primary goal per screen: list, detail, create, edit, or submit.
-3. Replace desktop interaction patterns.
-   Use cards, sections, bottom actions, progressive disclosure, and inline validation instead of wide tables and dense modal stacks.
-4. Design for touch first.
-   Check target sizes, scroll behavior, sticky primary actions, numeric input ergonomics, and keyboard overlap.
-5. Minimize cognitive load.
-   Hide management-only operations from employee flows and remove unnecessary columns or secondary metadata.
-6. Protect data entry quality.
-   Favor defaults, prefilled fields, guided steps, and clear confirmation states for high-frequency entry.
-7. Respect weak-network scenarios.
-   At minimum, think about loading states, retry messaging, accidental double-submit prevention, and recovery after refresh.
-8. Verify both mobile and desktop.
-   A change that improves the phone view must not silently break the existing admin desktop workflows.
-
-## Project Rules
-
-- Prefer “single system, dual entry” over cloning a separate app unless explicitly required.
-- Do not keep desktop-only actions in employee mobile flows.
-- Avoid large editable tables on phones.
-- Prefer card lists and stepwise forms over modal-heavy dense CRUD patterns.
-- If a workflow depends on ownership or role, coordinate with route guards and RLS assumptions.
-
-## Output Expectations
-
-When using this skill, produce:
-
-- A mobile-vs-desktop interaction choice
-- The target screen breakdown
-- Key responsive or touch interaction decisions
-- Risk notes for keyboard, scrolling, and double submission
-- Verification notes for both employee mobile and admin desktop views
-
-## Common Pitfalls
-
-- Compressing desktop tables into unusable narrow views
-- Keeping bulk actions and exports in employee flows
-- Ignoring fixed action bars and keyboard overlap
-- Using the same modal workflow on desktop and mobile
-- Treating responsiveness as CSS-only when the workflow itself should change
+按[任务矩阵](../../ai-task-matrix.md)验证手机视口和受影响的桌面流程。扫码关注相机拒绝、无效码、连续识别和离开后释放资源。提交关注弱网、重复点击、结果未知和恢复。报告视口模拟、相机模拟或真机实测覆盖，真实写入只用获准的环境和数据。

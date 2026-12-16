@@ -137,32 +137,9 @@ Most Vite plugins work unchanged — Rolldown supports Rollup's plugin API. Roll
 - Chunk import map optimization (`build.chunkImportMap`)
 - More flexible chunk splitting / Module Federation support
 
-## Gradual Migration
+## JJG migration status
 
-`rolldown-vite` is Vite 7 running on Rolldown *without* other Vite 8 changes — an intermediate step:
-
-```bash
-# Step 1: swap vite for rolldown-vite on Vite 7 (npm alias in package.json)
-#   "vite": "npm:rolldown-vite@^7"
-# Step 2: undo the alias and upgrade to Vite 8
-pnpm add -D vite@8
-```
-
-If migrating from `rolldown-vite`, only the "NRV"-badged sections of the official migration guide apply.
-
-## Overriding Vite in Frameworks
-
-When a framework depends on older Vite:
-
-```json
-{
-  "pnpm": {
-    "overrides": {
-      "vite": "8.0.0"
-    }
-  }
-}
-```
+JJG already uses Vite 8 directly. Check [vite.config.ts](../../../../vite.config.ts) for the active Rolldown groups. Validate any changes with the [build and dependency checks](../../../../.github/ai-task-matrix.md).
 
 <!--
 Source references:

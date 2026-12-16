@@ -1,25 +1,23 @@
 # JJG Admin React 开发规则
 
-本文件是仓库通用开发规则。项目是基于 React 19、TypeScript 6、Vite 8、Ant Design 6、Tailwind CSS 4、TanStack Query 5、Zustand 5、React Router 7 和 Supabase 的企业管理后台。业务域代码位于 `src/features/`，数据访问位于 `src/services/`，共享组件位于 `src/ui/`。
+本项目使用 React 19、Vite 8、Ant Design 6、Tailwind CSS 4、TanStack Query 5、Zustand 5、React Router 7 和 Supabase。业务域在 `src/features/`，服务在 `src/services/`，共享组件在 `src/ui/`。依赖以 [package.json](package.json) 和 `bun.lock` 为准。项目同时安装 TypeScript 7 原生编译器和 6 兼容包，排查类型差异时用 `bun run tsc --version` 确认脚本实际使用的版本。
 
 ## 任务执行
 
-1. 干活时边做边说，动手前一句话说要做什么，之后不用每步都说，有发现、换方向、卡住或者连着干了四五步时再说一句，沉默不行。
-2. 简述目标、范围和交付物。改动前检查 `git status --short` 和相关 diff，先理解用户已有的改动，保留本次任务范围之外的工作。
-3. 查找相关规则和 skill。用 `rg`、语言服务或可用的 Graphify 索引定位代码，阅读现有实现、调用链、类型和测试。核实业务字段、权限、组件 API 和依赖版本。工具不可用时使用能取得等价证据的本地工具。
-4. 业务口径、权限、真实数据写入或关键交互存在实质取舍时，先用交互式选择题给出可行选项和推荐项。范围明确的低风险小改动可按已说明的假设直接推进。中高风险改动先说明切入点、受影响入口和验证方案。
-5. 保持改动聚焦。先定位缺陷根因，复用仓库现有入口和约定，保持存量数据、调用方与错误路径的兼容性。影响字段、缓存、路由或业务计量时检查完整链路。
-6. 检查最终 diff，完成对应验证和日志后再交付。最终说明关键改动、两份日志的处理、实际验证结果和验证缺口。验证必须基于最后一次代码改动后的新鲜执行结果，不得以旧结果、局部检查或“应该可行”替代；只有实际通过的检查可记为通过。
-7. 评审任务保持只读，先按严重程度列出有证据的问题、受影响场景和文件位置，再给结论及未验证的范围。
+1. 动手前用一句话说明目标、范围和交付物。遇到重要发现、换方向、卡住或连续完成四五步时简短同步进展。
+2. 先区分任务。仅分析、评审或给方案时保持只读，不改文件、不补日志、不部署。评审按严重程度给出证据、场景和文件位置，再说明结论和未验证范围。用户明确要求修复时继续完成实现和验证。
+3. 改动前检查 `git status --short` 及相关的 `git diff`、`git diff --cached`。保留已有改动，尤其留意共享文件和未跟踪文件。提交时核对暂存区，只纳入本次内容。
+4. 按[任务矩阵](.github/ai-task-matrix.md)选择相关 skill 和验证。用 `rg`、语言服务或可用的 Graphify 定位实现，核实调用链、类型、测试和实际配置。索引和历史计划只作线索。工具不可用时用等价证据继续，说明仍未覆盖的部分。
+5. 业务口径、权限、真实数据写入或关键交互存在未决取舍时，先给出选项和推荐项。优先用交互式选择题，工具不可用时用文字。已明确的要求和常规实现细节无需重复确认。中高风险改动先说明切入点、影响和验证方案。
+6. 先定位根因，复用现有入口，兼顾存量数据、其他调用方和异常路径。交付前检查最终 diff，用最后一次相关改动后的实际结果说明关键变化、两份日志的处理、验证及缺口。跳过、预演和局部通过各自如实说明。
 
 ## 验证与更新日志
 
-- 使用 Bun。日常按改动范围运行受影响测试与相关静态守卫用 `bun run test:changed`（也可传入路径 `bun run test:changed -- <path>`）；运行完整测试用 `bun run test`（包含 `bun run test:node` 与全量 Vitest）；单独调试可用 `bunx vitest run <path>`。
-- 对 ESLint 管理的改动文件先执行 `bun run lint:changed:fix`（或 `bunx eslint --fix <files>`），再运行 `bun run lint:changed` 并确认 0 error；改动 `eslint.config.js`、`src/index.css` 或依赖时会自动升级/执行全量 `bun run lint`，CI 始终运行全量 `bun run lint`。项目用 `@antfu/eslint-config` 格式化代码。禁止引入 Prettier、为通过检查关闭规则或扩大格式化范围。
-- 前端或 TypeScript 的应用代码改动默认跑 `bun run lint:changed`、`bun run typecheck`（已启用增量缓存，仍执行全库跨文件类型校验）和 `bun run test:changed`（可合并执行 `bun run check:changed`）；改动公共运行时底座、全局配置或依赖时自动升级或执行全量验证（`bun run lint`、`bun run typecheck:full`、`bun run test`），CI 始终执行全量兜底。涉及页面流程、路由、权限、构建配置或依赖时加跑 `bun run build`。脚本与配置、数据库及纯文档任务按[任务矩阵](.github/ai-task-matrix.md)验证，并在交付说明与 `CHANGELOG.MD` 中如实写明实际执行范围。
-- 用户操作流程与页面浏览器验证优先使用当前工具内置浏览器（如 Antigravity 内置 `browser` 子代理），默认不启用 MCP。仅在当前客户端无内置浏览器、内置浏览器不可用或确需外部 Chrome DevTools 调试时，再依次尝试 Chrome DevTools MCP 和隔离的 Playwright。报告实际工具、操作结果及账号或环境的覆盖范围。用获准的测试环境和数据验证写入操作。
-- 每次实际改动在根目录 `CHANGELOG.MD` 的首条历史记录之前追加一条记录，填写日期、类别、范围、摘要和实际验证结果。历史记录保留原文。仅补根日志时可直接修订。CI 检查完整的新条目，本地可运行 `bun run changelog:check --base <ref> --head <ref>` 核对已提交的范围。
-- 当业务用户能看到或感受到变化时，在同一批改动中更新 `src/pages/dashboardChangelog.ts`。用普通中文说明功能、界面、权限、业务行为或明显的性能变化。同一天追加到该日期，新日期置顶。内部规则、文档、测试和 CI 等日常维护记入根日志。
+- 使用 Bun。按矩阵运行与实际改动匹配的检查，多项适用时合并去重。前端基础检查可用 `bun run check:changed`。它不包含自动修复、Ant Design 检查、构建或浏览器验证。
+- 对 ESLint 管理的改动先定向执行 `bunx --no-install eslint --fix <files>`，再执行 `bun run lint:changed` 确认 0 error。仅在全部待修复文件都属本任务且不会扩大范围时使用 `bun run lint:changed:fix`。`eslint.config.js`、`src/index.css`、`package.json` 或 `bun.lock` 会触发全库 lint，先用 `bun run lint:changed -- --dry-run` 核对修复范围。使用 `@antfu/eslint-config`，禁止引入 Prettier、关闭规则或格式化无关文件。
+- 页面流程优先用当前客户端内置浏览器。不可用或需要外部调试时，依次考虑可用的 Chrome DevTools MCP、隔离 Playwright。仅用获准的环境、账号和数据做写入验证。报告实际工具、操作和覆盖范围，区分模拟结果与真实操作。
+- 每批实际改动在 `CHANGELOG.MD` 首条历史记录前新增完整记录，填写日期、类别、范围、摘要和实际验证结果，保留历史原文。仅补根日志时可直接修订。`bun run changelog:check --base <ref> --head <ref>` 检查两个提交之间的变化，不含工作区。
+- 业务用户可感知的变化同步更新 `src/pages/dashboardChangelog.ts`，用普通中文说明。同日追加，新日期置顶。内部规则、文档、测试和 CI 等维护只记根日志。
 
 ## 阿里云函数部署
 
@@ -29,10 +27,10 @@
 
 ## 数据库与权限
 
-- Supabase 任务使用仓库 CLI。DDL、RLS、约束、索引、函数和触发器写成 migration，先运行 `bun run db:push:dry-run`，再在授权的目标执行 `bun run db:push`。`bun run db:query -- --file <sql-file>` 默认只读，一次性数据修复需要本人在交互终端显式使用 `bun run db:query -- --write --file <sql-file>`。连接失败先跑 `bun run db:doctor`。本地容器不可用时，可继续使用获准的已链接 CLI 路径。
-- 禁止绕过保护入口使用裸 `supabase db query/push/reset`、`psql` 或数据库 MCP 执行。危险 SQL 或动态执行必须由用户本人在交互终端针对当前目标与 SQL 指纹确认三次。非交互执行会被拦截。禁止助手代填、管道输入、跳过确认或复用旧确认。数据库重置没有自动执行入口。
-- 执行 schema 变更后运行 `bun run db:types` 重新生成 `src/services/database.types.ts`，禁止手改生成文件。仅写方案或 migration 时明确区分静态验证、预演、实际执行及其环境。
-- 权限检查覆盖页面、路由和实际服务端或 RLS，验证允许和拒绝路径。客户端只使用 publishable 或 anon key，服务端密钥和真实凭据禁止进入前端、示例、提交或验证日志。
+- 按[数据库脚本执行说明](docs/Supabase数据库脚本执行说明.md)使用仓库 CLI。核对授权目标、显式参数、环境变量及绑定项目。查询用 `bun run db:query -- --file <sql-file>`，默认只读。一次性修复由用户本人在交互终端执行 `bun run db:query -- --write --file <sql-file>`。连接失败先跑 `bun run db:doctor`，该命令会连接数据库。本地 Docker 不可用时仍可使用已授权的远程路径。
+- DDL、RLS、约束、索引、函数和触发器在 `supabase/migrations/` 新增 migration。先用 `bun run db:push:dry-run` 核对待执行文件，再对同一授权目标执行 `bun run db:push`。仅写方案或迁移时不正式推送。预演不能证明 SQL 已执行。执行后核对实际结构、权限和业务结果。
+- 远程写入和正式推送由用户完成 CLI 交互确认。危险 SQL 或动态执行还需用户本人针对当前目标与 SQL 指纹连续确认三次。非交互被拦截时说明待确认步骤，继续独立验证。禁止代填、管道输入、自动确认、复用旧确认或用裸 `supabase db query/push/reset`、`psql`、数据库 MCP、直接调用 API 绕过保护。数据库重置没有自动执行入口。
+- schema 实际变更后核对 `bun run db:types` 的远程来源与变更目标，匹配后生成 `src/services/database.types.ts`，检查退出码及文件差异。禁止手改生成文件。权限检查覆盖页面、路由和真实服务端或 RLS 的允许及拒绝路径。客户端只使用 publishable 或 anon key，服务端密钥和真实凭据不得进入前端、示例、提交或验证日志。
 
 ## 代码与业务规范
 
@@ -41,12 +39,11 @@
 - 保持组件和 Hook 渲染纯净，渲染期间不执行副作用。可由现有 props 或 state 计算的值直接推导。用户操作引发的副作用放在事件处理函数中，Effect 用于同步外部系统。
 - TypeScript 使用严格类型和明确的服务接口，运行时输入在边界校验。组件和 Props 使用 PascalCase，Hook 用 `use` 前缀，常量用大写下划线。导入使用仓库已有别名，按 ESLint 排序。
 - 新业务模块参考 `src/features/jintan/` 与 `src/features/youmai/` 的容器、表格、表单、搜索、hooks 和 Query Key 组织。改西尼存量模块时，以实际调用方和业务行为为依据。
-- 改页面前读[前端页面风格规范与设计指南](docs/前端页面风格规范与设计指南.md)、[前端交互与反馈规范](docs/前端交互与反馈规范.md)和[项目功能域地图](.github/instructions/project-feature-map.instructions.md)。字段改动检查服务层、类型、查询、搜索、表格、表单、详情和导出。路由与权限改动检查 router、routeLabels、MainMenu、AppHeader、access 和权限注册。业务计算或状态流转改动检查写入、展示和汇总。
+- 改页面前读[前端页面风格规范与设计指南](docs/前端页面风格规范与设计指南.md)、[前端交互与反馈规范](docs/前端交互与反馈规范.md)和[项目功能域地图](.github/instructions/project-feature-map.instructions.md)的相关章节。字段改动检查服务层、类型、查询、搜索、表格、表单、详情和导出。路由与权限改动按功能域地图核对实际注册、导航与鉴权入口。业务计算或状态流转改动检查写入、展示和汇总。
 - 暗色模式同步 Ant Design theme 和 Tailwind `dark` class。导出含中文的 PDF 前 `await initializePDF()` 加载 Noto Sans SC 字体。
 
-## 按任务查阅
+## 工具与 skill
 
-- [任务矩阵](.github/ai-task-matrix.md)列出技能触发条件、最低验证和工具选择。优先使用平台原生的 skill 加载方式，必要时直接读取仓库对应的 `SKILL.md`。维护项目 skill 后运行 `bun run skills:sync`，同步 `.agents/skills` 到 `.claude/skills`。
-- [数据库脚本执行说明](docs/Supabase数据库脚本执行说明.md)记录连接方式、保护入口、确认过程和验证要求。
-- 外部设计稿用官方 Figma MCP 获取上下文和资源。MCP 不可用时，按用户提供的截图或描述推进可确认的部分，并说明验证范围。
-- 工具状态有疑问时运行 `bun run ai:doctor`。Graphify 索引供代码导航，必要时用 `bun run graphify:build` 或 `bun run graphify:update` 刷新。
+- 优先加载仓库对应 skill。客户端未列出或存在同名全局 skill 时，直接读取矩阵链接的 `SKILL.md`。通用示例按项目栈和本文件调整，不额外要求全局安装、联网、对外提交或引入依赖。精简实现时保留用户要求、权限、验证和日志。
+- `.agents/skills/` 是通用 skill 源，`.claude/skills/` 是镜像，可能为目录链接。同步前核对镜像独有改动，`bun run skills:sync` 会覆盖差异并移除镜像多余文件。修改源后运行同步并检查两侧 diff。`.github/skills/` 的业务规则和 `.opencode/ponytail/skills/` 的 OpenCode 规则独立维护。
+- 外部设计稿优先用官方 Figma MCP。不可用时按用户提供的截图或描述推进，说明验证范围。工具状态有疑问时运行 `bun run ai:doctor`。

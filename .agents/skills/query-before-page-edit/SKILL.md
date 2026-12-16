@@ -1,45 +1,18 @@
 ---
 name: query-before-page-edit
-description: 强制“先查询、后动手”的页面级工作流。当用户要求写新页面、修改现有页面、在页面中新增/删除/重构功能模块，或调整页面相关的路由/菜单/权限时触发。Query first before writing or editing any page.
+description: 新增、修改或评审 JJG 页面、表单、表格、路由、菜单、标题或页面权限时，定位现有实现与受影响的调用链。按改动选择检查项。
 ---
 
-# 写/改页面前先查询
+# 页面改动前定位影响范围
 
-## 触发条件
+先读[根规则](../../../AGENTS.md)、[功能域地图](../../../.github/instructions/project-feature-map.instructions.md)、[页面风格](../../../docs/前端页面风格规范与设计指南.md)和[交互反馈](../../../docs/前端交互与反馈规范.md)的相关章节。用文件搜索或语言服务定位页面、实际调用方、现有测试和可复用的 `src/ui/` 组件。先核对实现，再编辑。评审保持只读。
 
-以下任一情况都必须先查询，再动手：
+| 改动 | 需要追踪的内容 |
+| --- | --- |
+| 文案、排版、样式 | 当前组件、周边布局、暗色与窄屏，确认文案是否也来自标签、共享组件或测试。局部样式无需逐项调查无关字段、路由和数据库 |
+| antd 组件或属性 | 查 [Ant Design](../ant-design/SKILL.md) 中的本地 API 和类型，核对项目封装及传参。只查实际改动涉及的组件 |
+| 字段、筛选或操作 | 从服务、类型、[Query Key 和 mutation](../tanstack-query/SKILL.md) 到 URL、搜索、列表、表单、详情、导入导出及汇总，核对实际适用的读写入口和缓存刷新 |
+| 页面、路由、菜单、标题或权限 | 依[功能域地图](../../../.github/instructions/project-feature-map.instructions.md)核对路由模块、懒加载、静态页面授权映射、默认首页、菜单、页头、权限注册和服务端鉴权。区分登录后的受保护操作与公开扫码入口 |
+| 新业务页 | 先找同域现有页面，再参考金檀、优迈的容器、表格、表单、搜索和 hooks。按功能选用，避免生成空壳 |
 
-- 用户要求“写一个 XX 页面”。
-- 用户要求“修改/重构 XX 页面”。
-- 用户要求“在 XX 页面里加/删/改某个功能模块”。
-- 用户调整页面相关的路由、菜单、权限、页面标题。
-
-## 强制规则
-
-**禁止凭记忆直接写或改页面代码。** 在编辑文件前，必须完成以下查询：
-
-1. **现有实现**：用 `rg`、文件搜索或可用的语言服务定位该页面当前文件，阅读组件结构、Props、状态、hooks、类型定义。
-2. **路由/菜单/权限**：检查 `router`、`MainMenu`、access 配置与页面入口，确保联动一致。
-3. **字段链路**：列出页面涉及的列表/表单/详情/搜索字段，确认服务层、类型、查询、表格、表单中的字段一致。
-4. **Ant Design 组件**：若页面使用 antd 组件，运行项目内本地 CLI（`@ant-design/cli` 已安装在 `devDependencies`，直接用 `bunx antd` 即可，无需全局 `npm install -g @ant-design/cli`；建议设置 `NO_UPDATE_CHECK=1` 保持纯离线执行）：
-   ```bash
-   bunx antd info <Component> --format json
-   ```
-   并参考 `ant-design` skill。禁止虚构 props、事件或 DOM 结构。
-5. **项目模板**：若是新增页面，参考已有 feature 模块结构（`FeatureName/index.tsx`、`FeatureTable.tsx`、`FeatureForm.tsx`、`FeatureSearch.tsx`、相关 hooks）保持 CRUD 结构一致。
-
-## 查询后的执行
-
-- 用最少必要改动实现目标。
-- 新增/修改字段时，同步更新类型、服务层、表格、表单、搜索、详情、导出。
-- 调整路由/菜单/权限时，同步更新相关入口与配置。
-
-## 验证
-
-- 按根目录 [AGENTS.md](../../../AGENTS.md) 和[任务矩阵](../../../.github/ai-task-matrix.md)选择验证。用户流程、路由或权限的改动加跑构建并验证对应入口。
-- 若改动了 antd 组件代码，运行离线分级门禁脚本（增量检查当前改动，或指定路径）：
-  ```bash
-  bun run antd:lint:changed
-  # 或针对指定路径：
-  bun run antd:lint -- <changed-path>
-  ```
+按[任务矩阵](../../../.github/ai-task-matrix.md)验证。复杂流程覆盖加载、空数据、失败重试和成功反馈。路由变动检查菜单进入、直接访问及无权限场景，可定向运行 `bunx --no-install vitest run src/routes`。

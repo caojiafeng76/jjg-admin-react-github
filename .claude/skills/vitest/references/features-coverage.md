@@ -58,9 +58,7 @@ defineConfig({
 
 ### V8 (Default)
 
-```bash
-npm i -D @vitest/coverage-v8
-```
+JJG pins the V8 provider alongside Vitest. Run `bun run test:coverage` with the [repository configuration](../../../../vitest.config.ts).
 
 - Faster, no pre-instrumentation
 - Uses V8's native coverage
@@ -69,9 +67,7 @@ npm i -D @vitest/coverage-v8
 
 ### Istanbul
 
-```bash
-npm i -D @vitest/coverage-istanbul
-```
+Alternative provider for comparison. JJG uses V8.
 
 - Pre-instruments code
 - Works in any JS runtime

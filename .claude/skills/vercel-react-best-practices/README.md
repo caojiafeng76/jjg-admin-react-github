@@ -1,5 +1,7 @@
 # React Best Practices
 
+> 本目录由上游分发，下面的构建与发布步骤面向上游开发仓库。JJG 未包含这套构建工具，项目使用方式见 [SKILL.md](SKILL.md)，镜像同步见[根规则](../../../AGENTS.md)。
+
 A structured repository for creating and maintaining React Best Practices optimized for agents and LLMs.
 
 ## Structure

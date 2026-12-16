@@ -30,15 +30,9 @@ defineConfig({
 })
 ```
 
-## Installing Environment Packages
+## JJG environment
 
-```bash
-# jsdom
-npm i -D jsdom
-
-# happy-dom (faster, fewer APIs)
-npm i -D happy-dom
-```
+JJG already uses jsdom. [Global setup](../../../../src/test/setup.ts) uses `window` and installs Testing Library cleanup. Check setup compatibility before overriding the environment. Standalone Node tests use `bun run test:node`.
 
 ## Per-File Environment
 

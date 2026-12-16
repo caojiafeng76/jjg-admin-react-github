@@ -1,7 +1,7 @@
 ---
 title: Optimize RLS Policies for Performance
 impact: HIGH
-impactDescription: 5-10x faster RLS queries with proper patterns
+impactDescription: Reduce repeated work and verify with representative query plans
 tags: rls, performance, security, optimization
 ---
 
@@ -13,48 +13,46 @@ Poorly written RLS policies can cause severe performance issues. Use subqueries 
 
 ```sql
 create policy orders_policy on orders
-  using (auth.uid() = user_id);  -- auth.uid() called per row!
-
--- With 1M rows, auth.uid() is called 1M times
+  for select to authenticated using (auth.uid() = user_id);
 ```
 
 **Correct (wrap functions in SELECT):**
 
 ```sql
 create policy orders_policy on orders
-  using ((select auth.uid()) = user_id);  -- Called once, cached
-
--- 100x+ faster on large tables
+  for select to authenticated using ((select auth.uid()) = user_id);
 ```
 
-Use security definer functions for complex checks:
+An uncorrelated subquery can be evaluated once per statement. A function depending on the row's team ID still needs a row-specific result.
 
-`SECURITY DEFINER` functions run with the creator's privileges and bypass RLS on any tables they touch — which is what makes them useful for internal lookups, but also what makes them dangerous if misused. Always include an explicit `auth.uid()` check inside the function body, keep them in a non-exposed schema, and revoke `EXECUTE` from any role that shouldn't call them directly.
+`SECURITY DEFINER` uses the function owner's privileges. Check whether that role can bypass RLS on the relevant tables. Use a trusted, non-exposed schema and a fixed search path. Set privileges in the same transaction as creation. The policy role needs permission to call its helper. See [JJG access rules](../../../../.github/skills/supabase-rls-patterns/SKILL.md).
 
 ```sql
 -- Create helper function in a private schema
-create or replace function private.is_team_member(team_id bigint)
+create function private.is_team_member(p_team_id bigint)
 returns boolean
-language sql
+language sql stable
 security definer
 set search_path = ''
 as $$
   select exists (
-    select 1 from public.team_members
+    select 1 from public.team_members as m
     -- always check the calling user's identity inside the function
-    where team_id = $1 and user_id = (select auth.uid())
+    where m.team_id = p_team_id and m.user_id = (select auth.uid())
   );
 $$;
 
--- Revoke direct execution from public roles
+-- Limit the helper to roles that need it
 revoke execute on function private.is_team_member(bigint) from PUBLIC, anon, authenticated, service_role;
+grant usage on schema private to authenticated;
+grant execute on function private.is_team_member(bigint) to authenticated;
 
--- Use in policy (indexed lookup, not per-row check)
+-- Separate example for team-scoped reads
 create policy team_orders_policy on orders
-  using ((select private.is_team_member(team_id)));
+  for select to authenticated using (private.is_team_member(team_id));
 ```
 
-Always add indexes on columns used in RLS policies:
+Check existing indexes and the query plan before adding an index.
 
 ```sql
 create index orders_user_id_idx on orders (user_id);

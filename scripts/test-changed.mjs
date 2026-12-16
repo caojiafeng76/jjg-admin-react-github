@@ -62,10 +62,13 @@ export const ENGINEERING_GUARD_EXACT_FILES = new Set([
   '.claude/DEVELOPMENT_WORKFLOW.md',
   '.github/copilot-instructions.md',
   '.github/ai-task-matrix.md',
+  'src/services/CLAUDE.md',
+  'src/ui/CLAUDE.md',
   '.github/workflows/ci.yml',
   '.github/hooks/db-destructive-guard.json',
   'eslint.config.js',
   'scripts/sync-skills.mjs',
+  'scripts/check-skills.mjs',
   'scripts/db-destructive-guard.mjs',
   'src/services/database.types.ts',
   'src/types/database.types.ts',
@@ -76,6 +79,8 @@ export const ENGINEERING_GUARD_PREFIXES = [
   '.cursor/rules/',
   '.agents/skills/',
   '.claude/skills/',
+  '.github/skills/',
+  '.opencode/ponytail/',
 ]
 
 const VITEST_TEST_FILE_RE = /\.(?:test|spec|vitest)\.[cm]?[jt]sx?$/i

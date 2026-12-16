@@ -25,26 +25,13 @@ select * from orders;  -- Returns ALL orders
 -- Enable RLS on the table
 alter table orders enable row level security;
 
--- Create policy for users to see only their orders
+-- Example only for an auth user UUID column and an approved self-read rule
 create policy orders_user_policy on orders
-  for all
-  using (user_id = current_setting('app.current_user_id')::bigint);
-
--- Force RLS even for table owners
-alter table orders force row level security;
-
--- Set user context and query
-set app.current_user_id = '123';
-select * from orders;  -- Only returns orders for user 123
-```
-
-Policy for authenticated role:
-
-```sql
-create policy orders_user_policy on orders
-  for all
+  for select
   to authenticated
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));
 ```
+
+Check the table grants and all existing policies. In JJG an employee ID can differ from the Auth user ID. Resolve the actual binding and [operation-specific permissions](../../../../.github/skills/supabase-rls-patterns/SKILL.md) before implementing a policy. Test as the intended role. Owners normally bypass RLS unless forced, and superusers or roles with `BYPASSRLS` bypass it even then. See [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html).
 
 Reference: [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)

@@ -16,12 +16,11 @@ pg_stat_statements tracks execution statistics for all queries, helping identify
 -- No way to know without pg_stat_statements
 ```
 
-**Correct (enable and query pg_stat_statements):**
+**Inspect available statistics**
+
+Check the extension, schema and permissions first. In JJG, enabling an extension requires a migration. Compare snapshots over the measurement interval and leave shared counters intact. Redact sensitive query text.
 
 ```sql
--- Enable the extension
-create extension if not exists pg_stat_statements;
-
 -- Find slowest queries by total time
 select
   calls,
@@ -38,8 +37,6 @@ from pg_stat_statements
 order by calls desc
 limit 10;
 
--- Reset statistics after optimization
-select pg_stat_statements_reset();
 ```
 
 Key metrics to monitor:

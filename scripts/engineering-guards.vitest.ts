@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
@@ -194,6 +194,22 @@ describe('P3 engineering guards', () => {
     expect(packageJson.scripts?.['antd:lint:changed']).toBe(
       'bun scripts/antd-lint.mjs --changed',
     )
+  })
+
+  it('validates skill metadata and local links in the project instructions', () => {
+    const result = spawnSync('bun', ['scripts/check-skills.mjs'], { encoding: 'utf8' })
+    expect(result.status, result.error?.message ?? result.stderr).toBe(0)
+  })
+
+  it('registers the bundled OpenCode commands and their skill directory', async () => {
+    const { default: createPlugin } = await import('../.opencode/ponytail/.opencode/plugins/ponytail.mjs')
+    const plugin = await createPlugin()
+    const config = { command: {}, skills: { paths: [] as string[] } }
+    await plugin.config(config)
+    const dir = resolve('.opencode/ponytail/skills')
+    expect(config.skills.paths).toContain(dir)
+    const skills = readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory())
+    expect(Object.keys(config.command).sort()).toEqual(skills.map(entry => entry.name).sort())
   })
 
   it('keeps mirrored AI skill directories identical to .agents/skills', () => {

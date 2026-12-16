@@ -189,6 +189,17 @@ describe('planChangedTests', () => {
     ])
   })
 
+  it.each([
+    '.github/skills/business-rules-engine/SKILL.md',
+    '.opencode/ponytail/skills/ponytail/SKILL.md',
+    '.opencode/ponytail/.opencode/command/ponytail.md',
+    '.opencode/ponytail/hooks/ponytail-instructions.js',
+    'src/services/CLAUDE.md',
+  ])('checks the engineering guards for an isolated edit to %s', (file) => {
+    const plan = planChangedTests([file], { exists: createExists(DEFAULT_GUARDS) })
+    expect(plan.staticGuardTests).toEqual(['scripts/engineering-guards.vitest.ts'])
+  })
+
   it('handles deleted source files without passing missing paths to vitest related', () => {
     const plan = planChangedTests(['src/features/old/RemovedPage.tsx'], {
       exists: createExists(DEFAULT_GUARDS),

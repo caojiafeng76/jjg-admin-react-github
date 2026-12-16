@@ -1,89 +1,14 @@
 ---
 name: graphify
-description: "Use when exploring unfamiliar codebases, before searching for code, or after editing files. Builds a structural AST index (classes, functions, imports, call graph) from 12 languages via tree-sitter. Trigger: /graphify"
+description: 使用已有 Graphify 符号索引定位陌生模块、跨文件调用和依赖。适合结构探索或显式 /graphify 请求，普通文本搜索可直接用 rg。
 allowed-tools: Bash(graphify:*)
 ---
 
-# graphify — Code Navigation Layer
+# Graphify 代码导航
 
-Structural index of the codebase. Know what exists, where, and how it connects — before you grep.
+在仓库根目录执行。检查 `graphify-out/graph.json` 和 CLI 是否可用，必要时用 `bun run ai:doctor` 查看索引时间。已有索引也可能过时。
 
-**Requires CLI:** `npm i -g graphify-ts` (uses Bun runtime).
-
-**Manual updates only.** The graph does not refresh on its own — you (or the user) run `graphify update` or `graphify build` when you want a fresh index. This avoids write conflicts in git worktrees and other multi-session setups.
-
-## First-time setup (one-time per machine)
-
-```bash
-npm i -g graphify-ts    # install CLI
-```
-
-Then, once per project:
-
-```bash
-graphify build .
-```
-
-After that, refresh manually whenever the index drifts from the code (see `graphify update` below).
-
-## Commands
-
-### `/graphify build` — Build index (first time, or full rebuild)
-
-```bash
-graphify build .
-```
-
-Scans all source files, extracts AST structure, saves to `graphify-out/graph.json`.
-
-Report: "Indexed {files} files, {nodes} symbols, {edges} relationships"
-
-### `/graphify query <name>` — Search for symbols
-
-```bash
-graphify query graphify-out/graph.json <name>
-```
-
-Case-insensitive search. Returns matching symbols with file locations.
-
-### `/graphify update <files...>` — Incremental update after edits
-
-```bash
-graphify update graphify-out/graph.json <file1> [file2...]
-```
-
-Re-extract only the specified files. Run this after editing code if you plan to query the graph again in the same session.
-
-### `/graphify auto-update` — Bulk update from git diff
-
-```bash
-graphify auto-update [dir]
-```
-
-Computes changed code files via `git diff` + untracked files, then calls `updateIndex`. Silent when there's nothing to do. Convenient for refreshing after a batch of edits without naming each file.
-
-## When to Use
-
-**Before searching code:** If `graphify-out/graph.json` exists, query it before Glob or Grep. The graph tells you which files contain which symbols. This is the main value — replace blind keyword search with structured lookup.
-
-**After editing:** If you'll query the graph again in the same session, run `graphify update <edited-files>` (or `graphify auto-update` for a bulk refresh). Otherwise leave it — the next `graphify build` or update will catch up.
-
-**Exploring unfamiliar code:** Run `/graphify query <concept>` to find entry points without guessing filenames.
-
-## Supported Languages
-
-Python, JavaScript, TypeScript (JSX/TSX), Go, Rust, Java, C, C++, Ruby, C#, Kotlin, Scala, PHP
-
-## Graph Output
-
-Saved as `graphify-out/graph.json`:
-
-```json
-{
-  "nodes": [{ "id": "main::app", "label": "App", "sourceFile": "main.py", "sourceLocation": "main.py:5" }],
-  "edges": [{ "source": "file::main", "target": "main::app", "relation": "contains", "confidence": "EXTRACTED" }],
-  "metadata": { "files": 10, "nodes": 45, "edges": 62 }
-}
-```
-
-Edge relations: `contains`, `method`, `imports`, `imports_from`, `calls` (INFERRED), `inherits`
+- 查询符号用 `graphify query graphify-out/graph.json useMutationWithInvalidation`，替换末尾的符号名。调用边可能来自推断，须回到源码和调用方确认。
+- 查文案、SQL、路径、最新改动或索引无结果时，直接用 `rg`、文件搜索或语言服务。CLI 缺失无需全局安装。
+- 只读任务不写索引。需要更新时，`bun run graphify:update` 根据 Git 差异增量更新，或用 `graphify update graphify-out/graph.json <files...>` 指定文件。索引缺失或已落后多个提交时，按需用 `bun run graphify:build` 全量重建。
+- 索引属于本地生成物。避免多会话同时重建，不把刷新索引作为搜索、改动或交付的前置条件。

@@ -38,17 +38,10 @@ grant select, insert, update on public.orders to app_writer;
 grant usage on sequence orders_id_seq to app_writer;
 -- No DELETE permission
 
--- Login role inherits from these
-create role app_user login password 'xxx';
-grant app_writer to app_user;
 ```
 
-Revoke public defaults:
+These are illustrative roles. For JJG check the existing Supabase role grants, policies, public endpoints and function callers. Limit changes to the intended objects and use a reviewed migration. A schema-wide revoke can break unrelated features.
 
-```sql
--- Revoke default public access
-revoke all on schema public from public;
-revoke all on all tables in schema public from public;
-```
+See [JJG RLS and RPC checks](../../../../.github/skills/supabase-rls-patterns/SKILL.md).
 
 Reference: [Roles and Privileges](https://supabase.com/blog/postgres-roles-and-privileges)

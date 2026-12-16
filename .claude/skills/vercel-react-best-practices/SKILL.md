@@ -1,6 +1,6 @@
 ---
 name: vercel-react-best-practices
-description: React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React/Next.js code to ensure optimal performance patterns. Triggers on tasks involving React components, Next.js pages, data fetching, bundle optimization, or performance improvements.
+description: 优化 JJG 的 React 渲染、请求并行、懒加载和包体，或评审有性能风险的改动。按现有 Vite、React Router 和 TanStack Query 架构选择适用规则。
 license: MIT
 metadata:
   author: vercel
@@ -9,16 +9,11 @@ metadata:
 
 # Vercel React Best Practices
 
-Comprehensive performance optimization guide for React and Next.js applications, maintained by Vercel. Contains 70 rules across 8 categories, prioritized by impact to guide automated refactoring and code generation.
+## JJG 项目适用范围
 
-## When to Apply
-
-Reference these guidelines when:
-- Writing new React components or Next.js pages
-- Implementing data fetching (client or server-side)
-- Reviewing code for performance issues
-- Refactoring existing React/Next.js code
-- Optimizing bundle size or load times
+- 先定位耗时路径和受影响入口，再按下表前缀查 `rules/` 中对应文件。以下为上游索引，Next.js、RSC、SSR 与 Server Actions 条目只适用于对应技术栈。
+- 路由分包参考 [lazyPages.ts](../../../src/routes/lazyPages.ts) 和 [Vite 配置](../../../vite.config.ts)，使用现有动态导入和 Suspense。数据请求沿用 [TanStack Query](../tanstack-query/SKILL.md) 和服务层，避免将示例中的 SWR、Next.js 或其他依赖引入本项目。
+- 保留组件渲染纯净、错误处理、中文反馈及权限约束。以相同数据和环境核对优化前后结果，按[任务矩阵](../../../.github/ai-task-matrix.md)验证。
 
 ## Rule Categories by Priority
 
@@ -48,7 +43,7 @@ Reference these guidelines when:
 
 - `bundle-barrel-imports` - Import directly, avoid barrel files
 - `bundle-analyzable-paths` - Prefer statically analyzable import and file-system paths to avoid broad bundles and traces
-- `bundle-dynamic-imports` - Use next/dynamic for heavy components
+- `bundle-dynamic-imports` - Lazy-load heavy components using the project router or React.lazy
 - `bundle-defer-third-party` - Load analytics/logging after hydration
 - `bundle-conditional` - Load modules only when feature is activated
 - `bundle-preload` - Preload on hover/focus for perceived speed
@@ -68,7 +63,7 @@ Reference these guidelines when:
 
 ### 4. Client-Side Data Fetching (MEDIUM-HIGH)
 
-- `client-swr-dedup` - Use SWR for automatic request deduplication
+- `client-swr-dedup` - Reuse the existing query cache and key factory for deduplication
 - `client-event-listeners` - Deduplicate global event listeners
 - `client-passive-event-listeners` - Use passive listeners for scroll
 - `client-localstorage-schema` - Version and minimize localStorage data
@@ -146,4 +141,4 @@ Each rule file contains:
 
 ## Full Compiled Document
 
-For the complete guide with all rules expanded: `AGENTS.md`
+查阅[上游规则汇编](AGENTS.md)时按上述适用范围筛选。
