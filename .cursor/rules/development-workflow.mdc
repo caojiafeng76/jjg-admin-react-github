@@ -3,6 +3,4 @@ description: JJG Admin React 的通用开发规则入口
 alwaysApply: true
 ---
 
-开始仓库任务前先打开 @AGENTS.md，遵循其中的任务流程、验证矩阵和数据库保护规则。
-
-改动前检查工作区和调用链。提交验证结果时说明根目录 `CHANGELOG.MD` 的记录，以及面向业务用户的变化是否已同步到首页日志。
+遵循 @AGENTS.md 的只读、授权、部署和交付规则，按任务矩阵选择相关检查。

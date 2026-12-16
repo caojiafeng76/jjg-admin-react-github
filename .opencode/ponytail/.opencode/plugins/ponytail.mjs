@@ -23,27 +23,27 @@ const { getPonytailInstructions } = require('../../hooks/ponytail-instructions')
 const { getDefaultMode, normalizePersistedMode } = require('../../hooks/ponytail-config');
 const { parseCommandFile } = require('./ponytail-frontmatter.cjs');
 
-// OpenCode has no flag-file convention of its own; keep mode beside its config.
-const statePath = path.join(
-  process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
-  'opencode',
-  '.ponytail-active',
-);
-
-function readMode() {
+// Keep slash commands available without appending instructions to ordinary chats.
+function readMode(statePath) {
   try {
-    return normalizePersistedMode(fs.readFileSync(statePath, 'utf8').trim()) || getDefaultMode();
-  } catch (e) {
-    return getDefaultMode();
-  }
+    const saved = normalizePersistedMode(fs.readFileSync(statePath, 'utf8'));
+    if (saved) return saved;
+  } catch {}
+  return getDefaultMode('off');
 }
 
-function writeMode(mode) {
+function writeMode(statePath, mode) {
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
   fs.writeFileSync(statePath, mode);
 }
 
 export default async ({ client } = {}) => {
+  const statePath = path.join(
+    process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
+    'opencode',
+    '.ponytail-active',
+  );
+
   const log = (level, message) => {
     try { client && client.app && client.app.log({ body: { service: 'ponytail', level, message } }); } catch (e) {}
   };
@@ -72,7 +72,7 @@ export default async ({ client } = {}) => {
 
     // Append the ruleset to the system prompt every turn.
     'experimental.chat.system.transform': async (_input, output) => {
-      const mode = readMode();
+      const mode = readMode(statePath);
       if (mode === 'off') return;
       const instructions = getPonytailInstructions(mode);
       if (output.system.length > 0) {
@@ -92,7 +92,7 @@ export default async ({ client } = {}) => {
       const args = String(input.arguments || '').trim();
       const mode = args ? normalizePersistedMode(args) : getDefaultMode();
       if (!mode) return;
-      writeMode(mode);
+      writeMode(statePath, mode);
       log('info', 'ponytail ' + mode);
     },
   };

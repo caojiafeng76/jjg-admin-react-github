@@ -190,6 +190,12 @@ describe('planChangedTests', () => {
   })
 
   it.each([
+    '.codex/config.toml',
+    '.mcp.json',
+    '.claude/settings.local.json',
+    'opencode.jsonc',
+    'docs/MCP最小接入方案.md',
+    'docs/ai-notes/README.md',
     '.github/skills/business-rules-engine/SKILL.md',
     '.opencode/ponytail/skills/ponytail/SKILL.md',
     '.opencode/ponytail/.opencode/command/ponytail.md',

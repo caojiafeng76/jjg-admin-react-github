@@ -1,0 +1,9 @@
+# 仅作用于受信任的本仓库。保留浏览器、表格和 PDF 工具，沿用个人模型与记忆偏好。
+[plugins."documents@openai-primary-runtime"]
+enabled = false
+
+[plugins."presentations@openai-primary-runtime"]
+enabled = false
+
+[plugins."template-creator@openai-primary-runtime"]
+enabled = false

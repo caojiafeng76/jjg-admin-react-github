@@ -4,8 +4,8 @@
 
 ## 技术栈
 
-- React 19.2
-- TypeScript 6.0
+- React 19
+- TypeScript 7 原生编译器和 6 兼容包，脚本版本用 `bun run tsc --version` 确认
 - Vite 8
 - Ant Design 6
 - Tailwind CSS 4
@@ -18,35 +18,27 @@
 ```bash
 bun dev
 bun run build
+bun run check:changed
 bun run typecheck
 bun run test
 bun run test:watch
 bun run test:coverage
 bun preview
-bun lint
-bun lint:fix
-bun format
+bun run lint:changed
+bun run lint
 bun run ai:doctor
 bun run graphify:build
 bun run graphify:update
-bun run db:doctor
-bun run db:push
-bun run db:push:dry-run
-bun run db:query -- --file docs/sql-drafts/example.sql
-bun run db:types
 ```
 
-说明：
+使用 Bun 安装和运行项目。
 
-- 项目使用 bun 作为包管理器
-- 已配置 Vitest + Testing Library + jsdom，日常验证默认先跑 `bun run test`
-- 运行测试请使用 `bun run test`，不要用 Bun 内置的 `bun test` 代替
-- 按[任务矩阵](.github/ai-task-matrix.md)执行测试、类型检查、构建和用户流程验证
+- 按[任务矩阵](.github/ai-task-matrix.md)验证。前端基础检查用 `bun run check:changed`，全量测试用 `bun run test`（Node 和 Vitest），`bun test` 会启动 Bun 自带测试器。
 - `bun run typecheck` 只做 TypeScript 项目级类型检查（`tsc -b`），比完整 `bun run build` 快，适合作为改动后的快速校验
 - 向 `main` 推送或提交 PR 后，CI 会检查根更新日志，并运行 lint、typecheck、test、build 等验证
-- `bun run ai:doctor` 用于检查 AI 工具链、MCP 配置、环境变量 和 Graphify 索引状态
+- `bun run ai:doctor` 用于检查 AI 工具链、MCP 配置、环境变量和 Graphify 索引状态
 
-Supabase 数据库命令补充：
+### Supabase 数据库命令
 
 - `bun run db:push`: 默认通过已绑定项目的 Session Pooler 运行标准 CLI migration
 - `bun run db:push:dry-run`: 预演待执行 migration
@@ -56,7 +48,7 @@ Supabase 数据库命令补充：
 - `bun run db:doctor`: 检查 CLI、登录、query 链路、push 链路分别是否正常
 - `bun run db:types`: 执行 schema 变更后，从 linked 项目重新生成 `src/services/database.types.ts`
 
-说明：本仓库已确认 `supabase start/status` 的本地容器模式依赖 Docker Desktop；如果 Docker 未运行，不影响远程 CLI 继续执行数据库脚本。`db:push` 使用本机 `SUPABASE_ACCESS_TOKEN` 获取临时登录角色，并将密码仅放入子进程 `PGPASSWORD`，避免代理 Fake-IP 造成的直连误判。`db:doctor` 验证同一入口；显式 `SUPABASE_DB_URL` / `--db-url` / `--local` 仍保留原目标。迁移版本不一致会失败，不会自动改写远程历史或切换 API 裸执行。详见 [docs/Supabase数据库脚本执行说明.md](docs/Supabase数据库脚本执行说明.md)。
+`supabase start/status` 的本地容器模式依赖 Docker Desktop。Docker 未运行时仍可走获准的远程 CLI。`db:push` 使用本机 `SUPABASE_ACCESS_TOKEN` 获取临时登录角色，并将密码仅放入子进程 `PGPASSWORD`，避免代理 Fake-IP 造成的直连误判。`db:doctor` 验证同一入口。显式 `SUPABASE_DB_URL` / `--db-url` / `--local` 仍保留原目标。迁移版本不一致会失败，不会自动改写远程历史或切换 API 裸执行。详见 [docs/Supabase数据库脚本执行说明.md](docs/Supabase数据库脚本执行说明.md)。
 
 ## 目录结构
 
@@ -92,145 +84,24 @@ src/
 
 ## AI 开发规则
 
-[AGENTS.md](AGENTS.md) 是 Codex、OpenCode、Claude Code、Gemini CLI、Copilot 和 Cursor 代码代理会话共用的项目规则。[任务矩阵](.github/ai-task-matrix.md)记录各类任务的最低验证。
+Codex、OpenCode、Claude Code、Gemini CLI、Copilot 和 Cursor 共用 [AGENTS.md](AGENTS.md)。按[任务矩阵](.github/ai-task-matrix.md)选择对应的技能和验证。局部文字修改追踪文案来源和显示，跨模块字段再检查服务、缓存、表单、列表和导出。
 
-`.github/prompts/` 中的模板供 VS Code Local 会话使用。Copilot 会话按任务矩阵加载对应 skill。
+- [Codex 项目配置](.codex/config.toml)仅在受信任的项目中生效。文档、演示和模板创作插件默认停用，其他插件、模型与记忆沿用个人设置。项目约束保存在仓库，不依赖个人记忆。
+- [MCP 与插件](docs/MCP最小接入方案.md)说明 Context7、Chrome DevTools 和 Ponytail 的启用方式。数据库统一使用[仓库 CLI](docs/Supabase数据库脚本执行说明.md)。
+- [历史笔记](docs/ai-notes/README.md)和 `openspec/` 用于追溯原始需求。实际行为以代码、测试和当前授权环境为准。
+- 本地用 `bun run changelog:check --base HEAD~1 --head HEAD` 检查已提交范围。CI 对推送和 PR 检查根日志。
 
-本地检查已提交范围的日志，例如 `bun run changelog:check --base HEAD~1 --head HEAD`。PR 比较共同祖先与 PR head，推送比较前后提交，检查失败会令 CI 标红。
+### Copilot 项目级 Prompt
 
-## MCP 配置
+VS Code Local 会话可以直接描述任务，也可以使用下列模板。
 
-项目级 Context7 和 Chrome DevTools 配置位于 [.mcp.json](.mcp.json) 和 [opencode.jsonc](opencode.jsonc)。Codex 的模型和 MCP 工具由使用者自行配置。数据库统一走仓库 CLI，本机 `SUPABASE_ACCESS_TOKEN` 由 CLI 使用。修改 MCP 配置后通过新会话刷新工具列表。
-
-历史业务规格保留在 `openspec/`，历史工具笔记保留在 `docs/ai-notes/`。当前任务规则见 [AGENTS.md](AGENTS.md)。
-
-## Skill 使用约定
-
-根据任务类型选择相关 skill，复用项目已有实现和约定。
-
-优先使用的 skill 如下：
-
-- `tanstack-query`
-  适用于列表查询、详情查询、Mutation、缓存失效、乐观更新、列表与详情联动。
-- [.github/skills/supabase-rls-patterns/SKILL.md](.github/skills/supabase-rls-patterns/SKILL.md)
-  适用于 RLS、员工数据隔离、角色权限、Auth 绑定。
-- [.github/skills/supabase-bulk-operations/SKILL.md](.github/skills/supabase-bulk-operations/SKILL.md)
-  适用于 Excel 导入、批量 upsert、历史数据修复、幂等导入。
-- [.github/skills/business-rules-engine/SKILL.md](.github/skills/business-rules-engine/SKILL.md)
-  适用于状态流转、领域规则、工时/成本/数量计算、编辑约束。
-- [.github/skills/mobile-responsive-patterns/SKILL.md](.github/skills/mobile-responsive-patterns/SKILL.md)
-  适用于员工手机端、H5 页面、扫码流程、响应式改造、触屏交互。
-
-推荐顺序：选择相关 skill → 搜索并阅读代码 → 按需计划 → 实施、验证和汇报。
-
-## 在 VS Code 中使用项目 Prompt
-
-直接描述任务，或使用下列入口；AI 会先读取相关代码与文档，再按任务风险安排实施和验证。
-
-## Copilot 项目级 Prompt
-
-除了默认规则外，仓库还提供了几个可直接在 VS Code Copilot Chat 使用的项目级 slash prompt，用来约束不同类型任务的执行流程。
-
-### 通用执行
-
-文件： [.github/prompts/task-exec.prompt.md](.github/prompts/task-exec.prompt.md)
-
-适用场景：
-
-- 通用开发任务
-- 重构
-- 排查问题
-- 需要 AI 从头按固定工程流程推进的工作
-
-示例：
-
-```text
-/task-exec 给生产工单列表增加按车间筛选
-```
-
-### 缺陷修复
-
-文件： [.github/prompts/bugfix.prompt.md](.github/prompts/bugfix.prompt.md)
-
-适用场景：
-
-- 页面报错
-- 行为不符合预期
-- 回归问题
-- 线上问题排查
-
-示例：
-
-```text
-/bugfix 修复订单详情页切换分页后数据错乱
-```
-
-### 代码评审
-
-文件： [.github/prompts/review.prompt.md](.github/prompts/review.prompt.md)
-
-适用场景：
-
-- 审查某次改动风险
-- 查缺陷、回归、测试缺口
-- review 某个模块或 PR 范围
-
-示例：
-
-```text
-/review 检查最近对员工权限模块的改动风险
-```
-
-### 数据库变更
-
-文件： [.github/prompts/db-change.prompt.md](.github/prompts/db-change.prompt.md)
-
-适用场景：
-
-- Supabase / Postgres 迁移
-- RLS 策略调整
-- SQL 草案
-- 数据修复评估
-- 查询优化
-
-示例：
-
-```text
-/db-change 为员工手机端相关表补充 RLS 策略
-```
-
-这个入口会额外约束：
-
-- 先评估影响范围
-- 主动使用 `.github/skills/supabase-rls-patterns/` 或 `.github/skills/supabase-bulk-operations/` 对齐数据库场景
-- 优先用迁移文件表达 DDL 变更
-- 默认不手改 `database.types.ts`
-- 明确说明风险、兼容性和回滚方案
-
-### 新功能开发
-
-文件： [.github/prompts/feature-impl.prompt.md](.github/prompts/feature-impl.prompt.md)
-
-适用场景：
-
-- 新增页面
-- 新增业务模块
-- 新交互或新流程
-- 接口接入与功能扩展
-
-示例：
-
-```text
-/feature-impl 新增员工手机端工单详情页
-```
-
-这个入口会额外要求：
-
-- 先看现有模块和相似实现
-- 主动使用 `tanstack-query`、`.github/skills/business-rules-engine/`、`.github/skills/mobile-responsive-patterns/` 中与任务匹配的 skill
-- 优先复用现有 feature 结构与 Query / Mutation 模式
-- 明确涉及文件、切入点和数据边界
-- 做最小必要验证并说明剩余限制
+| 入口 | 示例 |
+| --- | --- |
+| [/task-exec](.github/prompts/task-exec.prompt.md) | 给生产工单列表增加按车间筛选 |
+| [/bugfix](.github/prompts/bugfix.prompt.md) | 修复订单详情页切换分页后数据错乱 |
+| [/review](.github/prompts/review.prompt.md) | 只读检查员工权限改动的风险 |
+| [/db-change](.github/prompts/db-change.prompt.md) | 为员工手机端拟定 RLS 迁移方案 |
+| [/feature-impl](.github/prompts/feature-impl.prompt.md) | 新增员工手机端工单详情页 |
 
 ## 环境配置
 
@@ -238,7 +109,7 @@ src/
 
 ### 配置步骤
 
-1. 复制 `.env.example` 并重命名为 `.env`：
+1. 复制 [`.env.example`](.env.example) 并重命名为 `.env`：
 
    ```bash
    cp .env.example .env
@@ -254,7 +125,7 @@ src/
 
    > `SUPABASE_DB_URL` 可选：仅供 Supabase CLI 使用。如果 `bun run db:push` 的 linked 直连失败（如 WARP/代理环境 TLS 拦截），配置该回退值即可；只读查询可使用 `bun run db:query -- --file <sql-file>`。
 
-3. 启动开发服务器验证：`bun dev`；数据库 CLI 链路验证：`bun run db:doctor`。
+3. 用 `bun dev` 启动开发服务器。仅需核实获准数据库的连接时运行 `bun run db:doctor`。
 
 ### 安全注意事项
 
@@ -264,28 +135,3 @@ src/
 > - **切勿**在代码中硬编码敏感信息
 > - 使用 `anon` 密钥而非 `service_role` 密钥
 > - 确保 `.gitignore` 包含 `.env`
-
-## 使用建议
-
-- 不确定用哪一个时，优先使用 `/task-exec`
-- 明确是 bug 时，用 `/bugfix`
-- 明确是评审时，用 `/review`
-- 涉及 Supabase、迁移、RLS、SQL 时，用 `/db-change`
-- 明确是在做新功能时，用 `/feature-impl`
-
-如果任务本身很小，直接自然语言提问也可以；这些 prompt 的价值主要在于让 Copilot 在复杂任务上更稳定地遵循统一流程。
-
-## 相关文件
-
-- [AGENTS.md](AGENTS.md)
-- [.github/prompts/task-exec.prompt.md](.github/prompts/task-exec.prompt.md)
-- [.github/prompts/bugfix.prompt.md](.github/prompts/bugfix.prompt.md)
-- [.github/prompts/review.prompt.md](.github/prompts/review.prompt.md)
-- [.github/prompts/db-change.prompt.md](.github/prompts/db-change.prompt.md)
-- [.github/prompts/feature-impl.prompt.md](.github/prompts/feature-impl.prompt.md)
-- [.github/skills/supabase-rls-patterns/SKILL.md](.github/skills/supabase-rls-patterns/SKILL.md)
-- [.github/skills/supabase-bulk-operations/SKILL.md](.github/skills/supabase-bulk-operations/SKILL.md)
-- [.github/skills/business-rules-engine/SKILL.md](.github/skills/business-rules-engine/SKILL.md)
-- [.github/skills/mobile-responsive-patterns/SKILL.md](.github/skills/mobile-responsive-patterns/SKILL.md)
-- [AGENTS.md](AGENTS.md)
-- [.env.example](.env.example)

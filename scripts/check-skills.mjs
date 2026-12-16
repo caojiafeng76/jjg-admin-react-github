@@ -1,13 +1,31 @@
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { markdown, YAML } from 'bun'
+import { JSONC, markdown, TOML, YAML } from 'bun'
 import { SKILLS_SOURCE_DIR } from './sync-skills.mjs'
 
 // Claude 镜像的逐文件一致性由工程守卫另行检查。
 const roots = [SKILLS_SOURCE_DIR, '.github/skills', '.opencode/ponytail/skills']
-const documents = ['AGENTS.md', '.github/ai-task-matrix.md', 'src/services/CLAUDE.md', 'src/ui/CLAUDE.md']
+const documents = [
+  'AGENTS.md',
+  'README.md',
+  '.github/ai-task-matrix.md',
+  '.github/copilot-instructions.md',
+  '.claude/DEVELOPMENT_WORKFLOW.md',
+  'docs/MCP最小接入方案.md',
+  'docs/ai-notes/README.md',
+  'src/services/CLAUDE.md',
+  'src/ui/CLAUDE.md',
+]
 let skillCount = 0
+
+// 只解析仓库配置，不启动服务器或读取用户的授权信息。
+TOML.parse(readFileSync('.codex/config.toml', 'utf8'))
+JSONC.parse(readFileSync('opencode.jsonc', 'utf8'))
+const { mcpServers } = JSON.parse(readFileSync('.mcp.json', 'utf8'))
+const claude = JSON.parse(readFileSync('.claude/settings.local.json', 'utf8'))
+for (const name of claude.enabledMcpjsonServers ?? [])
+  assert.ok(Object.hasOwn(mcpServers, name), `Claude 预先批准了未注册的 MCP 服务 ${name}`)
 
 for (const root of roots) {
   for (const entry of readdirSync(root, { withFileTypes: true })) {

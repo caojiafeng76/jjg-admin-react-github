@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   diffSkillDirs,
@@ -196,9 +197,38 @@ describe('P3 engineering guards', () => {
     )
   })
 
-  it('validates skill metadata and local links in the project instructions', () => {
+  it('validates project tool settings, skill metadata and instruction links', () => {
     const result = spawnSync('bun', ['scripts/check-skills.mjs'], { encoding: 'utf8' })
     expect(result.status, result.error?.message ?? result.stderr).toBe(0)
+  })
+
+  it('keeps Ponytail opt-in and respects saved choices over configured defaults', async () => {
+    const home = mkdtempSync(resolve(tmpdir(), 'jjg-opencode-'))
+    vi.stubEnv('XDG_CONFIG_HOME', home)
+    vi.stubEnv('PONYTAIL_DEFAULT_MODE', undefined)
+    try {
+      const { default: createPlugin } = await import('../.opencode/ponytail/.opencode/plugins/ponytail.mjs')
+      const plugin = await createPlugin()
+      async function systemPrompt() {
+        const output = { system: ['project'] }
+        await plugin['experimental.chat.system.transform']({}, output)
+        return output.system[0]
+      }
+      expect(await systemPrompt()).toBe('project')
+      vi.stubEnv('PONYTAIL_DEFAULT_MODE', 'lite')
+      expect(await systemPrompt()).toContain('level: lite')
+
+      const command = plugin['command.execute.before']
+      await command({ command: 'ponytail', arguments: 'off' })
+      expect(await systemPrompt()).toBe('project')
+      vi.stubEnv('PONYTAIL_DEFAULT_MODE', undefined)
+      await command({ command: 'ponytail', arguments: '' })
+      expect(await systemPrompt()).toContain('level: full')
+    }
+    finally {
+      vi.unstubAllEnvs()
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 
   it('registers the bundled OpenCode commands and their skill directory', async () => {

@@ -7,7 +7,7 @@
 //      - $XDG_CONFIG_HOME/ponytail/config.json (any platform, if set)
 //      - ~/.config/ponytail/config.json (macOS / Linux fallback)
 //      - %APPDATA%\ponytail\config.json (Windows fallback)
-//   3. 'full'
+//   3. caller fallback ('full' for explicit activation, 'off' for idle OpenCode)
 
 const fs = require('fs');
 const path = require('path');
@@ -73,7 +73,7 @@ function getClaudeDir() {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 }
 
-function getDefaultMode() {
+function getDefaultMode(fallback = DEFAULT_MODE) {
   // 1. Environment variable (highest priority)
   const envMode = process.env.PONYTAIL_DEFAULT_MODE;
   // ponytail: a default must be a runtime level (off/lite/full/ultra); review is
@@ -96,7 +96,7 @@ function getDefaultMode() {
   }
 
   // 3. Default
-  return DEFAULT_MODE;
+  return fallback;
 }
 
 // Silence the pi "Ponytail loaded" startup toast while keeping ponytail active.

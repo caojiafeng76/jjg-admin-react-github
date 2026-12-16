@@ -18,4 +18,4 @@ description: 解释仓库随附的 OpenCode Ponytail 六个命令、强度和配
 
 OpenCode 先读 `$XDG_CONFIG_HOME/opencode/.ponytail-active`，未设置 XDG 目录时基于 `~/.config`。有效模式会跨会话保存。切换后从下一条消息起观察效果。用 `/ponytail off` 明确关闭，用 `/ponytail full` 恢复标准强度。
 
-没有有效保存值或执行不带参数的 `/ponytail` 时，依次取环境变量 `PONYTAIL_DEFAULT_MODE`、配置文件的 `defaultMode`、内置默认值 `full`。配置文件位于 `$XDG_CONFIG_HOME/ponytail/config.json`，无 XDG 设置时 Windows 默认使用 `%APPDATA%\ponytail\config.json`，其他系统使用 `~/.config/ponytail/config.json`。
+没有有效保存值时依次取环境变量 `PONYTAIL_DEFAULT_MODE`、配置文件的 `defaultMode`。两者均未指定有效值时，普通对话默认不注入，显式执行不带参数的 `/ponytail` 则开启 `full`。配置文件位于 `$XDG_CONFIG_HOME/ponytail/config.json`，无 XDG 设置时 Windows 默认使用 `%APPDATA%\ponytail\config.json`，其他系统使用 `~/.config/ponytail/config.json`。
