@@ -1,6 +1,7 @@
 import type { OrderStatusDashboardItem } from '@/services/apiOrderStatusDashboard'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { App } from 'antd'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +9,8 @@ import { createDashboardOrder, createScreenshotDashboardOrders, DASHBOARD_JOB_CO
 import OrderStatusDashboard from './index'
 
 const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  canStockIn: false,
   exportExcel: vi.fn(),
   refetch: vi.fn(async () => undefined),
   role: 'admin',
@@ -18,7 +21,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/utils/orderStatusDashboardExcel', () => ({ exportOrderStatusDashboardToExcel: mocks.exportExcel }))
 vi.mock('@/contexts/useAuth', () => ({ useAuth: () => ({ role: mocks.role }) }))
-vi.mock('@/hooks/usePermission', () => ({ usePermission: () => mocks.canManageStatus }))
+vi.mock('@/services/supabase', () => ({ default: { rpc: mocks.rpc } }))
+vi.mock('@/hooks/useViewerOperationGuard', () => ({
+  useViewerOperationGuard: () => ({ viewerDenied: false }),
+}))
+vi.mock('@/hooks/usePermission', () => ({
+  usePermission: (key: string) => key === 'page:workshop-misc-materials-stock-in' ? mocks.canStockIn : mocks.canManageStatus,
+}))
 vi.mock('@/features/workshop/OrderList/useWorkshopOrders', () => ({
   useBatchUpdateWorkshopOrderStatuses: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useWorkshopOrderModels: () => ({ data: ['105-268'] }),
@@ -41,13 +50,102 @@ function renderPage(page = 1) {
   const router = createMemoryRouter([
     { path: '/production-scheduling', element: <App><OrderStatusDashboard /></App> },
   ], { initialEntries: [`/production-scheduling?page=${page}&pageSize=20`] })
+  const client = new QueryClient()
   const view = render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return { ...view, router }
+  return { ...view, router, client }
 }
+
+describe('订单现状转库存料', () => {
+  beforeEach(() => {
+    mocks.rpc.mockReset()
+    mocks.role = 'warehouse_admin'
+    mocks.canManageStatus = false
+    mocks.canStockIn = true
+    mocks.isPlaceholderData = false
+    mocks.pages = {
+      1: [createDashboardOrder({ inventoryQuantity: 17, convertedQuantity: 3, status: '已结案' })],
+    }
+  })
+
+  it('确认时按已选项目整行转入，重复点击只打开一次，刷新来源和目标库存', async () => {
+    mocks.rpc.mockResolvedValue({ data: 'stock-in-id', error: null })
+    const { client } = renderPage()
+    const invalidation = vi.spyOn(client, 'invalidateQueries')
+    const convert = screen.getByRole('button', { name: '转为库存料' })
+    fireEvent.click(convert)
+    fireEvent.click(convert)
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('P-1')
+    expect(dialog).toHaveTextContent('17 支')
+    expect(dialog).toHaveTextContent('250（成品）')
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByText('确认转入'))
+    await waitFor(() => expect(invalidation).toHaveBeenCalledTimes(6))
+    expect(mocks.rpc).toHaveBeenCalledOnce()
+    expect(mocks.rpc).toHaveBeenCalledWith('convert_workshop_order_stock', {
+      p_order_id: 'order-1',
+      p_expected: {
+        projectNo: 'P-1',
+        model: '105-268',
+        customerModel: mocks.pages[1][0].customer_model,
+        lengthMm: 250,
+        quantity: 17,
+        converted: 3,
+      },
+    })
+    expect(invalidation.mock.calls.map(([args]) => args?.queryKey?.[0])).toEqual(expect.arrayContaining([
+      'order-status-dashboard',
+      'workshop-misc-materials-data',
+      'workshop-misc-materials-categories',
+      'workshop-misc-materials-stock-in',
+      'workshop-misc-materials-inventory',
+      'workshop-misc-materials-monthly-report',
+    ]))
+    expect(await screen.findByText(/项目 P-1 的成品入库记录（17 支）创建成功/)).toBeTruthy()
+  })
+
+  it('生产中未达到结案条件也可转入，取消不提交', async () => {
+    const user = userEvent.setup()
+    mocks.pages[1][0].status = '生产中'
+    renderPage()
+    await user.click(screen.getByRole('button', { name: '转为库存料' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /取.*消/ }))
+    // jsdom 不会自动触发离场过渡事件。
+    await waitFor(() => {
+      fireEvent.transitionEnd(dialog)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it('库存已变化时不重试，提示核对并重新取得项目库存', async () => {
+    mocks.rpc.mockResolvedValue({ error: { code: 'P0001', message: '项目库存已变化' } })
+    const { client } = renderPage()
+    const invalidation = vi.spyOn(client, 'invalidateQueries')
+    fireEvent.click(screen.getByRole('button', { name: '转为库存料' }))
+    fireEvent.click(await screen.findByText('确认转入'))
+    expect(await screen.findByText(/项目库存已变化/)).toBeTruthy()
+    expect(invalidation).toHaveBeenCalledExactlyOnceWith({ queryKey: ['order-status-dashboard'] })
+    expect(mocks.rpc).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['viewer', true, false],
+    ['employee', false, false],
+    ['warehouse_admin', true, true],
+  ] as const)('禁用查看员、无入库权限和翻页中操作 %s', (role, canStockIn, loading) => {
+    mocks.role = role
+    mocks.canStockIn = canStockIn
+    mocks.isPlaceholderData = loading
+    renderPage()
+    expect(screen.getByRole('button', { name: '转为库存料' })).toBeDisabled()
+  })
+})
 
 function getExportButton(): HTMLElement {
   return screen.getByText('导出当前页').closest('button')!

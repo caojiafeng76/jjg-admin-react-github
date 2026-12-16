@@ -3968,6 +3968,7 @@ export type Database = {
       workshop_misc_materials_stock_in: {
         Row: {
           category: string
+          converted_by: string | null
           created_at: string
           customer_model: string
           finished_quantity: number
@@ -3977,6 +3978,8 @@ export type Database = {
           raw_material_quantity: number
           remarks: string
           semi_finished_quantity: number
+          source_order_id: string | null
+          source_project_no: string | null
           specification: string
           total_quantity: number | null
           updated_at: string
@@ -3984,6 +3987,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          converted_by?: string | null
           created_at?: string
           customer_model?: string
           finished_quantity?: number
@@ -3993,12 +3997,15 @@ export type Database = {
           raw_material_quantity?: number
           remarks?: string
           semi_finished_quantity?: number
+          source_order_id?: string | null
+          source_project_no?: string | null
           specification?: string
           total_quantity?: never
           updated_at?: string
         }
         Update: {
           category?: string
+          converted_by?: string | null
           created_at?: string
           customer_model?: string
           finished_quantity?: number
@@ -4008,6 +4015,8 @@ export type Database = {
           raw_material_quantity?: number
           remarks?: string
           semi_finished_quantity?: number
+          source_order_id?: string | null
+          source_project_no?: string | null
           specification?: string
           total_quantity?: never
           updated_at?: string
@@ -4018,6 +4027,20 @@ export type Database = {
             columns: ["inventory_id"]
             isOneToOne: false
             referencedRelation: "workshop_misc_materials_inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workshop_misc_materials_stock_in_source_order_id_fkey"
+            columns: ["source_order_id"]
+            isOneToOne: false
+            referencedRelation: "order_status_dashboard_order_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workshop_misc_materials_stock_in_source_order_id_fkey"
+            columns: ["source_order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_orders"
             referencedColumns: ["id"]
           },
         ]
@@ -4685,6 +4708,10 @@ export type Database = {
         Args: { p_ip: string; p_scope: string }
         Returns: boolean
       }
+      convert_workshop_order_stock: {
+        Args: { p_expected: Json; p_order_id: string }
+        Returns: string
+      }
       current_employee_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_user_has_permission: { Args: { p_key: string }; Returns: boolean }
       current_user_is_viewer: {
@@ -4907,6 +4934,20 @@ export type Database = {
         Returns: Json
       }
       get_order_status_dashboard_v2: {
+        Args: {
+          p_customer?: string
+          p_material_code?: string
+          p_model_keywords?: string[]
+          p_order_date?: string
+          p_page?: number
+          p_page_size?: number
+          p_production_status?: string
+          p_project_no?: string
+          p_status?: string
+        }
+        Returns: Json
+      }
+      get_order_status_dashboard_with_stock: {
         Args: {
           p_customer?: string
           p_material_code?: string

@@ -107,6 +107,12 @@ describe('renderInventoryQuantityCell', () => {
     )
   })
 
+  it('shows stock conversions and uses the project net when transfer details are restricted', () => {
+    const row = { ...makeInventoryRecord(0), convertedQuantity: 25 }
+    expect(getInventoryBreakdownText(row)).toBe('精切 100 + 自动切 50 - 报废 5 - 转移 120 - 已转库存料 25')
+    expect(getInventoryBreakdownText({ ...row, netTransferQuantity: 15 })).toBe('项目净转入 15 + 自动切 50 - 报废 5 - 已转库存料 25')
+  })
+
   it('renders "-" for zero inventory', () => {
     render(<>{renderInventoryQuantityCell(makeInventoryRecord(0))}</>)
     expect(screen.getByText('-')).toBeTruthy()

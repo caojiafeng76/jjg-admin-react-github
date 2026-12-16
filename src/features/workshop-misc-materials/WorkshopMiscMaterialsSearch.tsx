@@ -1,4 +1,4 @@
-import type { WorkshopMiscMaterialsSearchFilters } from '@/services/workshopMiscMaterialsSearchFields'
+import type { WorkshopMiscMaterialsSearchField, WorkshopMiscMaterialsSearchFilters } from '@/services/workshopMiscMaterialsSearchFields'
 import { AutoComplete, Form, Input } from 'antd'
 import { useEffect, useMemo } from 'react'
 
@@ -8,6 +8,7 @@ import { FILTER_INPUT_WIDTH_CLASSES } from '@/ui/filterBarTokens'
 import { useWorkshopMiscMaterialsCategories } from './useWorkshopMiscMaterialsCategories'
 
 export interface WorkshopMiscMaterialsSearchProps {
+  fields?: readonly WorkshopMiscMaterialsSearchField[]
   values: WorkshopMiscMaterialsSearchFilters
   onSearch: (values: WorkshopMiscMaterialsSearchFilters) => void
   onReset: () => void
@@ -15,6 +16,7 @@ export interface WorkshopMiscMaterialsSearchProps {
 
 /** 车间杂项材料列表页筛选栏：型号、客户型号、规格、类别，条件之间为 AND */
 export default function WorkshopMiscMaterialsSearch({
+  fields = WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS,
   values,
   onSearch,
   onReset,
@@ -29,14 +31,14 @@ export default function WorkshopMiscMaterialsSearch({
 
   useEffect(() => {
     const next: WorkshopMiscMaterialsSearchFilters = {}
-    for (const field of WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS)
+    for (const field of fields)
       next[field.key] = values[field.key]
     form.setFieldsValue(next)
-  }, [form, values])
+  }, [fields, form, values])
 
   const handleFinish = (formValues: WorkshopMiscMaterialsSearchFilters) => {
     const next: WorkshopMiscMaterialsSearchFilters = {}
-    for (const field of WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS)
+    for (const field of fields)
       next[field.key] = formValues[field.key]?.trim() || undefined
     onSearch(next)
   }
@@ -53,7 +55,7 @@ export default function WorkshopMiscMaterialsSearch({
         onFinish={handleFinish}
         className="flex flex-1 flex-wrap items-center gap-2"
       >
-        {WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS.map(field => (
+        {fields.map(field => (
           <Form.Item
             key={field.key}
             name={field.key}

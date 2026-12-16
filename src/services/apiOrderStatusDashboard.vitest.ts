@@ -441,6 +441,41 @@ describe('buildPackagingProductionDetailsForDashboard', () => {
 })
 
 describe('inventory calculations', () => {
+  it('按项目扣减有效入库，新增产出可再转，删除入库恢复库存且完工率不变', async () => {
+    const items = [{ id: 'A', transferQuantity: 12, precisionCuttingQuantity: 20, totalDefectQuantity: 2, completionRate: 60 }]
+    const read = async (netTransfer: number, converted: number) => {
+      mockRpc.mockResolvedValueOnce({
+        data: { items, packagingRows: [], stockByOrder: { A: { netTransfer, converted } } },
+        error: null,
+      })
+      const result = await getOrderStatusDashboard({ page: 1, pageSize: 20, processRows: [] })
+      return result.items[0]
+    }
+    expect(await read(8, 6)).toMatchObject({
+      inventoryQuantity: 0,
+      convertedQuantity: 6,
+      transferQuantity: 12,
+      completionRate: 60,
+    })
+    expect((await read(11, 6)).inventoryQuantity).toBe(3)
+    expect((await read(11, 9)).inventoryQuantity).toBe(0)
+    expect((await read(11, 3)).inventoryQuantity).toBe(6)
+    expect((await read(1, 3)).inventoryQuantity).toBe(-4)
+  })
+
+  it('只有新 RPC 尚未部署才兼容旧查询，权限错误不能绕过', async () => {
+    mockRpc.mockResolvedValueOnce({ error: { code: 'PGRST202' } })
+      .mockResolvedValueOnce({ data: { items: [{ id: 'A', precisionCuttingQuantity: 3 }] }, error: null })
+    const args = { page: 1, pageSize: 20, processRows: [] }
+    const result = await getOrderStatusDashboard(args)
+    expect(result.items[0].inventoryQuantity).toBe(3)
+    expect(result.items[0].convertedQuantity).toBeUndefined()
+    expect(mockRpc.mock.calls.map(([name]) => name)).toEqual(['get_order_status_dashboard_with_stock', 'get_order_status_dashboard_v2'])
+    mockRpc.mockResolvedValueOnce({ error: { code: '42501', message: 'permission denied' } })
+    await expect(getOrderStatusDashboard(args)).rejects.toThrow(/权限/)
+    expect(mockRpc).toHaveBeenCalledTimes(3)
+  })
+
   it('sums 切割 and 自动切 job outputs as auto cut quantity', () => {
     expect(getAutoCutQuantity({ 切割: 12, 自动切: 3, CNC: 99 })).toBe(15)
     expect(getAutoCutQuantity({ CNC: 99 })).toBe(0)

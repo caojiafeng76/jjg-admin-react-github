@@ -11,6 +11,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useTableHeight } from '@/hooks/useTableHeight'
 import { useViewerOperationGuard } from '@/hooks/useViewerOperationGuard'
 import { WORKSHOP_MISC_MATERIALS_STOCK_LABELS } from '@/services/apiWorkshopMiscMaterialsStock'
+import { STOCK_IN_SEARCH_FIELDS } from '@/services/workshopMiscMaterialsSearchFields'
 import AddButton from '@/ui/AddButton'
 import AppPagination from '@/ui/AppPagination'
 import DeleteButton from '@/ui/DeleteButton'
@@ -64,6 +65,8 @@ export default function WorkshopMiscMaterialsStockPage({
   const createMutation = useCreateWorkshopMiscMaterialsStock(direction)
   const updateMutation = useUpdateWorkshopMiscMaterialsStockRemarks(direction)
   const deleteMutation = useDeleteWorkshopMiscMaterialsStock(direction)
+  const selected = data?.items.find(item => item.id === selectedRowKeys[0])
+  const sourceProject = direction === 'in' ? selected?.source_project_no : null
   const { tableContainerRef, paginationRef, scrollY, rowHeight }
     = useTableHeight({ targetRowCount: 10 })
 
@@ -153,7 +156,7 @@ export default function WorkshopMiscMaterialsStockPage({
     }
     try {
       await deleteMutation.mutateAsync(selectedRowKeys[0] as string)
-      message.success(`${feedbackText.deleted(entity)}，库存已回退`)
+      message.success(`${feedbackText.deleted(entity)}，${sourceProject ? `项目 ${sourceProject} 的库存已恢复` : '库存已回退'}`)
       setSelectedRowKeys([])
     }
     catch (deleteError) {
@@ -161,7 +164,7 @@ export default function WorkshopMiscMaterialsStockPage({
         getUserErrorMessage(deleteError, feedbackText.failed('删除', entity)),
       )
     }
-  }, [deleteMutation, entity, guard, message, selectedRowKeys])
+  }, [deleteMutation, entity, guard, message, selectedRowKeys, sourceProject])
 
   const handleSearch = useCallback(
     (next?: Parameters<typeof setFilters>[0]) => {
@@ -193,13 +196,14 @@ export default function WorkshopMiscMaterialsStockPage({
           onConfirm={handleDelete}
           isDeleting={deleteMutation.isPending}
           count={selectedRowKeys.length}
-          title={`删除材料${label}记录`}
+          title={sourceProject ? `删除后将扣减成品库存，并恢复项目 ${sourceProject} 的 ${selected?.finished_quantity} 支库存` : `删除材料${label}记录`}
           itemName={entity}
           permissionKey={permissionKey}
         />
       </div>
 
       <WorkshopMiscMaterialsSearch
+        fields={direction === 'in' ? STOCK_IN_SEARCH_FIELDS : undefined}
         values={filters}
         onSearch={handleSearch}
         onReset={() => handleSearch(undefined)}

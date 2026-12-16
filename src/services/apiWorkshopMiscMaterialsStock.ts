@@ -4,6 +4,7 @@ import supabase from './supabase'
 import {
   applyWorkshopMiscMaterialsKeyword,
   applyWorkshopMiscMaterialsSearchFilters,
+  STOCK_IN_SEARCH_FIELDS,
 } from './workshopMiscMaterialsSearchFields'
 
 /** 入库 / 出库两张流水表结构一致，共用一套读写函数 */
@@ -12,6 +13,7 @@ export type WorkshopMiscMaterialsStockDirection = 'in' | 'out'
 export interface WorkshopMiscMaterialsStockRecord {
   id: string
   inventory_id: string
+  source_project_no?: string | null
   model: string
   customer_model: string
   specification: string
@@ -84,7 +86,7 @@ export async function getWorkshopMiscMaterialsStockList(
         : '*') as '*',
       { count: 'exact' },
     )
-  query = applyWorkshopMiscMaterialsSearchFilters(query, filters)
+  query = applyWorkshopMiscMaterialsSearchFilters(query, filters, direction === 'in' ? STOCK_IN_SEARCH_FIELDS : undefined)
   query = applyWorkshopMiscMaterialsKeyword(query, keyword)
   if (inventoryId)
     query = query.eq('inventory_id', inventoryId)

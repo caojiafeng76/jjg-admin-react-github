@@ -156,6 +156,9 @@ export function WorkshopMiscMaterialsStockRecordsTab({
         <span className="font-medium tabular-nums">{formatQuantity(value)}</span>
       ),
     },
+    ...(direction === 'in'
+      ? [{ title: '来源项目号', dataIndex: 'source_project_no', key: 'source_project_no', width: 140, render: renderText }]
+      : []),
     {
       title: '备注',
       dataIndex: 'remarks',
@@ -181,7 +184,7 @@ export function WorkshopMiscMaterialsStockRecordsTab({
       columns={columns}
       emptyTitle={`暂无${label}记录`}
       emptyDescription={`可通过上方「新建${label}」登记${label}单`}
-      scrollX={640}
+      scrollX={direction === 'in' ? 780 : 640}
     />
   )
 }

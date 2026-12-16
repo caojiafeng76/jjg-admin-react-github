@@ -11,7 +11,9 @@ import {
   REWORK_REPAIR_STATUS_LABELS,
 } from '@/services/apiOrderStatusDashboard'
 
-export const ORDER_STATUS_DASHBOARD_KEY = 'order-status-dashboard' as const
+import { ORDER_STATUS_DASHBOARD_KEY } from './queryKeys'
+
+export { ORDER_STATUS_DASHBOARD_KEY }
 export const PROCESS_STANDARDS_KEY = 'process-standards' as const
 export const PROCESS_STANDARD_JOB_ROWS_KEY = 'job-rows' as const
 // 库存/转移/报工数据来自扫码、精切、转移等其他页面和设备，看板定时轮询保持动态更新

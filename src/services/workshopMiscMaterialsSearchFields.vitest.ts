@@ -6,6 +6,7 @@ import {
   normalizeWorkshopMiscMaterialsSearchFilters,
   readWorkshopMiscMaterialsSearchFilters,
   sanitizeWorkshopMiscMaterialsKeyword,
+  STOCK_IN_SEARCH_FIELDS,
   writeWorkshopMiscMaterialsSearchFilters,
 } from './workshopMiscMaterialsSearchFields'
 
@@ -28,6 +29,18 @@ function fakeQuery() {
 }
 
 describe('车间杂项材料筛选与关键词搜索', () => {
+  it('仅入库列表筛选来源项目号，保留 URL 与缓存键中的项目号', () => {
+    const params = new URLSearchParams()
+    writeWorkshopMiscMaterialsSearchFilters(params, { sourceProjectNo: ' P_01 ' })
+    const filters = readWorkshopMiscMaterialsSearchFilters(params)
+    expect(normalizeWorkshopMiscMaterialsSearchFilters(filters)).toEqual({ sourceProjectNo: 'P_01' })
+    const query = fakeQuery()
+    applyWorkshopMiscMaterialsSearchFilters(query, filters)
+    expect(query.ilikeCalls).toEqual([])
+    applyWorkshopMiscMaterialsSearchFilters(query, filters, STOCK_IN_SEARCH_FIELDS)
+    expect(query.ilikeCalls).toEqual([['source_project_no', '%P\\_01%']])
+  })
+
   it('按固定键序归一化并去除空白筛选值', () => {
     expect(
       normalizeWorkshopMiscMaterialsSearchFilters({

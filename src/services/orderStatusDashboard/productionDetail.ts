@@ -72,23 +72,27 @@ export function getAutoCutQuantity(jobOutputs: Record<string, number>) {
   )
 }
 
-/** 库存 = 精切转入 + 自动切合格 - 各工序报废 - 转移出去（允许为负，如实暴露数据异常） */
+/** 转库存料只扣减项目库存，不计入转移量或完工率。 */
 export function calculateInventoryQuantity({
   autoCutQuantity,
+  convertedQuantity = 0,
   defectQuantity,
+  netTransferQuantity,
   precisionCuttingQuantity,
   transferQuantity,
 }: {
   autoCutQuantity: number
+  convertedQuantity?: number
   defectQuantity: number
+  netTransferQuantity?: number
   precisionCuttingQuantity: number
   transferQuantity: number
 }) {
   return roundTo(
-    toFiniteNumber(precisionCuttingQuantity)
+    (netTransferQuantity ?? (toFiniteNumber(precisionCuttingQuantity) - toFiniteNumber(transferQuantity)))
     + toFiniteNumber(autoCutQuantity)
     - toFiniteNumber(defectQuantity)
-    - toFiniteNumber(transferQuantity),
+    - toFiniteNumber(convertedQuantity),
     3,
   )
 }

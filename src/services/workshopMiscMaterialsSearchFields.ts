@@ -10,6 +10,7 @@ export type WorkshopMiscMaterialsSearchFieldKey
     | 'customerModel'
     | 'specification'
     | 'category'
+    | 'sourceProjectNo'
 
 export type WorkshopMiscMaterialsSearchFilters = Partial<
   Record<WorkshopMiscMaterialsSearchFieldKey, string>
@@ -32,11 +33,9 @@ export const WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS: readonly WorkshopMiscMateria
 ]
 
 /** 所有可能出现的筛选键，按固定顺序，用于 queryKey 归一化与 URL 清理 */
-const ALL_SEARCH_KEYS: readonly WorkshopMiscMaterialsSearchFieldKey[] = [
-  'model',
-  'customerModel',
-  'specification',
-  'category',
+export const STOCK_IN_SEARCH_FIELDS: readonly WorkshopMiscMaterialsSearchField[] = [
+  ...WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS,
+  { key: 'sourceProjectNo', column: 'source_project_no', label: '来源项目号' },
 ]
 
 /** trim、去掉空值并按固定键序输出，保证 queryKey 稳定 */
@@ -44,7 +43,7 @@ export function normalizeWorkshopMiscMaterialsSearchFilters(
   filters?: WorkshopMiscMaterialsSearchFilters,
 ): WorkshopMiscMaterialsSearchFilters {
   const result: WorkshopMiscMaterialsSearchFilters = {}
-  for (const key of ALL_SEARCH_KEYS) {
+  for (const { key } of STOCK_IN_SEARCH_FIELDS) {
     const value = filters?.[key]?.trim()
     if (value)
       result[key] = value
@@ -58,9 +57,10 @@ export function applyWorkshopMiscMaterialsSearchFilters<
 >(
   query: Q,
   filters?: WorkshopMiscMaterialsSearchFilters,
+  fields = WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS,
 ): Q {
   let next = query
-  for (const field of WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS) {
+  for (const field of fields) {
     const value = filters?.[field.key]?.trim()
     if (value)
       next = next.ilike(field.column, `%${escapeLikeLiteral(value)}%`)
@@ -72,7 +72,7 @@ export function readWorkshopMiscMaterialsSearchFilters(
   params: URLSearchParams,
 ): WorkshopMiscMaterialsSearchFilters {
   const result: WorkshopMiscMaterialsSearchFilters = {}
-  for (const field of WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS) {
+  for (const field of STOCK_IN_SEARCH_FIELDS) {
     const value = params.get(field.key)?.trim()
     if (value)
       result[field.key] = value
@@ -86,7 +86,7 @@ export function writeWorkshopMiscMaterialsSearchFilters(
   filters?: WorkshopMiscMaterialsSearchFilters,
 ): void {
   params.delete('keyword')
-  for (const field of WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS) {
+  for (const field of STOCK_IN_SEARCH_FIELDS) {
     const value = filters?.[field.key]?.trim()
     if (value)
       params.set(field.key, value)

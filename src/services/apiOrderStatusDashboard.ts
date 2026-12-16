@@ -167,29 +167,26 @@ async function getOrderStatusDashboardRpcResult({
   filters?: OrderStatusDashboardFilters
   signal?: AbortSignal
 }): Promise<OrderStatusDashboardRpcResult> {
-  const rpcClient = supabase as unknown as {
-    rpc: (
-      fn: string,
-      args: Record<string, unknown>,
-    ) => ReturnType<typeof supabase.rpc>
-  }
-  let query = rpcClient.rpc('get_order_status_dashboard_v2', {
-    p_customer: filters?.customer || null,
-    p_material_code: filters?.materialCode || null,
-    p_model_keywords: normalizeSearchKeywords(filters?.model) || null,
-    p_order_date: filters?.orderDate || null,
+  const args = {
+    p_customer: filters?.customer || undefined,
+    p_material_code: filters?.materialCode || undefined,
+    p_model_keywords: normalizeSearchKeywords(filters?.model),
+    p_order_date: filters?.orderDate || undefined,
     p_page: page,
     p_page_size: pageSize,
-    p_production_status: filters?.productionStatus || null,
-    p_project_no: filters?.projectNo || null,
-    p_status: filters?.status || null,
-  })
-
-  if (signal) {
-    query = query.abortSignal(signal)
+    p_production_status: filters?.productionStatus || undefined,
+    p_project_no: filters?.projectNo || undefined,
+    p_status: filters?.status || undefined,
   }
-
-  const { data, error } = await query
+  const request = (name: 'get_order_status_dashboard_with_stock' | 'get_order_status_dashboard_v2') => {
+    const query = supabase.rpc(name, args)
+    return signal ? query.abortSignal(signal) : query
+  }
+  const result = await request('get_order_status_dashboard_with_stock')
+  // 迁移前保留原看板的读取能力，不在权限或业务错误时回退。
+  const { data, error } = result.error?.code === 'PGRST202'
+    ? await request('get_order_status_dashboard_v2')
+    : result
 
   if (error) {
     throw handleApiError(error, '获取订单现状聚合数据失败')
@@ -359,6 +356,9 @@ export function mergeOrderStatusDashboardData({
     const totalDefectQuantity = Number(order.totalDefectQuantity || 0)
     const transferQuantity = Number(order.transferQuantity || 0)
     const autoCutQuantity = getAutoCutQuantity(jobOutputs)
+    const stock = rpcResult.stockByOrder?.[order.id]
+    const convertedQuantity = stock?.converted
+    const netTransferQuantity = stock?.netTransfer
 
     return {
       ...order,
@@ -372,9 +372,13 @@ export function mergeOrderStatusDashboardData({
       precisionCuttingQuantity,
       precisionCuttingDetails: order.precisionCuttingDetails ?? [],
       autoCutQuantity,
+      convertedQuantity,
+      netTransferQuantity,
       inventoryQuantity: calculateInventoryQuantity({
         autoCutQuantity,
+        convertedQuantity,
         defectQuantity: totalDefectQuantity,
+        netTransferQuantity,
         precisionCuttingQuantity,
         transferQuantity,
       }),

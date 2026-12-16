@@ -17,7 +17,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { App, Table, Tabs } from 'antd'
 import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { isAdminRole } from '@/config/access'
+import { isAdminRole, isViewerRole } from '@/config/access'
 import { useAuth } from '@/contexts/useAuth'
 import {
   useBatchUpdateWorkshopOrderStatuses,
@@ -49,6 +49,7 @@ import {
   useOrderStatusDashboard,
 } from './useOrderStatusDashboard'
 import { useOrderStatusDashboardExport } from './useOrderStatusDashboardExport'
+import { useOrderStockConversion } from './useOrderStockConversion'
 
 const EMPTY_JOB_COLUMNS: OrderStatusJobColumn[] = []
 const TABLE_SECTION_STYLE = {
@@ -80,6 +81,8 @@ export default function OrderStatusDashboard() {
   const { role } = useAuth()
   const queryClient = useQueryClient()
   const canManageStatus = usePermission('feature:workshop-order.manage-status')
+  const handleConvertStock = useOrderStockConversion()
+  const viewer = isViewerRole(role)
   const canExportCurrentPage = isAdminRole(role)
   const { mutateAsync: updateOrderStatuses, isPending: isUpdatingOrderStatus }
     = useBatchUpdateWorkshopOrderStatuses()
@@ -254,6 +257,9 @@ export default function OrderStatusDashboard() {
         closingOrderId,
         columnFilters,
         handleCloseOrder,
+        handleConvertStock,
+        isDataLoading,
+        viewer,
         isUpdatingOrderStatus,
         jobColumns,
         modelFilterValues,
@@ -269,6 +275,9 @@ export default function OrderStatusDashboard() {
       closingOrderId,
       columnFilters,
       handleCloseOrder,
+      handleConvertStock,
+      isDataLoading,
+      viewer,
       isUpdatingOrderStatus,
       jobColumns,
       modelFilterValues,

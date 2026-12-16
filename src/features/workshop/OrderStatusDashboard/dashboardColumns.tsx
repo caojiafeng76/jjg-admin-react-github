@@ -7,7 +7,10 @@ import type {
 } from '@/services/apiOrderStatusDashboard'
 import type { StatusTone } from '@/ui/StatusPill'
 import { ArrowPathIcon, CheckIcon } from '@heroicons/react/16/solid'
-import { Button, Space } from 'antd'
+import { Button, Space, Tooltip } from 'antd'
+import { WORKSHOP_MISC_MATERIALS_STOCK_IN_PERMISSION_KEY } from '@/features/workshop-misc-materials/permissions'
+import { getOrderStockConversionProblem } from '@/services/apiWorkshopOrderStock'
+import PermissionButton from '@/ui/PermissionButton'
 import StatusPill from '@/ui/StatusPill'
 import { getDashboardJobColumns } from './dashboardJobColumns'
 import {
@@ -187,6 +190,9 @@ export interface OrderStatusDashboardColumnsOptions {
   closingOrderId: string | null
   columnFilters: DashboardColumnFilters
   handleCloseOrder: (record: OrderStatusDashboardItem) => void
+  handleConvertStock: (record: OrderStatusDashboardItem) => void
+  isDataLoading: boolean
+  viewer: boolean
   isUpdatingOrderStatus: boolean
   jobColumns: OrderStatusJobColumn[]
   modelFilterValues: string[]
@@ -203,6 +209,9 @@ export function createOrderStatusDashboardColumns({
   closingOrderId,
   columnFilters,
   handleCloseOrder,
+  handleConvertStock,
+  isDataLoading,
+  viewer,
   isUpdatingOrderStatus,
   jobColumns,
   modelFilterValues,
@@ -476,6 +485,35 @@ export function createOrderStatusDashboardColumns({
         Number(record.inventoryQuantity || 0) === (value as number),
       filterSearch: true,
       render: (_value, record) => renderInventoryQuantityCell(record),
+    },
+    {
+      title: '库存操作',
+      key: 'convertStock',
+      width: 96,
+      align: 'center',
+      fixed: 'right',
+      render: (_value, record) => {
+        const problem = viewer ? '查看员仅可查看数据' : getOrderStockConversionProblem(record)
+        if (problem) {
+          return (
+            <Tooltip placement="left" title={problem}>
+              <Button type="link" size="small" disabled>转为库存料</Button>
+            </Tooltip>
+          )
+        }
+        return (
+          <PermissionButton
+            permissionKey={WORKSHOP_MISC_MATERIALS_STOCK_IN_PERMISSION_KEY}
+            noPermissionTip="需要车间杂项材料入库权限"
+            type="link"
+            size="small"
+            disabled={isDataLoading}
+            onClick={() => handleConvertStock(record)}
+          >
+            转为库存料
+          </PermissionButton>
+        )
+      },
     },
     {
       title: '生产状态',

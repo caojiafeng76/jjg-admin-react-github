@@ -136,12 +136,17 @@ export function renderTransferWorkshops(value: string[]) {
 }
 
 export function getInventoryBreakdownText(record: OrderStatusDashboardItem) {
+  const showNet = record.netTransferQuantity != null
+    && record.netTransferQuantity !== record.precisionCuttingQuantity - record.transferQuantity
   return [
-    `精切 ${renderDetailQuantity(record.precisionCuttingQuantity)}`,
+    showNet
+      ? `项目净转入 ${renderDetailQuantity(record.netTransferQuantity)}`
+      : `精切 ${renderDetailQuantity(record.precisionCuttingQuantity)}`,
     `+ 自动切 ${renderDetailQuantity(record.autoCutQuantity)}`,
     `- 报废 ${renderDetailQuantity(record.totalDefectQuantity)}`,
-    `- 转移 ${renderDetailQuantity(record.transferQuantity)}`,
-  ].join(' ')
+    !showNet && `- 转移 ${renderDetailQuantity(record.transferQuantity)}`,
+    record.convertedQuantity && `- 已转库存料 ${renderDetailQuantity(record.convertedQuantity)}`,
+  ].filter(Boolean).join(' ')
 }
 
 /** 库存：0 显示 -，负数标红（数据异常提示），悬停显示计算明细 */

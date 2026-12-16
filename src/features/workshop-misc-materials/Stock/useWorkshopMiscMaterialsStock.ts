@@ -7,6 +7,7 @@ import { useMutationWithInvalidation } from '@hooks/useMutationWithInvalidation'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { queryConfig } from '@/config/queryClient'
+import { ORDER_STATUS_DASHBOARD_KEY } from '@/features/workshop/OrderStatusDashboard/queryKeys'
 import {
   createWorkshopMiscMaterialsStock,
   deleteWorkshopMiscMaterialsStock,
@@ -110,7 +111,10 @@ export function useDeleteWorkshopMiscMaterialsStock(
 ) {
   return useMutationWithInvalidation({
     mutationFn: (id: string) => deleteWorkshopMiscMaterialsStock(direction, id),
-    invalidateQueries: stockChangeInvalidation(direction),
+    invalidateQueries: [
+      ...stockChangeInvalidation(direction),
+      ...(direction === 'in' ? [[ORDER_STATUS_DASHBOARD_KEY]] : []),
+    ],
   })
 }
 
