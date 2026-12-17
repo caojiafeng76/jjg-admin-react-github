@@ -140,7 +140,7 @@ export default function WorkshopMiscMaterialsStockForm({
                 showSearch={{ filterOption: false, onSearch: setKeyword }}
                 options={selectOptions}
                 loading={isFetching}
-                placeholder="按型号、客户型号、规格或类别查找材料"
+                placeholder="按型号、客户型号、规格、颜色或类别查找材料"
               />
             </Form.Item>
           )

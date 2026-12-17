@@ -62,6 +62,7 @@ const IMPORT_COLUMNS: TableColumnsType<
   { title: '型号', dataIndex: 'model', width: 160 },
   { title: '客户型号', dataIndex: 'customer_model', width: 160 },
   { title: '规格', dataIndex: 'specification', width: 160 },
+  { title: '颜色', dataIndex: 'color_name', width: 110 },
   { title: '类别', dataIndex: 'category', width: 120 },
   { title: '备注', dataIndex: 'remarks' },
 ]
@@ -290,7 +291,7 @@ export default function WorkshopMiscMaterialsDataPage() {
         </ExportButton>
         <ExcelImportModal<WorkshopMiscMaterialsDataFormValues>
           title="批量导入材料资料"
-          tip="请先下载模板，按模板列顺序填写；表头需保持不变；空白行会自动跳过；型号必填；型号、客户型号、规格、类别四项都相同的行视为重复，导入会失败。"
+          tip="请先下载模板，按模板列顺序填写；表头需保持不变；空白行会自动跳过；型号必填；型号、客户型号、规格、类别、颜色五项都相同的行视为重复，导入会失败。"
           columns={IMPORT_COLUMNS}
           parseFile={async (file) => {
             const excel = await loadWorkshopMiscMaterialsExcel()

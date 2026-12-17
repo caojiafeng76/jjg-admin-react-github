@@ -45,18 +45,19 @@ describe('orderStatusDashboardExcelWorkbook', () => {
     expect(data).toHaveLength(6)
     expect(data[5]).toMatchObject({ 序号: '汇总', 订单数量: 27700, 库存: 8820, 切割: 20307, CNC: 11586, 冲床: 16405, 钻床: 14102, 生产状态: '正常 1\n预警 1\n延期 3', 长度: '', 项目号: '', 订单状态: '' })
     const headers = getHeaders(sheet)
-    expect(headers.slice(10, 16)).toEqual(['挤压', '精切', '切割', 'CNC', '冲床', '钻床'])
+    expect(headers.slice(11, 17)).toEqual(['挤压', '精切', '切割', 'CNC', '冲床', '钻床'])
     expect(headers.filter(header => header === '精切')).toHaveLength(1)
   })
 
   it('结余材料与净库存分别导出数值、汇总，和看板列序一致', () => {
     const bytes = buildOrderStatusDashboardExcelBuffer([
-      createDashboardOrder({ surplusQuantity: 30, inventoryQuantity: 20 }),
+      createDashboardOrder({ color_name: '蓝色', surplusQuantity: 30, inventoryQuantity: 20 }),
       createDashboardOrder({ surplusQuantity: 6, inventoryQuantity: -1 }),
     ], [])
     const sheet = getSheet(XLSX.read(bytes, { type: 'array' }))
     const headers = getHeaders(sheet)
     expect(headers.indexOf('结余材料')).toBe(headers.indexOf('库存') - 1)
+    expect(getCell(sheet, '颜色', 1).v).toBe('蓝色')
     expect(getCell(sheet, '结余材料', 1)).toMatchObject({ t: 'n', v: 30 })
     expect(getTableData(sheet).at(-1)).toMatchObject({ 结余材料: 36, 库存: 19 })
   })

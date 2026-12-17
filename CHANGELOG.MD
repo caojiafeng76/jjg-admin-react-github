@@ -18,6 +18,13 @@
 ## 2026-12-17
 
 - **类别**：变更
+- **范围**：车间订单管理、订单现状、车间杂项材料资料与库存、出入库及月报、Excel、首页日志、迁移 `20261217140000_workshop_stock_colors.sql`
+- **摘要**：订单现状展示、筛选和导出订单颜色。转库存料时默认半成品，可选原材料或成品，可改色或清空，保留订单原色校验。资料与库存按型号、客户型号、规格、类别和颜色区分，历史记录及旧模板默认空色。出入库及调整留存颜色，项目按三类转入总量扣减，调回项目仍只统计成品。
+- **验证**：`bun run check:changed`（127 项关联测试、1352 项守卫）、`bun run typecheck:full`、`bun run antd:lint:changed`、`bun run build`、`bun run check:bundle`、`git diff --check` 通过。内置浏览器以模拟数据验证三类转入、改色、清空、重开及暗色窄屏。SQL 与 PL/pgSQL 离线解析通过。绑定项目已应用迁移，`bun run db:push:dry-run` 无待执行文件。只读核对 5 张表、4 个触发器、7 个函数体、约束及授权，34 条库存与资料全部匹配，合计无误。`bun run db:types` 成功，已移除临时类型。只读 CLI 角色调用月报被拒绝（42501），已核对登录角色有执行权、匿名角色无执行权。未实测登录月报、真实入库、撤销及并发。
+
+## 2026-12-17
+
+- **类别**：变更
 - **范围**：`supabase/functions/_shared/admin.ts`、`supabase/functions/_shared/proxy-security.ts`、`deno.lock`
 - **摘要**：补记 2026-12-14 的 Supabase Edge 函数依赖更新。管理员模块从 esm.sh 2.57.4、代理鉴权模块从 npm 2.x 统一到 `npm:@supabase/supabase-js@2.120.0`，与前端锁定版本一致。移除旧 CDN 校验项，保持权限逻辑不变，未更新首页日志。
 - **验证**：本次提交前，增量 lint、11 个入口的 Deno 冻结锁文件检查、6 个文件的 43 项 Vitest 及禁网模拟的 10 项鉴权和错误路径检查通过。未部署函数。

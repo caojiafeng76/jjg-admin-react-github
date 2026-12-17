@@ -6,6 +6,7 @@ export type WorkshopMiscMaterialsReportStage = 'total' | 'raw' | 'semi' | 'finis
 
 export interface WorkshopMiscMaterialsAdjustment {
   id: string
+  color_name?: string
   raw_material_before: number
   raw_material_after: number
   raw_material_diff: number
@@ -41,7 +42,7 @@ export async function getWorkshopMiscMaterialsAdjustmentList({
   let query = supabase
     .from('workshop_misc_materials_inventory_adjustments')
     .select(
-      'id, raw_material_before, raw_material_after, raw_material_diff, semi_finished_before, semi_finished_after, semi_finished_diff, finished_before, finished_after, finished_diff, total_before, total_after, total_difference, remarks, operator_name, created_at',
+      'id, color_name, raw_material_before, raw_material_after, raw_material_diff, semi_finished_before, semi_finished_after, semi_finished_diff, finished_before, finished_after, finished_diff, total_before, total_after, total_difference, remarks, operator_name, created_at',
       { count: 'exact' },
     )
     .eq('inventory_id', inventoryId)
@@ -70,6 +71,7 @@ export interface WorkshopMiscMaterialsMonthlyReportRow {
   customer_model: string
   specification: string
   category: string
+  color_name?: string
   /** 上月结余 */
   opening_quantity: number
   /** 本月入库 */
@@ -99,6 +101,7 @@ export async function getWorkshopMiscMaterialsMonthlyReport(
       .order('customer_model')
       .order('specification')
       .order('category')
+      .order('color_name')
       .order('inventory_id')
       .range(from, to),
     row => row.inventory_id,

@@ -77,9 +77,11 @@ describe('车间杂项材料筛选与关键词搜索', () => {
     applyWorkshopMiscMaterialsSearchFilters(query, {
       model: '196-100%',
       category: '板_材',
+      colorName: ' 银色 ',
     })
     expect(query.ilikeCalls).toEqual([
       ['model', '%196-100\\%%'],
+      ['color_name', '%银色%'],
       ['category', '%板\\_材%'],
     ])
   })
@@ -103,11 +105,11 @@ describe('车间杂项材料筛选与关键词搜索', () => {
     expect(params.get('category')).toBeNull()
   })
 
-  it('单关键词同时匹配型号、客户型号、规格或类别并安全加引号转义', () => {
+  it('单关键词同时匹配型号、客户型号、规格、颜色或类别并安全加引号转义', () => {
     const query = fakeQuery()
     applyWorkshopMiscMaterialsKeyword(query, ' 196 ')
     expect(query.orCalls).toEqual([
-      'model.ilike."%196%",customer_model.ilike."%196%",specification.ilike."%196%",category.ilike."%196%"',
+      'model.ilike."%196%",customer_model.ilike."%196%",specification.ilike."%196%",category.ilike."%196%",color_name.ilike."%196%"',
     ])
   })
 
@@ -121,7 +123,7 @@ describe('车间杂项材料筛选与关键词搜索', () => {
     const query = fakeQuery()
     applyWorkshopMiscMaterialsKeyword(query, 'M8,(x)%')
     expect(query.orCalls[0]).toBe(
-      String.raw`model.ilike."%M8,(x)\\%%",customer_model.ilike."%M8,(x)\\%%",specification.ilike."%M8,(x)\\%%",category.ilike."%M8,(x)\\%%"`,
+      String.raw`model.ilike."%M8,(x)\\%%",customer_model.ilike."%M8,(x)\\%%",specification.ilike."%M8,(x)\\%%",category.ilike."%M8,(x)\\%%",color_name.ilike."%M8,(x)\\%%"`,
     )
   })
 })

@@ -15,8 +15,8 @@ export interface WorkshopMiscMaterialsMonthlyReportTableProps {
   rowHeight?: number
 }
 
-/** 合计行合并 #、型号、客户型号、规格、类别 五列 */
-const TOTAL_LABEL_COLSPAN = 5
+/** 合计行合并 #、型号、客户型号、规格、颜色、类别 六列 */
+const TOTAL_LABEL_COLSPAN = 6
 
 function renderReportQuantity(value: number | null | undefined) {
   const quantity = value ?? 0
@@ -63,6 +63,13 @@ const COLUMNS: TableColumnsType<WorkshopMiscMaterialsMonthlyReportRow> = [
     dataIndex: 'specification',
     key: 'specification',
     width: 160,
+    render: renderText,
+  },
+  {
+    title: '颜色',
+    dataIndex: 'color_name',
+    key: 'color_name',
+    width: 112,
     render: renderText,
   },
   {
@@ -129,7 +136,7 @@ export default function WorkshopMiscMaterialsMonthlyReportTable({
       columns={COLUMNS}
       dataSource={data}
       pagination={false}
-      scroll={data.length > 0 ? { x: 1210, y: scrollY } : { x: 1210 }}
+      scroll={data.length > 0 ? { x: 1322, y: scrollY } : { x: 1322 }}
       size="small"
       locale={{
         emptyText: (

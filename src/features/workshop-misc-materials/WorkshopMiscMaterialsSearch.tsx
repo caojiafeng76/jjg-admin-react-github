@@ -14,7 +14,7 @@ export interface WorkshopMiscMaterialsSearchProps {
   onReset: () => void
 }
 
-/** 车间杂项材料列表页筛选栏：型号、客户型号、规格、类别，条件之间为 AND */
+/** 车间杂项材料列表页筛选栏：型号、客户型号、规格、颜色、类别，条件之间为 AND */
 export default function WorkshopMiscMaterialsSearch({
   fields = WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS,
   values,

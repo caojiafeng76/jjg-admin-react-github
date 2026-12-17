@@ -1,11 +1,11 @@
 import type { WorkshopMiscMaterialsSearchFilters } from './workshopMiscMaterialsSearchFields'
 import { handleApiError } from '@/utils/errorHandler'
+import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
+import supabase from './supabase'
 import {
   describeWorkshopMiscMaterial,
   workshopMiscMaterialsKeyOf,
-} from './apiWorkshopMiscMaterialsData'
-import { DEFAULT_IN_CHUNK_SIZE, fetchAllByInChunks } from './chunkedQuery'
-import supabase from './supabase'
+} from './workshopMiscMaterialsIdentity'
 import {
   applyWorkshopMiscMaterialsKeyword,
   applyWorkshopMiscMaterialsSearchFilters,
@@ -18,6 +18,7 @@ export interface WorkshopMiscMaterialsInventory {
   customer_model: string
   specification: string
   category: string
+  color_name?: string
   raw_material_quantity: number
   semi_finished_quantity: number
   finished_quantity: number
@@ -39,6 +40,7 @@ export interface WorkshopMiscMaterialsInventoryImportRow {
   customer_model: string
   specification: string
   category: string
+  color_name?: string
   raw_material_quantity: number
   semi_finished_quantity: number
   finished_quantity: number
@@ -51,6 +53,7 @@ export interface WorkshopMiscMaterialsInventoryOption {
   customer_model: string
   specification: string
   category: string
+  color_name?: string
   raw_material_quantity: number
   semi_finished_quantity: number
   finished_quantity: number
@@ -185,7 +188,7 @@ export async function updateWorkshopMiscMaterialsInventory({
   }
 }
 
-/** 按 型号 + 客户型号 + 规格 + 类别 匹配已有库存行，覆盖三项数量与备注；资料不存在时整体拒绝 */
+/** 按 型号 + 客户型号 + 规格 + 类别 + 颜色 匹配已有库存行，覆盖三项数量与备注；资料不存在时整体拒绝 */
 export async function updateWorkshopMiscMaterialsInventoryBatch(
   rows: WorkshopMiscMaterialsInventoryImportRow[],
 ) {
@@ -216,13 +219,14 @@ export async function updateWorkshopMiscMaterialsInventoryBatch(
       customer_model: string
       specification: string
       category: string
+      color_name?: string
     }
   >({
     values: models,
     fetchChunkPage: async (chunk, from, to) => {
       const { data, error: inventoryError } = await supabase
         .from('workshop_misc_materials_inventory')
-        .select('id, material_data_id, model, customer_model, specification, category')
+        .select('id, material_data_id, model, customer_model, specification, category, color_name')
         .in('model', chunk)
         .order('id', { ascending: true })
         .range(from, to)
@@ -256,6 +260,7 @@ export async function updateWorkshopMiscMaterialsInventoryBatch(
       customer_model: matched.customer_model,
       specification: matched.specification,
       category: matched.category,
+      color_name: matched.color_name ?? '',
       raw_material_quantity: row.raw_material_quantity,
       semi_finished_quantity: row.semi_finished_quantity,
       finished_quantity: row.finished_quantity,
@@ -281,7 +286,7 @@ export async function getWorkshopMiscMaterialsInventoryOptions(
   let query = supabase
     .from('workshop_misc_materials_inventory')
     .select(
-      'id, model, customer_model, specification, category, raw_material_quantity, semi_finished_quantity, finished_quantity, total_quantity',
+      'id, model, customer_model, specification, category, color_name, raw_material_quantity, semi_finished_quantity, finished_quantity, total_quantity',
     )
 
   query = applyWorkshopMiscMaterialsKeyword(query, keyword)

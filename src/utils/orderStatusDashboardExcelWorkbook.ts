@@ -66,6 +66,7 @@ const LEFT_TEXT_HEADERS = new Set([
   '型号',
   '客户',
   '客户型号',
+  '颜色',
   '料号',
   '图材质',
   '接收车间',
@@ -96,6 +97,7 @@ const FIXED_COLUMN_WIDTHS: Record<string, number> = {
 const DYNAMIC_COLUMN_WIDTH_BOUNDS: Record<string, [number, number]> = {
   客户: [16, 28],
   客户型号: [18, 30],
+  颜色: [10, 22],
   接收车间: [12, 24],
 }
 
@@ -237,6 +239,7 @@ function buildHeaders(outputJobColumns: readonly OrderStatusJobColumn[]): string
     '订单数量',
     '客户',
     '客户型号',
+    '颜色',
     '交货日期',
     '料号',
     '图材质',
@@ -271,6 +274,7 @@ function toDataMatrixRows(
     Number(row.order_quantity || 0),
     formatCellText(row.customer),
     formatCellText(row.customer_model),
+    formatCellText(row.color_name),
     formatCellText(row.product_delivery_date),
     formatCellText(row.material_code),
     formatCellText(row.material_name),
@@ -307,6 +311,7 @@ function toSummaryMatrixRow(
     '',
     '',
     summary.orderQuantity,
+    '',
     '',
     '',
     '',

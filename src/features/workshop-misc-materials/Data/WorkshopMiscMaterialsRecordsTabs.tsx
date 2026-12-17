@@ -116,6 +116,7 @@ export function WorkshopMiscMaterialsStockRecordsTab({
   })
 
   const columns: TableColumnsType<WorkshopMiscMaterialsStockRecord> = [
+    { title: '颜色', dataIndex: 'color_name', key: 'color_name', width: 100, render: renderText },
     {
       title: '原材料',
       dataIndex: 'raw_material_quantity',
@@ -187,7 +188,7 @@ export function WorkshopMiscMaterialsStockRecordsTab({
       columns={columns}
       emptyTitle={`暂无${label}记录`}
       emptyDescription={`可通过上方「新建${label}」登记${label}单`}
-      scrollX={780}
+      scrollX={880}
     />
   )
 }
@@ -211,6 +212,7 @@ function renderStageAdjustment(before: number, after: number, diff: number) {
 }
 
 const ADJUSTMENT_COLUMNS: TableColumnsType<WorkshopMiscMaterialsAdjustment> = [
+  { title: '颜色', dataIndex: 'color_name', key: 'color_name', width: 100, render: renderText },
   {
     title: '原材料',
     key: 'raw',
@@ -302,7 +304,7 @@ export function WorkshopMiscMaterialsAdjustmentRecordsTab({
       columns={ADJUSTMENT_COLUMNS}
       emptyTitle="暂无调整记录"
       emptyDescription="直接修改或导入库存数量后会在这里留下记录"
-      scrollX={885}
+      scrollX={985}
       extraLoading={Boolean(isInventoryLoading)}
     />
   )

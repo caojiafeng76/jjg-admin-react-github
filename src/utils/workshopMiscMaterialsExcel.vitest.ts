@@ -78,7 +78,7 @@ describe('extractWorkshopMiscModelPrefix & groupWorkshopMiscItemsByModelPrefix',
 })
 
 describe('parseWorkshopMiscMaterialsDataExcel', () => {
-  it('解析有效行，跳过空行，报告缺型号与四元组重复', async () => {
+  it('解析有效行，跳过空行，报告缺型号与同色重复', async () => {
     const file = createExcelFile([
       [...WORKSHOP_MISC_MATERIALS_DATA_TEMPLATE_HEADERS],
       [' 196-001 ', ' C-196 ', ' 2mm ', ' 铝材 ', ' 常用 '],
@@ -96,6 +96,7 @@ describe('parseWorkshopMiscMaterialsDataExcel', () => {
         customer_model: 'C-196',
         specification: '2mm',
         category: '铝材',
+        color_name: '',
         remarks: '常用',
       },
       {
@@ -103,12 +104,13 @@ describe('parseWorkshopMiscMaterialsDataExcel', () => {
         customer_model: '',
         specification: '',
         category: '',
+        color_name: '',
         remarks: '',
       },
     ])
     expect(errors).toEqual([
       '第 4 行缺少型号',
-      '第 5 行型号“196-001”客户型号“C-196”规格“2mm”类别“铝材”在 Excel 中重复',
+      '第 5 行型号“196-001”客户型号“C-196”规格“2mm”类别“铝材”颜色“无”在 Excel 中重复',
     ])
   })
 
@@ -128,6 +130,29 @@ describe('parseWorkshopMiscMaterialsDataExcel', () => {
 })
 
 describe('parseWorkshopMiscMaterialsInventoryExcel', () => {
+  it('相同材料分色导入，空色独立，去空格后同色报重复', async () => {
+    const row = ['196-001', 'C-1', '2mm', '成品', 1, 2, 3, '']
+    const { rows, errors } = await parseWorkshopMiscMaterialsInventoryExcel(createExcelFile([
+      [...WORKSHOP_MISC_MATERIALS_INVENTORY_TEMPLATE_HEADERS],
+      [...row, ' 蓝色 '],
+      [...row, '红色'],
+      row,
+      [...row, '蓝色'],
+    ]))
+    expect(rows.map(item => item.color_name)).toEqual(['蓝色', '红色', ''])
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toContain('颜色“蓝色”在 Excel 中重复')
+  })
+
+  it('旧模板没有颜色列时默认空色', async () => {
+    const result = await parseWorkshopMiscMaterialsInventoryExcel(createExcelFile([
+      WORKSHOP_MISC_MATERIALS_INVENTORY_TEMPLATE_HEADERS.slice(0, -1),
+      ['A', '', '', '', 1, 2, 3, '原备注'],
+    ]))
+    expect(result.errors).toEqual([])
+    expect(result.rows[0]).toMatchObject({ color_name: '', remarks: '原备注', finished_quantity: 3 })
+  })
+
   it('校验三项数量（非负整数，局部留空视为0，全空报错）', async () => {
     const file = createExcelFile([
       [...WORKSHOP_MISC_MATERIALS_INVENTORY_TEMPLATE_HEADERS],
@@ -147,6 +172,7 @@ describe('parseWorkshopMiscMaterialsInventoryExcel', () => {
         customer_model: 'C-1',
         specification: '2mm',
         category: '五金',
+        color_name: '',
         raw_material_quantity: 10,
         semi_finished_quantity: 5,
         finished_quantity: 2,
@@ -157,6 +183,7 @@ describe('parseWorkshopMiscMaterialsInventoryExcel', () => {
         customer_model: '',
         specification: '',
         category: '',
+        color_name: '',
         raw_material_quantity: 8,
         semi_finished_quantity: 0,
         finished_quantity: 0,
@@ -167,6 +194,7 @@ describe('parseWorkshopMiscMaterialsInventoryExcel', () => {
         customer_model: '',
         specification: '',
         category: '',
+        color_name: '',
         raw_material_quantity: 0,
         semi_finished_quantity: 0,
         finished_quantity: 0,
@@ -190,6 +218,7 @@ describe('多工作表按型号开头分表导出', () => {
         customer_model: '',
         specification: 'M8',
         category: '辅料',
+        color_name: '',
         remarks: '',
         created_at: '2026-11-01T00:00:00.000Z',
         updated_at: '2026-11-01T00:00:00.000Z',
@@ -200,6 +229,7 @@ describe('多工作表按型号开头分表导出', () => {
         customer_model: 'C-267',
         specification: '3mm',
         category: '型材',
+        color_name: '',
         remarks: '',
         created_at: '2026-11-01T00:00:00.000Z',
         updated_at: '2026-11-01T00:00:00.000Z',
@@ -210,6 +240,7 @@ describe('多工作表按型号开头分表导出', () => {
         customer_model: 'C-196',
         specification: '2mm',
         category: '板材',
+        color_name: '银色',
         remarks: '常用',
         created_at: '2026-11-01T00:00:00.000Z',
         updated_at: '2026-11-01T00:00:00.000Z',
@@ -228,15 +259,17 @@ describe('多工作表按型号开头分表导出', () => {
       '客户型号',
       '规格',
       '类别',
+      '颜色',
       '备注',
       '更新时间',
     ])
-    expect(sheet196[2].slice(0, 6)).toEqual([
+    expect(sheet196[2].slice(0, 7)).toEqual([
       1,
       '196-A01',
       'C-196',
       '2mm',
       '板材',
+      '银色',
       '常用',
     ])
     expect(sheet196[3][0]).toBe('小计')
@@ -252,6 +285,7 @@ describe('多工作表按型号开头分表导出', () => {
         customer_model: 'C-196',
         specification: '2mm',
         category: '板材',
+        color_name: '银色',
         raw_material_quantity: 10,
         semi_finished_quantity: 5,
         finished_quantity: 2,
@@ -267,6 +301,7 @@ describe('多工作表按型号开头分表导出', () => {
         customer_model: '',
         specification: '3mm',
         category: '板材',
+        color_name: '',
         raw_material_quantity: 4,
         semi_finished_quantity: 6,
         finished_quantity: 10,
@@ -282,6 +317,7 @@ describe('多工作表按型号开头分表导出', () => {
         customer_model: '',
         specification: '',
         category: '辅料',
+        color_name: '',
         raw_material_quantity: 1,
         semi_finished_quantity: 0,
         finished_quantity: 2,
@@ -308,10 +344,11 @@ describe('多工作表按型号开头分表导出', () => {
       '成品数量',
       '合计',
       '类别',
+      '颜色',
       '备注',
       '更新时间',
     ])
-    expect(sheet196[2].slice(0, 10)).toEqual([
+    expect(sheet196[2].slice(0, 11)).toEqual([
       1,
       '196-A01',
       'C-196',
@@ -321,17 +358,18 @@ describe('多工作表按型号开头分表导出', () => {
       2,
       17,
       '板材',
+      '银色',
       '',
     ])
     expect(sheet196[3][0]).toBe(2)
-    expect(sheet196[4]).toEqual(['小计', '', '', '', 14, 11, 12, 37, '', '', ''])
+    expect(sheet196[4]).toEqual(['小计', '', '', '', 14, 11, 12, 37, '', '', '', ''])
 
     const sheetOther = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['其他'], {
       header: 1,
       defval: '',
     })
     expect(sheetOther[2][0]).toBe(1)
-    expect(sheetOther[3]).toEqual(['小计', '', '', '', 1, 0, 2, 3, '', '', ''])
+    expect(sheetOther[3]).toEqual(['小计', '', '', '', 1, 0, 2, 3, '', '', '', ''])
   })
 
   it('月度报表按型号开头拆分工作表，标题带月份/维度/类别并附本组小计', () => {
@@ -343,6 +381,7 @@ describe('多工作表按型号开头分表导出', () => {
           customer_model: 'C-196',
           specification: '2mm',
           category: '板材',
+          color_name: '银色',
           opening_quantity: 10,
           stock_in_quantity: 5,
           stock_out_quantity: 3,
@@ -356,6 +395,7 @@ describe('多工作表按型号开头分表导出', () => {
           customer_model: '',
           specification: 'M8',
           category: '板材',
+          color_name: '',
           opening_quantity: 100,
           stock_in_quantity: 0,
           stock_out_quantity: 20,
@@ -380,6 +420,7 @@ describe('多工作表按型号开头分表导出', () => {
       '型号',
       '客户型号',
       '规格',
+      '颜色',
       '类别',
       '上月结余',
       '本月入库',
@@ -387,7 +428,7 @@ describe('多工作表按型号开头分表导出', () => {
       '本月调整',
       '月末结存',
     ])
-    expect(sheet196[2]).toEqual([1, '196-A01', 'C-196', '2mm', '板材', 10, 5, 3, -1, 11])
-    expect(sheet196[3]).toEqual(['小计', '', '', '', '', 10, 5, 3, -1, 11])
+    expect(sheet196[2]).toEqual([1, '196-A01', 'C-196', '2mm', '银色', '板材', 10, 5, 3, -1, 11])
+    expect(sheet196[3]).toEqual(['小计', '', '', '', '', '', 10, 5, 3, -1, 11])
   })
 })

@@ -61,6 +61,13 @@ export default function WorkshopMiscMaterialsInventoryTable({
         render: renderText,
       },
       {
+        title: '颜色',
+        dataIndex: 'color_name',
+        key: 'color_name',
+        width: 112,
+        render: renderText,
+      },
+      {
         title: '原材料数量',
         dataIndex: 'raw_material_quantity',
         key: 'raw_material_quantity',
@@ -136,7 +143,7 @@ export default function WorkshopMiscMaterialsInventoryTable({
       dataSource={data}
       rowSelection={{ type: 'radio', selectedRowKeys, onChange: onSelect }}
       pagination={false}
-      scroll={data.length > 0 ? { x: 1470, y: scrollY } : { x: 1470 }}
+      scroll={data.length > 0 ? { x: 1582, y: scrollY } : { x: 1582 }}
       size="small"
       locale={{
         emptyText: (
@@ -150,7 +157,7 @@ export default function WorkshopMiscMaterialsInventoryTable({
       onRow={record => ({
         ...createKeyboardTableRowProps(
           () => onSelect([record.id]),
-          `选择材料库存 ${record.model}`,
+          `选择材料库存 ${record.model}${record.color_name ? `，颜色 ${record.color_name}` : ''}`,
         ),
         onClick: () => onSelect([record.id]),
         style: { cursor: 'pointer', height: rowHeight },

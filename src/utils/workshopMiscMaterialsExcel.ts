@@ -18,6 +18,7 @@ import {
   WORKSHOP_MISC_REPORT_QUANTITY_KEYS,
   WORKSHOP_MISC_REPORT_STAGE_LABELS,
 } from '@/features/workshop-misc-materials/MonthlyReport/reportUtils'
+import { describeWorkshopMiscMaterial, workshopMiscMaterialsKeyOf } from '@/services/workshopMiscMaterialsIdentity'
 import {
   applyRegisterSheetStyles,
   autoFitColumnWidths,
@@ -41,6 +42,7 @@ export const WORKSHOP_MISC_MATERIALS_DATA_TEMPLATE_HEADERS = [
   '规格',
   '类别',
   '备注',
+  '颜色',
 ] as const
 
 export const WORKSHOP_MISC_MATERIALS_INVENTORY_TEMPLATE_HEADERS = [
@@ -52,6 +54,7 @@ export const WORKSHOP_MISC_MATERIALS_INVENTORY_TEMPLATE_HEADERS = [
   '半成品数量',
   '成品数量',
   '备注',
+  '颜色',
 ] as const
 
 export const WORKSHOP_MISC_MATERIALS_REPORT_HEADERS = [
@@ -59,6 +62,7 @@ export const WORKSHOP_MISC_MATERIALS_REPORT_HEADERS = [
   '型号',
   '客户型号',
   '规格',
+  '颜色',
   '类别',
   '上月结余',
   '本月入库',
@@ -264,6 +268,9 @@ function validateHeaders(
   templateFileName: string,
 ) {
   const headerRow = headerCells.map(cell => normalizeText(cell))
+  // 旧版模板最后没有颜色列，仍可导入空颜色资料。
+  if (headerRow.length === headers.length - 1 && headers.at(-1) === '颜色')
+    headerRow.push('颜色')
   if (!headers.every((header, index) => headerRow[index] === header)) {
     throw new Error(
       `模板表头不匹配，请使用「${templateFileName}」，表头顺序应为：${headers.join('、')}`,
@@ -297,6 +304,7 @@ const DATA_EXPORT_HEADERS = [
   '客户型号',
   '规格',
   '类别',
+  '颜色',
   '备注',
   '更新时间',
 ] as const
@@ -314,11 +322,12 @@ export function createWorkshopMiscMaterialsDataSheet(
       item.customer_model,
       item.specification,
       item.category,
+      item.color_name ?? '',
       item.remarks,
       formatDateTime(item.updated_at),
     ]),
-    [6, 18, 18, 20, 14, 28, 18],
-    ['小计', `共 ${items.length} 条`, '', '', '', '', ''],
+    [6, 18, 18, 20, 14, 14, 28, 18],
+    ['小计', `共 ${items.length} 条`, '', '', '', '', '', ''],
     [{ startCol: 1, endCol: DATA_EXPORT_HEADERS.length - 1 }],
   )
 }
@@ -381,8 +390,9 @@ export async function parseWorkshopMiscMaterialsDataExcel(
     const specification = normalizeText(cells[2])
     const category = normalizeText(cells[3])
     const remarks = normalizeText(cells[4])
+    const colorName = normalizeText(cells[5])
 
-    if (!model && !customerModel && !specification && !category && !remarks)
+    if (!model && !customerModel && !specification && !category && !colorName && !remarks)
       return
 
     if (!model) {
@@ -390,19 +400,17 @@ export async function parseWorkshopMiscMaterialsDataExcel(
       return
     }
 
-    const key = `${model}\u0000${customerModel}\u0000${specification}\u0000${category}`
+    const material = { model, customer_model: customerModel, specification, category, color_name: colorName }
+    const key = workshopMiscMaterialsKeyOf(material)
     if (seenKeys.has(key)) {
       errors.push(
-        `第 ${rowNumber} 行型号“${model}”客户型号“${customerModel}”规格“${specification}”类别“${category}”在 Excel 中重复`,
+        `第 ${rowNumber} 行${describeWorkshopMiscMaterial(material)}在 Excel 中重复`,
       )
       return
     }
     seenKeys.add(key)
     rows.push({
-      model,
-      customer_model: customerModel,
-      specification,
-      category,
+      ...material,
       remarks,
     })
   })
@@ -435,6 +443,7 @@ const INVENTORY_EXPORT_HEADERS = [
   '成品数量',
   '合计',
   '类别',
+  '颜色',
   '备注',
   '更新时间',
 ] as const
@@ -466,6 +475,7 @@ export function createWorkshopMiscMaterialsInventorySheet(
       item.finished_quantity,
       item.total_quantity,
       item.category,
+      item.color_name ?? '',
       item.remarks,
       formatDateTime(item.updated_at),
     ])
@@ -475,8 +485,8 @@ export function createWorkshopMiscMaterialsInventorySheet(
     `车间杂项材料库存（${groupLabel}）`,
     INVENTORY_EXPORT_HEADERS,
     bodyRows,
-    [6, 18, 18, 20, 12, 12, 12, 12, 14, 26, 18],
-    ['小计', '', '', '', sumRaw, sumSemi, sumFinished, sumTotal, '', '', ''],
+    [6, 18, 18, 20, 12, 12, 12, 12, 14, 14, 26, 18],
+    ['小计', '', '', '', sumRaw, sumSemi, sumFinished, sumTotal, '', '', '', ''],
     [{ startCol: 0, endCol: 3 }],
   )
 }
@@ -542,12 +552,14 @@ export async function parseWorkshopMiscMaterialsInventoryExcel(
     const semiText = normalizeText(cells[5])
     const finishedText = normalizeText(cells[6])
     const remarks = normalizeText(cells[7])
+    const colorName = normalizeText(cells[8])
 
     if (
       !model
       && !customerModel
       && !specification
       && !category
+      && !colorName
       && !rawText
       && !semiText
       && !finishedText
@@ -584,19 +596,17 @@ export async function parseWorkshopMiscMaterialsInventoryExcel(
       return
     }
 
-    const key = `${model}\u0000${customerModel}\u0000${specification}\u0000${category}`
+    const material = { model, customer_model: customerModel, specification, category, color_name: colorName }
+    const key = workshopMiscMaterialsKeyOf(material)
     if (seenKeys.has(key)) {
       errors.push(
-        `第 ${rowNumber} 行型号“${model}”客户型号“${customerModel}”规格“${specification}”类别“${category}”在 Excel 中重复`,
+        `第 ${rowNumber} 行${describeWorkshopMiscMaterial(material)}在 Excel 中重复`,
       )
       return
     }
     seenKeys.add(key)
     rows.push({
-      model,
-      customer_model: customerModel,
-      specification,
-      category,
+      ...material,
       raw_material_quantity: rawQty,
       semi_finished_quantity: semiQty,
       finished_quantity: finishedQty,
@@ -644,10 +654,11 @@ export function createWorkshopMiscMaterialsReportSheet(
       row.model,
       row.customer_model,
       row.specification,
+      row.color_name ?? '',
       row.category,
       ...WORKSHOP_MISC_REPORT_QUANTITY_KEYS.map(key => row[key]),
     ]),
-    [6, 18, 18, 20, 14, 12, 12, 12, 12, 12],
+    [6, 18, 18, 20, 14, 14, 12, 12, 12, 12, 12],
     [
       '小计',
       ...Array.from({ length: REPORT_TOTAL_LABEL_COLUMN_COUNT - 1 }, () => ''),

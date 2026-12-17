@@ -68,7 +68,7 @@ describe('订单现状转库存料', () => {
     mocks.canStockIn = true
     mocks.isPlaceholderData = false
     mocks.pages = {
-      1: [createDashboardOrder({ inventoryQuantity: 17, convertedQuantity: 3, status: '已结案' })],
+      1: [createDashboardOrder({ inventoryQuantity: 17, convertedQuantity: 3, color_name: '银色', status: '已结案' })],
     }
   })
 
@@ -82,7 +82,9 @@ describe('订单现状转库存料', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('P-1')
     expect(dialog).toHaveTextContent('17 支')
-    expect(dialog).toHaveTextContent('250（成品）')
+    expect(dialog).toHaveTextContent('250')
+    expect(within(dialog).getByRole('radio', { name: '半成品' })).toBeChecked()
+    expect(within(dialog).getByRole('textbox', { name: '颜色' })).toHaveValue('银色')
     expect(mocks.rpc).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByText('确认转入'))
     await waitFor(() => expect(invalidation).toHaveBeenCalledTimes(6))
@@ -93,6 +95,9 @@ describe('订单现状转库存料', () => {
         projectNo: 'P-1',
         model: '105-268',
         customerModel: mocks.pages[1][0].customer_model,
+        orderColor: '银色',
+        color: '银色',
+        stage: '半成品',
         lengthMm: 250,
         quantity: 17,
         converted: 3,
@@ -106,7 +111,22 @@ describe('订单现状转库存料', () => {
       'workshop-misc-materials-inventory',
       'workshop-misc-materials-monthly-report',
     ]))
-    expect(await screen.findByText(/项目 P-1 的成品入库记录（17 支）创建成功/)).toBeTruthy()
+    expect(await screen.findByText(/项目 P-1 的半成品入库记录（17 支）创建成功/)).toBeTruthy()
+  })
+
+  it.each([['原材料', ' 黑色 ', '黑色'], ['成品', '', '']])('转入%s可改色或清空，原订单颜色独立校验', async (stage, input, color) => {
+    mocks.rpc.mockResolvedValue({ data: 'stock-in-id', error: null })
+    renderPage()
+    expect(screen.getByText('银色')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '转为库存料' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('radio', { name: stage }))
+    fireEvent.change(dialog.getByRole('textbox', { name: '颜色' }), { target: { value: input } })
+    fireEvent.click(dialog.getByText('确认转入'))
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('convert_workshop_order_stock', expect.objectContaining({
+      p_expected: expect.objectContaining({ stage, color, orderColor: '银色' }),
+    })))
+    expect(mocks.pages[1][0].color_name).toBe('银色')
   })
 
   it('生产中未达到结案条件也可转入，取消不提交', async () => {
@@ -295,6 +315,18 @@ describe('OrderStatusDashboard current-page export', () => {
     await filterColumn('型号', '105-268')
     expect(params().get('model')).toBe('105-268')
     expect(params().get('customerModel')).toBe('222-167')
+  })
+
+  it('按颜色精筛同型号订单，导出只保留指定颜色', async () => {
+    mocks.pages[1] = [
+      createDashboardOrder({ id: 'silver', color_name: '银色' }),
+      createDashboardOrder({ id: 'blue', color_name: '蓝色' }),
+      createDashboardOrder({ id: 'empty', color_name: null }),
+    ]
+    renderPage()
+    await filterColumn('颜色', '银色')
+    await exportPage()
+    expect(mocks.exportExcel.mock.calls.at(-1)![0]).toEqual([mocks.pages[1][0]])
   })
 
   it('客户型号本页精筛不丢失手输的部分型号，导出只包含可见订单', async () => {

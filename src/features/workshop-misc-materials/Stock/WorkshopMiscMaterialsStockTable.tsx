@@ -70,6 +70,12 @@ export default function WorkshopMiscMaterialsStockTable({
         render: renderText,
       },
       {
+        title: '颜色',
+        dataIndex: 'color_name',
+        width: 112,
+        render: renderText,
+      },
+      {
         title: `原材料${label}`,
         dataIndex: 'raw_material_quantity',
         width: 105,
@@ -169,7 +175,7 @@ export default function WorkshopMiscMaterialsStockTable({
       dataSource={data}
       rowSelection={{ type: 'radio', selectedRowKeys, onChange: onSelect }}
       pagination={false}
-      scroll={{ x: 1606, y: data.length > 0 ? scrollY : undefined }}
+      scroll={{ x: 1718, y: data.length > 0 ? scrollY : undefined }}
       size="small"
       locale={{
         emptyText: (
@@ -184,7 +190,7 @@ export default function WorkshopMiscMaterialsStockTable({
       onRow={record => ({
         ...createKeyboardTableRowProps(
           () => onSelect([record.id]),
-          `选择${label}记录 ${record.model}`,
+          `选择${label}记录 ${record.model}${record.color_name ? `，颜色 ${record.color_name}` : ''}`,
         ),
         onClick: () => onSelect([record.id]),
         style: { cursor: 'pointer', height: rowHeight },

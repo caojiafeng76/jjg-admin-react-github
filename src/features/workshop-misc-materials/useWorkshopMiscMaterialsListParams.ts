@@ -7,7 +7,7 @@ import {
   writeWorkshopMiscMaterialsSearchFilters,
 } from '@/services/workshopMiscMaterialsSearchFields'
 
-/** 列表页的 URL 状态：page / pageSize / 型号 / 客户型号 / 规格 / 类别 */
+/** 列表页的 URL 状态：page / pageSize / 型号 / 客户型号 / 规格 / 颜色 / 类别 */
 export function useWorkshopMiscMaterialsListParams() {
   const [searchParams, setSearchParams] = useSearchParams()
   const page = Number(searchParams.get('page')) || 1

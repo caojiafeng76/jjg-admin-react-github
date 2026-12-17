@@ -54,6 +54,7 @@ export interface DashboardColumnFilters {
   orderQuantity: NumberFilterOptions
   customer: TextFilterOptions
   customerModel: TextFilterOptions
+  colorName: TextFilterOptions
   productDeliveryDate: TextFilterOptions
   materialCode: TextFilterOptions
   materialName: TextFilterOptions
@@ -121,6 +122,7 @@ export function createDashboardColumnFilters({
   const orderQuantitySet = new Set<number>()
   const customerSet = new Set<string>()
   const customerModelSet = new Set<string>()
+  const colorNameSet = new Set<string>()
   const productDeliveryDateSet = new Set<string>()
   const materialCodeSet = new Set<string>()
   const materialNameSet = new Set<string>()
@@ -140,6 +142,7 @@ export function createDashboardColumnFilters({
     orderQuantitySet.add(Number(row.order_quantity || 0))
     pushUniqueText(customerSet, row.customer)
     pushUniqueText(customerModelSet, row.customer_model)
+    pushUniqueText(colorNameSet, row.color_name)
     pushUniqueText(productDeliveryDateSet, row.product_delivery_date)
     pushUniqueText(materialCodeSet, row.material_code)
     pushUniqueText(materialNameSet, row.material_name)
@@ -174,6 +177,7 @@ export function createDashboardColumnFilters({
     orderQuantity: toSortedNumberFilters(orderQuantitySet),
     customer: toSortedTextFilters(customerSet),
     customerModel: toSortedTextFilters(customerModelSet),
+    colorName: toSortedTextFilters(colorNameSet),
     productDeliveryDate: toSortedTextFilters(productDeliveryDateSet),
     materialCode: toSortedTextFilters(materialCodeSet),
     materialName: toSortedTextFilters(materialNameSet),
@@ -314,6 +318,17 @@ export function createOrderStatusDashboardColumns({
       filters: columnFilters.customerModel,
       onFilter: (value, record) =>
         (record.customer_model?.trim() ?? '') === (value as string),
+      filterSearch: true,
+      render: renderText,
+    },
+    {
+      title: '颜色',
+      dataIndex: 'color_name',
+      key: 'color_name',
+      width: 108,
+      filters: columnFilters.colorName,
+      onFilter: (value, record) =>
+        (record.color_name?.trim() ?? '') === (value as string),
       filterSearch: true,
       render: renderText,
     },

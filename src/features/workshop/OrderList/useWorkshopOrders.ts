@@ -13,6 +13,7 @@ import {
   updateWorkshopOrder,
   updateWorkshopOrderStatuses,
 } from '@/services/apiWorkshopOrders'
+import { ORDER_STATUS_DASHBOARD_KEY } from '../OrderStatusDashboard/queryKeys'
 
 const WORKSHOP_ORDERS_KEY = 'workshop-orders' as const
 const WORKSHOP_ORDER_OPTIONS_KEY = [WORKSHOP_ORDERS_KEY, 'options'] as const
@@ -77,6 +78,7 @@ export function useCreateWorkshopOrder() {
     mutationFn: createWorkshopOrder,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
+      [ORDER_STATUS_DASHBOARD_KEY],
       [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
@@ -87,6 +89,7 @@ export function useUpdateWorkshopOrder() {
     mutationFn: updateWorkshopOrder,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
+      [ORDER_STATUS_DASHBOARD_KEY],
       [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
@@ -97,6 +100,7 @@ export function useBatchUpdateWorkshopOrderStatuses() {
     mutationFn: updateWorkshopOrderStatuses,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
+      [ORDER_STATUS_DASHBOARD_KEY],
       [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
@@ -107,6 +111,7 @@ export function useCreateWorkshopOrdersBatch() {
     mutationFn: createWorkshopOrdersBatch,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
+      [ORDER_STATUS_DASHBOARD_KEY],
       [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })
@@ -117,6 +122,7 @@ export function useDeleteWorkshopOrders() {
     mutationFn: deleteWorkshopOrders,
     invalidateQueries: [
       [WORKSHOP_ORDERS_KEY],
+      [ORDER_STATUS_DASHBOARD_KEY],
       [...SALES_ORDER_PROJECT_NOS_KEY],
     ],
   })

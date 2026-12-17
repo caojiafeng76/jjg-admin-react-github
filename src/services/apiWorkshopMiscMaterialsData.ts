@@ -8,6 +8,7 @@ import {
   runWithConcurrency,
 } from './chunkedQuery'
 import supabase from './supabase'
+import { describeWorkshopMiscMaterial, workshopMiscMaterialsKeyOf } from './workshopMiscMaterialsIdentity'
 import { applyWorkshopMiscMaterialsSearchFilters } from './workshopMiscMaterialsSearchFields'
 
 export interface WorkshopMiscMaterialsData {
@@ -16,6 +17,7 @@ export interface WorkshopMiscMaterialsData {
   customer_model: string
   specification: string
   category: string
+  color_name?: string
   remarks: string
   created_at: string
   updated_at: string
@@ -26,6 +28,7 @@ export interface WorkshopMiscMaterialsDataFormValues {
   customer_model: string
   specification: string
   category: string
+  color_name?: string
   remarks: string
 }
 
@@ -38,34 +41,16 @@ function normalizePayload(
     model: values.model.trim(),
     customer_model: (values.customer_model ?? '').trim(),
     specification: (values.specification ?? '').trim(),
+    color_name: (values.color_name ?? '').trim(),
     category: (values.category ?? '').trim(),
     remarks: (values.remarks ?? '').trim(),
   }
 }
 
-/** 判重键：型号 + 客户型号 + 规格 + 类别 */
-export function workshopMiscMaterialsKeyOf(row: {
-  model: string
-  customer_model: string
-  specification: string
-  category: string
-}): string {
-  return `${row.model}\u0000${row.customer_model}\u0000${row.specification}\u0000${row.category}`
-}
-
-export function describeWorkshopMiscMaterial(row: {
-  model: string
-  customer_model: string
-  specification: string
-  category: string
-}): string {
-  return `型号“${row.model}”客户型号“${row.customer_model || '无'}”规格“${row.specification || '无'}”类别“${row.category || '无'}”`
-}
-
 async function checkWorkshopMiscMaterialsDataExists(
   payload: Pick<
     WorkshopMiscMaterialsDataFormValues,
-    'model' | 'customer_model' | 'specification' | 'category'
+    'model' | 'customer_model' | 'specification' | 'category' | 'color_name'
   >,
   excludeId?: string,
 ) {
@@ -76,6 +61,7 @@ async function checkWorkshopMiscMaterialsDataExists(
     .eq('customer_model', payload.customer_model)
     .eq('specification', payload.specification)
     .eq('category', payload.category)
+    .eq('color_name', payload.color_name ?? '')
     .limit(1)
 
   if (excludeId) {
@@ -213,13 +199,14 @@ export async function createWorkshopMiscMaterialsDataBatch(
       customer_model: string
       specification: string
       category: string
+      color_name?: string
     }
   >({
     values: models,
     fetchChunkPage: async (chunk, from, to) => {
       const { data, error: existingError } = await supabase
         .from('workshop_misc_materials_data')
-        .select('model, customer_model, specification, category')
+        .select('model, customer_model, specification, category, color_name')
         .in('model', chunk)
         .order('id', { ascending: true })
         .range(from, to)

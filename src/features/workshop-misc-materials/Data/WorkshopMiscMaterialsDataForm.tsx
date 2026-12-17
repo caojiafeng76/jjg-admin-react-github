@@ -20,6 +20,7 @@ const DEFAULT_VALUES: WorkshopMiscMaterialsDataFormValues = {
   customer_model: '',
   specification: '',
   category: '',
+  color_name: '',
   remarks: '',
 }
 
@@ -48,6 +49,7 @@ export default function WorkshopMiscMaterialsDataForm({
         customer_model: initialValues.customer_model,
         specification: initialValues.specification,
         category: initialValues.category,
+        color_name: initialValues.color_name ?? '',
         remarks: initialValues.remarks,
       })
       return
@@ -88,6 +90,10 @@ export default function WorkshopMiscMaterialsDataForm({
         rules={[{ max: 100, message: '规格不能超过 100 个字符' }]}
       >
         <Input placeholder="请输入规格（可选）" maxLength={100} />
+      </Form.Item>
+
+      <Form.Item name="color_name" label="颜色">
+        <Input placeholder="请输入颜色（可选）" allowClear />
       </Form.Item>
 
       <Form.Item

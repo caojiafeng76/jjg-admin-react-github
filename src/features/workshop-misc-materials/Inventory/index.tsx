@@ -49,6 +49,7 @@ const IMPORT_COLUMNS: TableColumnsType<
   { title: '型号', dataIndex: 'model', width: 140 },
   { title: '客户型号', dataIndex: 'customer_model', width: 140 },
   { title: '规格', dataIndex: 'specification', width: 140 },
+  { title: '颜色', dataIndex: 'color_name', width: 110 },
   { title: '类别', dataIndex: 'category', width: 100 },
   {
     title: '原材料数量',
@@ -252,7 +253,7 @@ export default function WorkshopMiscMaterialsInventoryPage() {
         </ExportButton>
         <ExcelImportModal<WorkshopMiscMaterialsInventoryImportRow>
           title="批量导入材料库存"
-          tip="按「型号 + 客户型号 + 规格 + 类别」匹配已有材料资料并覆盖三项数量与备注；资料不存在的行会导致整批导入失败；数量差额会记入调整记录。"
+          tip="按「型号 + 客户型号 + 规格 + 类别 + 颜色」匹配已有材料资料并覆盖三项数量与备注；资料不存在的行会导致整批导入失败；数量差额会记入调整记录。"
           columns={IMPORT_COLUMNS}
           parseFile={async (file) => {
             const excel = await loadWorkshopMiscMaterialsExcel()

@@ -66,6 +66,13 @@ export default function WorkshopMiscMaterialsDataTable({
         render: renderText,
       },
       {
+        title: '颜色',
+        dataIndex: 'color_name',
+        key: 'color_name',
+        width: 112,
+        render: renderText,
+      },
+      {
         title: '类别',
         dataIndex: 'category',
         key: 'category',
@@ -131,8 +138,8 @@ export default function WorkshopMiscMaterialsDataTable({
       pagination={false}
       scroll={
         data.length > 0
-          ? { x: onOpenDetail ? 1250 : 1130, y: scrollY }
-          : { x: onOpenDetail ? 1250 : 1130 }
+          ? { x: onOpenDetail ? 1362 : 1242, y: scrollY }
+          : { x: onOpenDetail ? 1362 : 1242 }
       }
       size="small"
       locale={{
@@ -148,7 +155,7 @@ export default function WorkshopMiscMaterialsDataTable({
       onRow={record => ({
         ...createKeyboardTableRowProps(
           () => onSelect([record.id]),
-          `选择材料 ${record.model}`,
+          `选择材料 ${record.model}${record.color_name ? `，颜色 ${record.color_name}` : ''}`,
         ),
         onClick: () => onSelect([record.id]),
         style: { cursor: 'pointer', height: rowHeight },

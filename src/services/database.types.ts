@@ -3804,6 +3804,7 @@ export type Database = {
       workshop_misc_materials_data: {
         Row: {
           category: string
+          color_name: string
           created_at: string
           customer_model: string
           id: string
@@ -3815,6 +3816,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          color_name?: string
           created_at?: string
           customer_model?: string
           id?: string
@@ -3825,6 +3827,7 @@ export type Database = {
         }
         Update: {
           category?: string
+          color_name?: string
           created_at?: string
           customer_model?: string
           id?: string
@@ -3838,6 +3841,7 @@ export type Database = {
       workshop_misc_materials_inventory: {
         Row: {
           category: string
+          color_name: string
           created_at: string
           customer_model: string
           finished_quantity: number
@@ -3854,6 +3858,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          color_name?: string
           created_at?: string
           customer_model?: string
           finished_quantity?: number
@@ -3869,6 +3874,7 @@ export type Database = {
         }
         Update: {
           category?: string
+          color_name?: string
           created_at?: string
           customer_model?: string
           finished_quantity?: number
@@ -3885,16 +3891,17 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "workshop_misc_materials_inventory_material_data_id_fkey"
-            columns: ["material_data_id"]
-            isOneToOne: true
+            columns: ["material_data_id", "color_name"]
+            isOneToOne: false
             referencedRelation: "workshop_misc_materials_data"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "color_name"]
           },
         ]
       }
       workshop_misc_materials_inventory_adjustments: {
         Row: {
           category: string
+          color_name: string
           created_at: string
           customer_model: string
           finished_after: number
@@ -3919,6 +3926,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          color_name?: string
           created_at?: string
           customer_model?: string
           finished_after: number
@@ -3942,6 +3950,7 @@ export type Database = {
         }
         Update: {
           category?: string
+          color_name?: string
           created_at?: string
           customer_model?: string
           finished_after?: number
@@ -3968,6 +3977,7 @@ export type Database = {
       workshop_misc_materials_stock_in: {
         Row: {
           category: string
+          color_name: string
           converted_by: string | null
           created_at: string
           customer_model: string
@@ -3987,6 +3997,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          color_name?: string
           converted_by?: string | null
           created_at?: string
           customer_model?: string
@@ -4005,6 +4016,7 @@ export type Database = {
         }
         Update: {
           category?: string
+          color_name?: string
           converted_by?: string | null
           created_at?: string
           customer_model?: string
@@ -4049,6 +4061,7 @@ export type Database = {
         Row: {
           assigned_by: string | null
           category: string
+          color_name: string
           created_at: string
           customer_model: string
           finished_quantity: number
@@ -4068,6 +4081,7 @@ export type Database = {
         Insert: {
           assigned_by?: string | null
           category?: string
+          color_name?: string
           created_at?: string
           customer_model?: string
           finished_quantity?: number
@@ -4086,6 +4100,7 @@ export type Database = {
         Update: {
           assigned_by?: string | null
           category?: string
+          color_name?: string
           created_at?: string
           customer_model?: string
           finished_quantity?: number
@@ -5166,6 +5181,7 @@ export type Database = {
         Returns: {
           category: string
           closing_quantity: number
+          color_name: string
           current_quantity: number
           customer_model: string
           inventory_id: string

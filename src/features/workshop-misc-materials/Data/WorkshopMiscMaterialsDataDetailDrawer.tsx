@@ -242,6 +242,11 @@ export default function WorkshopMiscMaterialsDataDetailDrawer({
                       children: record.specification || '-',
                     },
                     {
+                      key: 'color_name',
+                      label: '颜色',
+                      children: record.color_name || '-',
+                    },
+                    {
                       key: 'category',
                       label: '类别',
                       children: record.category || '-',

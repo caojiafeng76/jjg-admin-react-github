@@ -4,12 +4,15 @@ export function formatWorkshopMiscMaterialLabel(row: {
   customer_model?: string
   specification?: string
   category?: string
+  color_name?: string
 }): string {
   const parts = [
     row.model,
     row.customer_model || '无客户型号',
     row.specification || '无规格',
   ]
+  if (row.color_name)
+    parts.push(row.color_name)
   const category = row.category ? `（${row.category}）` : ''
   return `${parts.join(' / ')}${category}`
 }

@@ -20,6 +20,7 @@ export interface WorkshopMiscMaterialsStockRecord {
   customer_model: string
   specification: string
   category: string
+  color_name?: string
   raw_material_quantity: number
   semi_finished_quantity: number
   finished_quantity: number

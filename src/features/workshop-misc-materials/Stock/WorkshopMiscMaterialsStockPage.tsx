@@ -73,7 +73,7 @@ export default function WorkshopMiscMaterialsStockPage({
   const deleteTitle = targetProject
     ? `删除后将从项目 ${targetProject} 扣回 ${selected?.finished_quantity} 支并退回成品库存，项目库存不足时无法撤销`
     : sourceProject
-      ? `删除后将扣减成品库存，并恢复项目 ${sourceProject} 的 ${selected?.finished_quantity} 支库存`
+      ? `删除后将扣减${selected?.category}库存，并恢复项目 ${sourceProject} 的 ${selected?.total_quantity} 支库存`
       : `删除材料${label}记录`
   const { tableContainerRef, paginationRef, scrollY, rowHeight }
     = useTableHeight({ targetRowCount: 10 })

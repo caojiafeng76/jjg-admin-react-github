@@ -3,7 +3,7 @@ import type { WorkshopMiscMaterialsInventory } from './apiWorkshopMiscMaterialsI
 import { handleApiError } from '@/utils/errorHandler'
 import supabase from './supabase'
 
-type OrderStockSource = Pick<OrderStatusDashboardItem, 'id' | 'project_no' | 'product_model' | 'customer_model' | 'length_mm' | 'inventoryQuantity' | 'convertedQuantity'>
+type OrderStockSource = Pick<OrderStatusDashboardItem, 'id' | 'project_no' | 'product_model' | 'customer_model' | 'color_name' | 'length_mm' | 'inventoryQuantity' | 'convertedQuantity'>
 
 export function getOrderStockConversionProblem(order: OrderStockSource) {
   if (!order.id || !order.project_no?.trim() || !order.product_model?.trim())
@@ -19,7 +19,13 @@ export function getOrderStockConversionProblem(order: OrderStockSource) {
   return null
 }
 
-export async function convertWorkshopOrderStock(order: OrderStockSource) {
+export const stockStages = ['原材料', '半成品', '成品'] as const
+export type StockStage = typeof stockStages[number]
+
+export async function convertWorkshopOrderStock(order: OrderStockSource & {
+  stage?: StockStage
+  stockColor?: string
+}) {
   const problem = getOrderStockConversionProblem(order)
   if (problem)
     throw new Error(problem)
@@ -31,6 +37,9 @@ export async function convertWorkshopOrderStock(order: OrderStockSource) {
       model: order.product_model,
       customerModel: order.customer_model,
       lengthMm: order.length_mm,
+      orderColor: order.color_name ?? null,
+      color: (order.stockColor ?? order.color_name ?? '').trim(),
+      stage: order.stage ?? '半成品',
       quantity: order.inventoryQuantity,
       converted: order.convertedQuantity,
     },

@@ -10,6 +10,7 @@ export type WorkshopMiscMaterialsSearchFieldKey
     | 'customerModel'
     | 'specification'
     | 'category'
+    | 'colorName'
     | 'sourceProjectNo'
     | 'targetProjectNo'
 
@@ -30,6 +31,7 @@ export const WORKSHOP_MISC_MATERIALS_SEARCH_FIELDS: readonly WorkshopMiscMateria
   { key: 'model', column: 'model', label: '型号' },
   { key: 'customerModel', column: 'customer_model', label: '客户型号' },
   { key: 'specification', column: 'specification', label: '规格' },
+  { key: 'colorName', column: 'color_name', label: '颜色' },
   { key: 'category', column: 'category', label: '类别' },
 ]
 
@@ -110,7 +112,7 @@ export function sanitizeWorkshopMiscMaterialsKeyword(keyword?: string): string {
   return (keyword ?? '').trim()
 }
 
-/** 单个关键词同时模糊匹配型号、客户型号、规格或类别 */
+/** 单个关键词同时模糊匹配型号、客户型号、规格、颜色或类别 */
 export function applyWorkshopMiscMaterialsKeyword<
   Q extends { or: (filters: string) => Q },
 >(
@@ -121,7 +123,7 @@ export function applyWorkshopMiscMaterialsKeyword<
   return text
     ? query.or(
         buildPostgrestOrIlikeFilter(
-          ['model', 'customer_model', 'specification', 'category'],
+          ['model', 'customer_model', 'specification', 'category', 'color_name'],
           text,
         ),
       )

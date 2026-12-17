@@ -27,6 +27,7 @@ describe('车间杂项材料 query key', () => {
         pageSize: 10,
         filters: {
           category: ' 板材 ',
+          colorName: ' 银色 ',
           specification: ' 2mm ',
           model: ' 196-01 ',
           customerModel: ' C-1 ',
@@ -43,6 +44,7 @@ describe('车间杂项材料 query key', () => {
           customerModel: 'C-1',
           specification: '2mm',
           category: '板材',
+          colorName: '银色',
         },
       },
     ])
@@ -102,6 +104,8 @@ describe('车间杂项材料权限与工具函数', () => {
         category: '铝材',
       }),
     ).toBe('196-01 / C-196 / 2mm（铝材）')
+    expect(formatWorkshopMiscMaterialLabel({ model: '196-01', customer_model: 'C-196', specification: '2mm', category: '铝材', color_name: '银色' }))
+      .toBe('196-01 / C-196 / 2mm / 银色（铝材）')
     expect(formatWorkshopMiscMaterialLabel({ model: '267-01' })).toBe(
       '267-01 / 无客户型号 / 无规格',
     )

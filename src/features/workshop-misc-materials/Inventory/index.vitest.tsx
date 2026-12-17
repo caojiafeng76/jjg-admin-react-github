@@ -98,6 +98,15 @@ describe('材料库存调整到项目号', () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
+  it('同型号不同颜色独立显示，调整到项目号时保留所选颜色', async () => {
+    const blue = { ...inventory, id: 'inv-blue', color_name: '蓝色' }
+    mocks.list.mockResolvedValue({ items: [inventory, blue], total: 2 })
+    renderPage()
+    fireEvent.click(await screen.findByText('蓝色'))
+    fireEvent.click(screen.getByRole('button', { name: '调整到项目号' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('250 / 蓝色（成品）')
+  })
+
   it('未选择或只有原料、半成品时不能发起调整', async () => {
     mocks.list.mockResolvedValue({ items: [{ ...inventory, finished_quantity: 0, total_quantity: 10 }], total: 1 })
     renderPage()
