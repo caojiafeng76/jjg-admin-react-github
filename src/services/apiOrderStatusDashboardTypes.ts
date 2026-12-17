@@ -319,6 +319,7 @@ export interface OrderStatusDashboardResult {
 
 export interface OrderStatusDashboardFilters {
   customer?: string
+  customerModel?: string
   materialCode?: string
   model?: string
   orderDate?: string

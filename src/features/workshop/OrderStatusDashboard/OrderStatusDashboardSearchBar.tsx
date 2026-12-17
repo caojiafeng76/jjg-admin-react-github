@@ -16,6 +16,7 @@ const TEXT_FILTERS = [
   { key: 'projectNo', label: '项目号', width: 160 },
   { key: 'customer', label: '客户', width: 128 },
   { key: 'model', label: '型号', width: 128 },
+  { key: 'customerModel', label: '客户型号', width: 160 },
   { key: 'materialCode', label: '料号', width: 144 },
 ] as const
 

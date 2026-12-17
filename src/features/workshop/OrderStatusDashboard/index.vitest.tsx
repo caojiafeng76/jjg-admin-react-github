@@ -7,6 +7,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDashboardOrder, createScreenshotDashboardOrders, DASHBOARD_JOB_COLUMNS } from '@/test/fixtures/orderStatusDashboard'
 import OrderStatusDashboard from './index'
+import { useOrderStatusDashboard } from './useOrderStatusDashboard'
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -34,12 +35,12 @@ vi.mock('@/features/workshop/OrderList/useWorkshopOrders', () => ({
 }))
 vi.mock('./useOrderStatusDashboard', () => ({
   ORDER_STATUS_DASHBOARD_KEY: 'order-status-dashboard',
-  useOrderStatusDashboard: ({ page }: { page: number }) => ({
+  useOrderStatusDashboard: vi.fn(({ page }: { page: number }) => ({
     data: { items: mocks.pages[page] ?? [], jobColumns: DASHBOARD_JOB_COLUMNS, total: 40 },
     isLoading: false,
     isPlaceholderData: mocks.isPlaceholderData,
     refetch: mocks.refetch,
-  }),
+  })),
 }))
 vi.mock('./ExtrusionDetailModal', () => ({ ExtrusionDetailModal: () => null }))
 vi.mock('./PrecisionCuttingDetailModal', () => ({ PrecisionCuttingDetailModal: () => null }))
@@ -250,6 +251,70 @@ describe('OrderStatusDashboard current-page export', () => {
     expect(within(closedPanel).getByRole('textbox', { name: '项目号' })).toHaveValue('P-10')
   })
 
+  it('型号与客户型号分别提交，换页签保留条件，单独清空不影响另一栏，重置清除两栏', () => {
+    const { router } = renderPage(2)
+    const params = () => new URLSearchParams(router.state.location.search)
+    const model = screen.getByRole('textbox', { name: '型号' })
+    const customerModel = screen.getByRole('textbox', { name: '客户型号' })
+    fireEvent.change(model, { target: { value: ' 150*3铝片 ' } })
+    fireEvent.change(customerModel, { target: { value: ' 222-167 ' } })
+    fireEvent.keyDown(customerModel, { key: 'Enter', code: 'Enter' })
+    expect(params().get('model')).toBe('150*3铝片')
+    expect(params().get('customerModel')).toBe('222-167')
+    expect(params().get('page')).toBe('1')
+    expect(vi.mocked(useOrderStatusDashboard).mock.lastCall?.[0].filters).toMatchObject({
+      model: '150*3铝片',
+      customerModel: '222-167',
+      status: '生产中',
+    })
+
+    fireEvent.change(model, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: /搜.*索/ }))
+    expect(params().has('model')).toBe(false)
+    expect(params().get('customerModel')).toBe('222-167')
+    fireEvent.click(screen.getByRole('tab', { name: '已结案' }))
+    const panel = within(screen.getByRole('tabpanel', { name: '已结案' }))
+    expect(panel.getByRole('textbox', { name: '客户型号' })).toHaveValue('222-167')
+    expect(vi.mocked(useOrderStatusDashboard).mock.lastCall?.[0].filters).toMatchObject({
+      model: undefined,
+      customerModel: '222-167',
+      status: '已结案',
+    })
+    fireEvent.click(panel.getByRole('button', { name: /重.*置/ }))
+    expect(params().has('customerModel')).toBe(false)
+    expect(params().has('model')).toBe(false)
+    expect(panel.getByRole('textbox', { name: '客户型号' })).toHaveValue('')
+  })
+
+  it('使用型号表头筛选时保留客户型号条件', async () => {
+    const { router } = renderPage()
+    const params = () => new URLSearchParams(router.state.location.search)
+    const input = screen.getByRole('textbox', { name: '客户型号' })
+    fireEvent.change(input, { target: { value: '222-167' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await filterColumn('型号', '105-268')
+    expect(params().get('model')).toBe('105-268')
+    expect(params().get('customerModel')).toBe('222-167')
+  })
+
+  it('客户型号本页精筛不丢失手输的部分型号，导出只包含可见订单', async () => {
+    mocks.pages[1] = [
+      createDashboardOrder({ id: 'keep', product_model: '105-268', customer_model: '222-167叶片3孔盖板' }),
+      createDashboardOrder({ id: 'omit', product_model: '105-268', customer_model: '222-167叶片1孔盖板' }),
+    ]
+    const { router } = renderPage()
+    const params = () => new URLSearchParams(router.state.location.search)
+    fireEvent.change(screen.getByRole('textbox', { name: '客户型号' }), { target: { value: '222-167' } })
+    const model = screen.getByRole('textbox', { name: '型号' })
+    fireEvent.change(model, { target: { value: '105- 105-268' } })
+    fireEvent.keyDown(model, { key: 'Enter', code: 'Enter' })
+    await filterColumn('客户型号', '222-167叶片3孔盖板')
+    expect(params().get('model')).toBe('105- 105-268')
+    expect(params().get('customerModel')).toBe('222-167')
+    await exportPage()
+    expect(mocks.exportExcel.mock.calls.at(-1)![0]).toEqual([mocks.pages[1][0]])
+  }, 20000)
+
   it('omits external field labels in the search bar while keeping placeholders and accessible names on both tabs', () => {
     renderPage(1)
 
@@ -258,12 +323,12 @@ describe('OrderStatusDashboard current-page export', () => {
       const filterRegion = within(panel).getByRole('region', { name: '筛选条件' })
 
       expect(filterRegion.querySelectorAll('label')).toHaveLength(0)
-      for (const labelText of ['交货日期', '项目号', '客户', '型号', '料号', '状态']) {
+      for (const labelText of ['交货日期', '项目号', '客户', '型号', '客户型号', '料号', '状态']) {
         expect(within(filterRegion).queryByText(labelText, { exact: true })).not.toBeInTheDocument()
       }
 
       expect(within(filterRegion).getByRole('textbox', { name: '交货日期' })).toHaveAttribute('placeholder', '交货日期')
-      for (const fieldName of ['项目号', '客户', '型号', '料号']) {
+      for (const fieldName of ['项目号', '客户', '型号', '客户型号', '料号']) {
         expect(within(filterRegion).getByRole('textbox', { name: fieldName })).toHaveAttribute('placeholder', fieldName)
       }
       expect(within(filterRegion).getByRole('combobox', { name: '生产状态' })).toBeInTheDocument()

@@ -4969,6 +4969,7 @@ export type Database = {
       get_order_status_dashboard_v2: {
         Args: {
           p_customer?: string
+          p_customer_model_keywords?: string[]
           p_material_code?: string
           p_model_keywords?: string[]
           p_order_date?: string
@@ -4983,6 +4984,7 @@ export type Database = {
       get_order_status_dashboard_with_stock: {
         Args: {
           p_customer?: string
+          p_customer_model_keywords?: string[]
           p_material_code?: string
           p_model_keywords?: string[]
           p_order_date?: string

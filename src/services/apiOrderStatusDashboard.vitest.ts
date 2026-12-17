@@ -59,6 +59,33 @@ describe('buildJobColumns', () => {
 })
 
 describe('getOrderStatusDashboard', () => {
+  it.each([
+    [{ model: '222-167' }, ['222-167'], []],
+    [{ customerModel: '222-167' }, undefined, ['222-167']],
+    [{ model: '150*3铝片,222-167', customerModel: ' 叶片，盖板 叶片 ' }, ['150*3铝片', '222-167'], ['叶片', '盖板']],
+    [{ model: ' ', customerModel: '，' }, undefined, undefined],
+  ] as const)('拆开两组型号关键词，翻页时同样传到服务端 %o', async (filters, model, customerModel) => {
+    mockRpc.mockResolvedValueOnce({ data: { items: [], total: 0 }, error: null })
+    await getOrderStatusDashboard({ page: 2, pageSize: 10, filters, processRows: [] })
+    expect(mockRpc).toHaveBeenCalledExactlyOnceWith('get_order_status_dashboard_with_stock', expect.objectContaining({
+      p_page: 2,
+      p_page_size: 10,
+      p_model_keywords: model,
+      p_customer_model_keywords: customerModel,
+    }))
+  })
+
+  it('未部署新参数时，型号查询不能回退到会混查客户型号的旧接口', async () => {
+    mockRpc.mockResolvedValueOnce({ error: { code: 'PGRST202', message: 'missing function' } })
+    await expect(getOrderStatusDashboard({
+      page: 1,
+      pageSize: 20,
+      filters: { model: '222-167' },
+      processRows: [],
+    })).rejects.toThrow(/型号筛选尚未更新/)
+    expect(mockRpc).toHaveBeenCalledOnce()
+  })
+
   it('keeps a specific last CNC operation when a generic CNC standard is not last', async () => {
     mockRpc.mockResolvedValue({
       data: {
@@ -342,8 +369,19 @@ describe('getOrderStatusDashboard', () => {
       return table === 'process_standards' ? processStandardsQuery : packagingQuery
     })
 
-    const exported = await getOrderStatusDashboardForExport({ total: 205 })
+    const exported = await getOrderStatusDashboardForExport({
+      total: 205,
+      filters: { model: '150*3铝片', customerModel: '222-167' },
+    })
 
+    expect(mockRpc).toHaveBeenCalledTimes(2)
+    for (const page of [1, 2]) {
+      expect(mockRpc).toHaveBeenNthCalledWith(page, 'get_order_status_dashboard_with_stock', expect.objectContaining({
+        p_page: page,
+        p_model_keywords: ['150*3铝片'],
+        p_customer_model_keywords: ['222-167'],
+      }))
+    }
     expect(exported).toHaveLength(201)
     expect(exported[0]?.jobDetailCounts?.CNC).toBe(1)
     expect(tableCalls.filter(table => table === 'process_standards')).toHaveLength(1)

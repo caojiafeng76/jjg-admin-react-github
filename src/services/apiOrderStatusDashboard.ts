@@ -167,10 +167,14 @@ async function getOrderStatusDashboardRpcResult({
   filters?: OrderStatusDashboardFilters
   signal?: AbortSignal
 }): Promise<OrderStatusDashboardRpcResult> {
+  const modelKeywords = normalizeSearchKeywords(filters?.model)
+  const customerModelKeywords = normalizeSearchKeywords(filters?.customerModel)
   const args = {
     p_customer: filters?.customer || undefined,
+    // 只查型号时也指定新参数，避免旧版 RPC 静默混入客户型号命中的订单。
+    p_customer_model_keywords: customerModelKeywords ?? (modelKeywords ? [] : undefined),
     p_material_code: filters?.materialCode || undefined,
-    p_model_keywords: normalizeSearchKeywords(filters?.model),
+    p_model_keywords: modelKeywords,
     p_order_date: filters?.orderDate || undefined,
     p_page: page,
     p_page_size: pageSize,
@@ -183,6 +187,9 @@ async function getOrderStatusDashboardRpcResult({
     return signal ? query.abortSignal(signal) : query
   }
   const result = await request('get_order_status_dashboard_with_stock')
+  if (result.error?.code === 'PGRST202' && (modelKeywords || customerModelKeywords)) {
+    throw handleApiError(result.error, '订单现状的型号筛选尚未更新，请联系管理员')
+  }
   // 迁移前保留原看板的读取能力，不在权限或业务错误时回退。
   const { data, error } = result.error?.code === 'PGRST202'
     ? await request('get_order_status_dashboard_v2')

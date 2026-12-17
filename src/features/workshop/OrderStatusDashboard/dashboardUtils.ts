@@ -22,6 +22,7 @@ export const PRODUCTION_STATUS_OPTIONS: Array<{
 
 export const EMPTY_SEARCH_VALUES: SearchValues = {
   customer: '',
+  customerModel: '',
   materialCode: '',
   model: '',
   orderDate: '',
@@ -36,6 +37,7 @@ export const STATUS_TABS: Array<{ key: WorkshopOrderStatus, label: string }> = [
 
 export interface SearchValues {
   customer: string
+  customerModel: string
   materialCode: string
   model: string
   orderDate: string

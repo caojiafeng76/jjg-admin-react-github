@@ -104,6 +104,7 @@ export default function OrderStatusDashboard() {
   const searchParamValues = useMemo<SearchValues>(
     () => ({
       customer: searchParams.get('customer')?.trim() ?? '',
+      customerModel: searchParams.get('customerModel')?.trim() ?? '',
       materialCode: searchParams.get('materialCode')?.trim() ?? '',
       orderDate: searchParams.get('orderDate')?.trim() ?? '',
       productionStatus: normalizeProductionStatusFilter(
@@ -122,6 +123,7 @@ export default function OrderStatusDashboard() {
   const filters = useMemo(
     () => ({
       customer: searchParamValues.customer || undefined,
+      customerModel: searchParamValues.customerModel || undefined,
       materialCode: searchParamValues.materialCode || undefined,
       orderDate: searchParamValues.orderDate || undefined,
       productionStatus: searchParamValues.productionStatus || undefined,
@@ -244,10 +246,11 @@ export default function OrderStatusDashboard() {
     () =>
       createDashboardColumnFilters({
         jobColumns,
-        modelOptions,
+        // 表头筛选其他列时，Ant Design 只回传菜单中存在的值，需保留手输的部分型号。
+        modelOptions: Array.from(new Set([...modelOptions, ...modelFilterValues])),
         rows,
       }),
-    [jobColumns, modelOptions, rows],
+    [jobColumns, modelFilterValues, modelOptions, rows],
   )
 
   const baseColumns = useMemo(
@@ -316,6 +319,7 @@ export default function OrderStatusDashboard() {
     const next = new URLSearchParams(searchParams)
 
     setOrDeleteParam(next, 'customer', submittedValues.customer)
+    setOrDeleteParam(next, 'customerModel', submittedValues.customerModel)
     setOrDeleteParam(next, 'materialCode', submittedValues.materialCode)
     setOrDeleteParam(next, 'orderDate', submittedValues.orderDate)
     setOrDeleteParam(next, 'productionStatus', submittedValues.productionStatus)
@@ -331,6 +335,7 @@ export default function OrderStatusDashboard() {
     const next = new URLSearchParams(searchParams)
 
     next.delete('customer')
+    next.delete('customerModel')
     next.delete('materialCode')
     next.delete('orderDate')
     next.delete('productionStatus')
@@ -357,17 +362,14 @@ export default function OrderStatusDashboard() {
       return
     }
 
-    const selectedModels = (tableFilters.product_model ?? [])
-      .map(String)
-      .filter(Boolean)
-    const next = new URLSearchParams(searchParams)
-    const modelValue = selectedModels.join(',')
-
-    if (modelValue === modelFilterValues.join(',')) {
+    // 其他列的筛选会按菜单顺序回传型号，顺序改变不应重写搜索文字或跳回第一页。
+    const selectedModels = new Set((tableFilters.product_model ?? []).map(String).filter(Boolean))
+    if (selectedModels.size === modelFilterValues.length && modelFilterValues.every(model => selectedModels.has(model))) {
       return
     }
 
-    setOrDeleteParam(next, 'model', modelValue)
+    const next = new URLSearchParams(searchParams)
+    setOrDeleteParam(next, 'model', Array.from(selectedModels).join(','))
     next.set('page', '1')
     setSearchParams(next)
     closeDetailModals()
