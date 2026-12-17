@@ -17,6 +17,14 @@
 
 ## 2026-12-17
 
+- **类别**：变更
+- **范围**：`supabase/functions/_shared/admin.ts`、`supabase/functions/_shared/proxy-security.ts`、`deno.lock`
+- **摘要**：补记 2026-12-14 的 Supabase Edge 函数依赖更新。管理员模块从 esm.sh 2.57.4、代理鉴权模块从 npm 2.x 统一到 `npm:@supabase/supabase-js@2.120.0`，与前端锁定版本一致。移除旧 CDN 校验项，保持权限逻辑不变，未更新首页日志。
+- **验证**：本次提交前，增量 lint、11 个入口的 Deno 冻结锁文件检查、6 个文件的 43 项 Vitest 及禁网模拟的 10 项鉴权和错误路径检查通过。未部署函数。
+  - 2026-12-14 验证记录：`deno check --frozen supabase/functions/*/index.ts` 检查 11 个入口通过，相关 Vitest 3 个文件 11 项通过。Deno 禁网模拟验证管理员允许与拒绝、代理允许、403 和 401 共 5 项通过。未运行前端全量测试或构建，未连接远程数据库或部署函数。
+
+## 2026-12-17
+
 - **类别**：修复 / 文档
 - **范围**：`docs/sql-drafts/20261214_rename_jintan_parts_luosi_to_luoding.sql`、`scripts/db-sql-guard.mjs`、生产库 `public.jintan_parts_data` / `public.jintan_parts_inventory` / `public.jintan_parts_stock_in` / `public.jintan_parts_stock_out` / `public.jintan_inventory_adjustments`
 - **摘要**：补记 2026-12-14 的配件名称修正和 Windows 终端确认修复。
