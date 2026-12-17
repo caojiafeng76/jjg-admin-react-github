@@ -134,7 +134,11 @@ export async function confirmSqlExecution(sql, target, options = {}) {
     }
   }
   finally {
-    terminal?.close()
+    // Pause instead of closing rl: in Bun on Windows, rl.close() breaks inherited TTY prompts in child CLIs.
+    if (terminal) {
+      terminal.pause()
+      process.stdin.unref?.()
+    }
   }
 }
 

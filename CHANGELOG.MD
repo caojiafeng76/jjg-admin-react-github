@@ -17,6 +17,17 @@
 
 ## 2026-12-17
 
+- **类别**：修复 / 文档
+- **范围**：`docs/sql-drafts/20261214_rename_jintan_parts_luosi_to_luoding.sql`、`scripts/db-sql-guard.mjs`、生产库 `public.jintan_parts_data` / `public.jintan_parts_inventory` / `public.jintan_parts_stock_in` / `public.jintan_parts_stock_out` / `public.jintan_inventory_adjustments`
+- **摘要**：补记 2026-12-14 的配件名称修正和 Windows 终端确认修复。
+  - 新增并执行一次性事务化 SQL 修复脚本，将金檀木业配件资料中 10 条后缀为「螺丝」的名称统一改为「螺钉」（`220U / A` 8 条、`通用 / A` 2 条，无唯一键冲突），经 `jintan_parts_data_inventory_sync` 触发器自动同步 `jintan_parts_inventory`（10 条）及月度库存报表 `get_jintan_monthly_inventory_report`，未改动数量与采购厂家（「南浔螺丝店」35 条保持不变）。
+  - 事务内临时停用并恢复 `jintan_parts_stock_in_apply` / `jintan_parts_stock_out_apply` 触发器，同步更新上述 10 条配件关联的入库（4 条）、出库（15 条）和库存调整（7 条）历史名称快照；保留 4 条 `2026-11-26` 遗留旧入库快照（「钻尾螺丝」/「盘头钻尾螺丝」）不动。
+  - 修复 `scripts/db-sql-guard.mjs` 在 Windows + Bun 1.4.5 下完成三次确认后调用 `terminal.close()` 破坏子进程 TTY raw mode 输入导致后续 `supabase` CLI 交互确认框无响应卡死的问题，改为 `terminal.pause()` 与 `process.stdin.unref?.()`。仅涉及数据修正与内部脚本维护，未改动应用源码、数据库 schema 及首页日志。
+- **验证**：本次提交前，增量 lint、49 项 Node 测试及 25 项 SQL 保护脚本测试通过。静态核对了事务范围、触发器恢复和三次确认要求，未重新执行 SQL。
+  - 2026-12-14 验证记录：已由用户在交互终端通过 `bun run db:query -- --write --file docs/sql-drafts/20261214_rename_jintan_parts_luosi_to_luoding.sql` 完成生产库（`mlcptrkvkseyqxxlfcme`）写入。写入后通过 `bun run db:query` 只读核验：`jintan_parts_data` / `jintan_parts_inventory` / `jintan_parts_stock_out` / `jintan_inventory_adjustments`（`category = 'parts'`）残留「螺丝」后缀均为 `0` 行，`jintan_parts_stock_in` 残留仅余 4 条 2026-11-26 旧快照，10 条目标配件名称在主表与库存表 100% 一致且库存数量未变（近 3 小时新增调整流水 `0` 条），关联入库 4 / 出库 15 / 调整 7 条快照均已同步为新名称，采购厂家「南浔螺丝店」35 条保持不变，`jintan_parts_stock_in_apply` 与 `jintan_parts_stock_out_apply` 等 12 个相关触发器状态均为启用（`O`）。脚本侧验证：`bunx eslint scripts/db-sql-guard.mjs`、`bun run lint:changed`（3 个受 ESLint 管理改动文件 0 error）、`bun run test:node`（49 项通过）、`bun run test:changed -- scripts/db-sql-guard.mjs`（25 项通过）、Windows ConPTY 实机交互测试（本地测试目标 `postgresql://postgres@127.0.0.1:1/postgres`，三次中文确认后子进程 `[y/N]` 确认框正常弹出并响应取消）及 `git diff --check` 均通过。未改动前端源码与 schema，未执行全量前端单测、构建、`db:types` 或 `get_jintan_monthly_inventory_report` RPC 实测。
+
+## 2026-12-17
+
 - **类别**：修复
 - **范围**：订单现状搜索栏、表头筛选、查询服务、回归测试、`20261217130000_split_order_status_model_filters.sql` 及首页更新日志
 - **摘要**：型号仅匹配产品型号，新增独立的客户型号搜索。单栏内多个关键词匹配任意一个，两栏同时填写时取交集，统一在分页、汇总之前筛选。保留客户型号表头的本页精确筛选，避免操作表头时丢失手输型号、重排关键词或重置页码。旧接口缺少新参数时提示更新，防止混入其他型号。
