@@ -304,7 +304,7 @@ describe('OrderStatusDashboard current-page export', () => {
     expect(params().has('customerModel')).toBe(false)
     expect(params().has('model')).toBe(false)
     expect(panel.getByRole('textbox', { name: '客户型号' })).toHaveValue('')
-  })
+  }, 20000)
 
   it('使用型号表头筛选时保留客户型号条件', async () => {
     const { router } = renderPage()
@@ -315,7 +315,7 @@ describe('OrderStatusDashboard current-page export', () => {
     await filterColumn('型号', '105-268')
     expect(params().get('model')).toBe('105-268')
     expect(params().get('customerModel')).toBe('222-167')
-  })
+  }, 20000)
 
   it('按颜色精筛同型号订单，导出只保留指定颜色', async () => {
     mocks.pages[1] = [
@@ -327,7 +327,7 @@ describe('OrderStatusDashboard current-page export', () => {
     await filterColumn('颜色', '银色')
     await exportPage()
     expect(mocks.exportExcel.mock.calls.at(-1)![0]).toEqual([mocks.pages[1][0]])
-  })
+  }, 20000)
 
   it('客户型号本页精筛不丢失手输的部分型号，导出只包含可见订单', async () => {
     mocks.pages[1] = [

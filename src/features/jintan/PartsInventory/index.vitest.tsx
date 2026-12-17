@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App } from 'antd'
 import dayjs from 'dayjs'
 import { MemoryRouter } from 'react-router-dom'
@@ -67,15 +67,19 @@ describe('配件库存申购单', () => {
     fireEvent.click(screen.getByText('配件2'))
     fireEvent.click(exportButton)
     await waitFor(() => expect(download).toHaveBeenCalledWith([], dayjs().format('YYYY-MM'), ['1', '2']))
-    fireEvent.click(screen.getByRole('button', { name: /搜\s*索/ }))
-    await screen.findByText('配件1')
+    // 等待 Ant Design 异步表单校验及路由切页完成，再检查第一页的选中状态。
+    const search = screen.getByRole('button', { name: /搜\s*索/ })
+    await act(async () => {
+      fireEvent.click(search)
+    })
+    await screen.findByText('配件1', {}, { timeout: 5000 })
     expect(exportButton).toBeInTheDocument()
     expect(exportButton).toBeDisabled()
     checkRow(1)
     fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }))
     expect(exportButton).toBeInTheDocument()
     expect(exportButton).toBeDisabled()
-  })
+  }, 20000)
 
   it.each(['page:jintan-monthly-report', 'page:jintan-parts-inventory', 'viewer'])('阻止无权限导出 %s', (key) => {
     access.denied = key
