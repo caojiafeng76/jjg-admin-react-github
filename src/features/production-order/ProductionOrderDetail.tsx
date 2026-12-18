@@ -320,6 +320,7 @@ export default function ProductionOrderDetail({
         onCancel={() => setIsItemModalOpen(false)}
         onSubmit={handleItemSubmit}
         initialValues={editingItem}
+        isAudited={currentOrder.is_audited}
         orderId={order.id}
         compact={compact}
         submitting={addItemMutation.isPending || updateItemMutation.isPending}

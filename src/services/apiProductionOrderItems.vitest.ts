@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { calculateProductionOrderHourSummary } from './apiProductionOrderCalculations'
 import {
+  addProductionOrderItem,
   addProductionOrderItems,
   calculateQualifiedHours,
   resolveProductionOrderItemStandardSeconds,
@@ -148,6 +149,22 @@ describe('apiProductionOrderItems & apiProductionOrderCalculations', () => {
     expect(summary.totalDefectHours).toBe(0.01)
     expect(summary.totalQualifiedHours).toBe(3.49)
     expect(summary.efficiency).toBeCloseTo(3.49 / 4, 10)
+  })
+
+  it('单条新增保留已匹配的零秒标准，不再用批查缓存覆盖', async () => {
+    mocks.resolveStandardSecondsBatch.mockResolvedValue([100])
+    const created = await addProductionOrderItem({
+      order_id: 'order-1',
+      project_no: 'P-9',
+      product_model: '800',
+      operation: '精切',
+      standard_seconds: 0,
+      theoretical_seconds: 20,
+      incoming_qualified_quantity: 5,
+      qualified_quantity: 5,
+    })
+    expect(mocks.resolveStandardSecondsBatch).not.toHaveBeenCalled()
+    expect(created).toMatchObject({ standard_seconds: 0, theoretical_seconds: 20 })
   })
 
   it('addProductionOrderItems 在单次批量请求中补齐 standard_seconds 并插入全部明细', async () => {

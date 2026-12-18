@@ -9,6 +9,7 @@ import {
   getProductionOrderItems,
   updateProductionOrderItem,
 } from '@/services/apiProductionOrderItems'
+import { productionItemWriteKeys } from './queryKeys'
 
 const PRODUCTION_ORDER_ITEMS_KEY = 'production-order-items' as const
 
@@ -30,7 +31,7 @@ export function useAddProductionOrderItem(options?: MutationBehaviorOptions) {
     mutationFn: addProductionOrderItem,
     invalidateQueries: options?.skipInvalidation
       ? []
-      : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
+      : productionItemWriteKeys,
   })
 }
 
@@ -39,7 +40,7 @@ export function useAddProductionOrderItems(options?: MutationBehaviorOptions) {
     mutationFn: addProductionOrderItems,
     invalidateQueries: options?.skipInvalidation
       ? []
-      : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
+      : productionItemWriteKeys,
   })
 }
 
@@ -54,7 +55,7 @@ export function useUpdateProductionOrderItem(options?: MutationBehaviorOptions) 
     }) => updateProductionOrderItem({ id, values }),
     invalidateQueries: options?.skipInvalidation
       ? []
-      : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
+      : productionItemWriteKeys,
   })
 }
 
@@ -63,6 +64,6 @@ export function useDeleteProductionOrderItems(options?: MutationBehaviorOptions)
     mutationFn: deleteProductionOrderItems,
     invalidateQueries: options?.skipInvalidation
       ? []
-      : [[PRODUCTION_ORDER_ITEMS_KEY], ['production-orders']],
+      : productionItemWriteKeys,
   })
 }

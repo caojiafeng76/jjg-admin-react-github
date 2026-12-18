@@ -8,6 +8,9 @@ import MobileProductionOrderScanPage from './MobileProductionOrderScanPage'
 
 const mocks = vi.hoisted(() => ({
   role: 'employee' as string,
+  operations: vi.fn(),
+  salesDetail: vi.fn(),
+  isAudited: false,
   message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
   updateProductionOrderItem: vi.fn(),
   addProductionOrderItem: vi.fn(),
@@ -41,31 +44,24 @@ vi.mock('@/services/apiProductionOrderItems', () => ({
   updateProductionOrderItem: mocks.updateProductionOrderItem,
 }))
 
+vi.mock('./useProductionOrders', () => ({
+  useProductionOrder: () => ({ data: { is_audited: mocks.isAudited } }),
+}))
+
 vi.mock('./useProcessStandards', () => ({
+  useSalesOrderByProjectNo: mocks.salesDetail,
   useSalesOrdersProjectNos: () => ({
     data: [
       {
         project_no: 'P001',
         product_model: 'M1',
+        material_code: 'MAT-1',
         length_mm: 1200,
         customer_model: 'C1',
       },
     ],
   }),
-  useOperationsByModel: () => ({
-    data: {
-      matchLevel: 'type-a',
-      records: [
-        {
-          operation: '精切',
-          record_type: 'A',
-          part_no: '',
-          standard_seconds: 12,
-          theoretical_seconds: 10,
-        },
-      ],
-    },
-  }),
+  useOperationsByModel: mocks.operations,
 }))
 
 vi.mock('./useMachineEquipmentOptions', () => ({
@@ -108,6 +104,9 @@ vi.mock('@/ui/mobile/MobileBottomSelectSheet', () => ({
 
 const EDITING_ITEM = {
   id: 'item1',
+  order_id: 'order1',
+  standard_seconds: 0,
+  theoretical_seconds: 0,
   project_no: 'P001',
   product_model: 'M1',
   length_mm: 1200,
@@ -144,6 +143,19 @@ describe('MobileProductionOrderScanPage', { timeout: 15_000 }, () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.role = 'employee'
+    mocks.isAudited = false
+    mocks.salesDetail.mockReturnValue({ data: undefined })
+    mocks.operations.mockImplementation(({ partNo }) => ({
+      data: partNo === 'MAT-1'
+        ? {
+            matchLevel: 'type-a',
+            records: [
+              { operation: '精切', standard_seconds: 12, theoretical_seconds: 10 },
+              { operation: '切割', standard_seconds: 0, theoretical_seconds: 20 },
+            ],
+          }
+        : { matchLevel: 'type-b', records: [] },
+    }))
   })
 
   afterEach(() => {
@@ -178,6 +190,7 @@ describe('MobileProductionOrderScanPage', { timeout: 15_000 }, () => {
           incoming_qualified_quantity: 10,
           qualified_quantity: 8,
           standard_seconds: 12,
+          theoretical_seconds: 10,
           remark: '原备注',
         }),
       }),
@@ -205,6 +218,54 @@ describe('MobileProductionOrderScanPage', { timeout: 15_000 }, () => {
       }),
     )
     expect(mocks.message.error).not.toHaveBeenCalledWith('请选择机器编号')
+  })
+
+  it('列表缺少项目时按项目号补查料号，带入唯一标准并保留已有理论秒数', async () => {
+    const user = userEvent.setup()
+    mocks.salesDetail.mockImplementation(projectNo => ({
+      data: projectNo === 'P002' ? { ...EDITING_ITEM, project_no: projectNo, material_code: 'MAT-1' } : undefined,
+    }))
+    renderPage({ editingItem: { ...EDITING_ITEM, project_no: 'P002', theoretical_seconds: 17 }, returnTo: '/back' })
+    await user.click(screen.getByRole('button', { name: /保存工序明细/ }))
+    expect(mocks.operations).toHaveBeenCalledWith({ model: 'M1', length: 1200, partNo: 'MAT-1' })
+    expect(mocks.updateProductionOrderItem).toHaveBeenCalledWith({
+      id: 'item1',
+      values: expect.objectContaining({ standard_seconds: 12, theoretical_seconds: 17 }),
+    })
+  })
+
+  it('匹配失败也不会把原有工时清零', async () => {
+    const user = userEvent.setup()
+    mocks.operations.mockReturnValue({ isError: true })
+    renderPage({ editingItem: { ...EDITING_ITEM, standard_seconds: 100, theoretical_seconds: 327 }, returnTo: '/back' })
+    await user.click(screen.getByRole('button', { name: /保存工序明细/ }))
+    expect(mocks.updateProductionOrderItem).toHaveBeenCalledWith({
+      id: 'item1',
+      values: expect.objectContaining({ standard_seconds: 100, theoretical_seconds: 327 }),
+    })
+  })
+
+  it('更换工序时可使用明确维护的零秒标准，理论秒数随工序更新', async () => {
+    const user = userEvent.setup()
+    renderPage({ editingItem: { ...EDITING_ITEM, standard_seconds: 100, theoretical_seconds: 327 }, returnTo: '/back' })
+    await user.click(screen.getByRole('button', { name: /^精切/ }))
+    await user.click(screen.getByRole('button', { name: '选项:切割' }))
+    await user.click(screen.getByRole('button', { name: /请选择机器编号/ }))
+    await user.click(screen.getByRole('button', { name: '选项:无' }))
+    await user.click(screen.getByRole('button', { name: /保存工序明细/ }))
+    expect(mocks.updateProductionOrderItem).toHaveBeenCalledWith({
+      id: 'item1',
+      values: expect.objectContaining({ operation: '切割', standard_seconds: 0, theoretical_seconds: 20 }),
+    })
+  })
+
+  it('已审核的工单不能通过员工编辑页提交', async () => {
+    const user = userEvent.setup()
+    mocks.isAudited = true
+    renderPage({ editingItem: EDITING_ITEM })
+    await user.click(screen.getByRole('button', { name: /保存工序明细/ }))
+    expect(mocks.updateProductionOrderItem).not.toHaveBeenCalled()
+    expect(mocks.message.error).toHaveBeenCalledWith(expect.stringContaining('已审核'))
   })
 
   it('新建时依次校验项目号、工序、机器与来料数量', async () => {

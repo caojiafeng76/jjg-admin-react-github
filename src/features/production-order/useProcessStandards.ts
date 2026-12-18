@@ -35,6 +35,7 @@ export function useOperationsByModel({
       getOperationsByModel({ model: model!, length, partNo, signal }),
     enabled: !!model,
     ...queryConfig.detail,
+    throwOnError: false,
   })
 }
 
@@ -79,5 +80,6 @@ export function useSalesOrderByProjectNo(projectNo: string | undefined) {
     queryFn: ({ signal }) => getSalesOrderByProjectNo(projectNo!, signal),
     enabled: !!projectNo,
     ...queryConfig.detail,
+    throwOnError: false,
   })
 }

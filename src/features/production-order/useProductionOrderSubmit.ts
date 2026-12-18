@@ -8,6 +8,7 @@ import { saveProductionOrder } from '@/services/apiProductionOrderSave'
 import { getUserErrorMessage } from '@/utils/errorHandler'
 import { feedbackText } from '@/utils/feedbackText'
 import { isAuditedRecord } from './productionOrderPageUtils'
+import { productionItemWriteKeys } from './queryKeys'
 
 const ITEM_KEYS = [
   'project_no',
@@ -52,16 +53,7 @@ export function useProductionOrderSubmit({
   const submittingRef = useRef(false)
   const save = useMutationWithInvalidation({
     mutationFn: saveProductionOrder,
-    invalidateQueries: [
-      ['production-orders'],
-      ['production-order-items'],
-      ['production-orders-today-check'],
-      ['machine-runtime-detail'],
-      ['machine-runtime-summary'],
-      ['production-daily-report'],
-      ['order-status-dashboard'],
-      ['production-scheduling'],
-    ],
+    invalidateQueries: productionItemWriteKeys,
   })
   return async ({ order, items }: { order: Partial<ProductionOrder>, items: OrderItem[] }) => {
     if (submittingRef.current)

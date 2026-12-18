@@ -6,7 +6,7 @@ import type {
   ProcessStandardMatchLevel,
   useSalesOrdersProjectNos,
 } from './useProcessStandards'
-import { Button, Form, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
+import { Form, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
 import {
   ITEM_FORM_INITIAL_VALUES,
   MATCH_LEVEL_COLORS,
@@ -24,7 +24,9 @@ export interface ProductionOrderMachineOption {
 }
 
 export interface ProductionOrderFormItemModalProps {
-  suggestedSeconds?: number
+  standardSeconds?: number
+  notice?: string
+  matching: boolean
   compact: boolean
   editingItemIndex: number | null
   filteredMachineOptions: ProductionOrderMachineOption[]
@@ -46,7 +48,9 @@ export interface ProductionOrderFormItemModalProps {
 }
 
 export default function ProductionOrderFormItemModal({
-  suggestedSeconds,
+  standardSeconds,
+  notice,
+  matching,
   compact,
   editingItemIndex,
   filteredMachineOptions,
@@ -74,6 +78,7 @@ export default function ProductionOrderFormItemModal({
       title={editingItemIndex !== null ? '编辑工序' : '添加工序'}
       open={open}
       onOk={() => itemForm.submit()}
+      okButtonProps={{ disabled: isOperationSelected && (standardSeconds === undefined || matching) }}
       onCancel={onCancel}
       width={compact ? 'calc(100vw - 20px)' : 600}
       style={compact ? { top: 12, maxWidth: 560 } : undefined}
@@ -151,6 +156,7 @@ export default function ProductionOrderFormItemModal({
 
           <Form.Item
             name="operation"
+            extra={notice}
             label="工序"
             rules={[{ required: true, message: '请选择工序' }]}
           >
@@ -249,25 +255,16 @@ export default function ProductionOrderFormItemModal({
             />
           </Form.Item>
 
-          <Form.Item name="theoretical_seconds" hidden>
-            <Input />
-          </Form.Item>
-
           {!compact && !hideCostColumns
             ? (
                 <Form.Item
-                  name="standard_seconds"
+                  htmlFor="standard_seconds"
                   label="标准工时(秒)"
-                  extra={suggestedSeconds
-                    ? (
-                        <Button type="link" size="small" onClick={() => itemForm.setFieldValue('standard_seconds', suggestedSeconds)}>
-                          采用当前标准（{suggestedSeconds} 秒）
-                        </Button>
-                      )
-                    : undefined}
-                  rules={[{ required: true, message: '请输入标准工时' }]}
+                  required
                 >
                   <InputNumber
+                    id="standard_seconds"
+                    value={standardSeconds ?? null}
                     style={{ width: '100%' }}
                     min={0}
                     placeholder="根据工序自动带出"

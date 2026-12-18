@@ -2,7 +2,7 @@ import type { ScannedProjectPayload } from './ProjectNoScanButton'
 import type { ProcessStandardMatchLevel } from './useProcessStandards'
 
 import type { ProductionOrderItem } from '@/services/apiProductionOrderItems'
-import { Button, Form, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
+import { Form, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { isViewerRole } from '@/config/access'
 import { useAuth } from '@/contexts/useAuth'
@@ -13,18 +13,15 @@ import {
   renderProjectNoOption,
 } from './projectNoSelect'
 import { useMachineEquipmentOptions } from './useMachineEquipmentOptions'
-import {
-
-  useOperationsByModel,
-  useSalesOrderByProjectNo,
-  useSalesOrdersProjectNos,
-} from './useProcessStandards'
+import { useSalesOrdersProjectNos } from './useProcessStandards'
+import { useProductionOrderStandard } from './useProductionOrderStandard'
 
 interface Props {
   open: boolean
   onCancel: () => void
   onSubmit: (values: Partial<ProductionOrderItem>) => void
   initialValues?: ProductionOrderItem
+  isAudited: boolean
   orderId: string
   compact?: boolean
   submitting?: boolean
@@ -54,6 +51,7 @@ export default function ProductionOrderItemForm({
   onSubmit,
   initialValues,
   orderId,
+  isAudited,
   compact = false,
   submitting = false,
 }: Props) {
@@ -89,25 +87,14 @@ export default function ProductionOrderItemForm({
   const selectedOperation = Form.useWatch('operation', form)
   const selectedProductModel = Form.useWatch('product_model', form)
 
-  const { data: selectedSalesOrderDetail } = useSalesOrderByProjectNo(
-    selectedProjectNo || undefined,
-  )
-
-  const projectNoData = useMemo(() => {
-    const existing = projectNos?.find(
-      item => item.project_no === selectedProjectNo,
-    )
-    return (existing
-      || selectedSalesOrderDetail
-      || (selectedProjectNo
-        ? scannedProjectDataMap[selectedProjectNo]
-        : undefined)) as ProjectNoData | undefined
-  }, [
-    projectNos,
-    scannedProjectDataMap,
-    selectedProjectNo,
-    selectedSalesOrderDetail,
-  ])
+  const { resolvedProject: projectNoData, operationMatch, times, notice, loading } = useProductionOrderStandard({
+    projectNo: selectedProjectNo,
+    project: projectNos?.find(item => item.project_no === selectedProjectNo) ?? scannedProjectDataMap[selectedProjectNo],
+    operation: selectedOperation,
+    original: initialValues,
+    isAudited,
+  })
+  const standardSeconds = times?.standard_seconds
   const projectNoOptions = useMemo(
     () => buildProjectNoSelectOptions(projectNos),
     [projectNos],
@@ -139,12 +126,6 @@ export default function ProductionOrderItemForm({
       || selectedProductModel
       || initialValues?.product_model
       || ''
-
-  const { data: operationMatch } = useOperationsByModel({
-    model: productModel || undefined,
-    length: projectNoData?.length_mm,
-    partNo: projectNoData?.material_code,
-  })
 
   const operations = operationMatch?.records
   const operationMatchLevel = operationMatch?.matchLevel ?? null
@@ -193,44 +174,9 @@ export default function ProductionOrderItemForm({
     }
   }, [projectNoData, form])
 
-  const sameOperation = Boolean(initialValues && initialValues.project_no === selectedProjectNo && initialValues.operation === selectedOperation)
-  const suggestedSeconds = sameOperation && initialValues?.standard_seconds === 0
-    ? operations?.find(item => item.operation === selectedOperation && item.standard_seconds > 0)?.standard_seconds
-    : undefined
-
-  useEffect(() => {
-    const normalizedOperation
-      = typeof selectedOperation === 'string' ? selectedOperation.trim() : ''
-
-    if (sameOperation || !normalizedOperation) {
-      return
-    }
-
-    const operationData = operations?.find(
-      op => op.operation === normalizedOperation,
-    )
-    const currentStandardSeconds = form.getFieldValue('standard_seconds')
-
-    if (operationData) {
-      if (currentStandardSeconds !== operationData.standard_seconds) {
-        form.setFieldsValue({
-          standard_seconds: operationData.standard_seconds,
-          theoretical_seconds: operationData.theoretical_seconds ?? 0,
-        })
-      }
-      return
-    }
-
-    if (
-      currentStandardSeconds === undefined
-      || currentStandardSeconds === null
-      || currentStandardSeconds === ''
-    ) {
-      form.setFieldsValue({ standard_seconds: 0 })
-    }
-  }, [sameOperation, selectedOperation, operations, form])
-
   const handleFinish = async (values: Partial<ProductionOrderItem>) => {
+    if (!times || loading)
+      return
     const operation = values.operation?.trim()
 
     onSubmit({
@@ -241,14 +187,7 @@ export default function ProductionOrderItemForm({
       incoming_qualified_quantity: Number(
         values.incoming_qualified_quantity ?? 0,
       ),
-      standard_seconds: Number(
-        values.standard_seconds ?? form.getFieldValue('standard_seconds') ?? 0,
-      ),
-      theoretical_seconds: Number(
-        values.theoretical_seconds
-        ?? form.getFieldValue('theoretical_seconds')
-        ?? 0,
-      ),
+      ...times,
       machine_equipment_id: values.machine_equipment_id ?? null,
       outsource_defect_quantity: Number(values.outsource_defect_quantity ?? 0),
       outsource_defect_reason: values.outsource_defect_reason?.trim() || null,
@@ -257,14 +196,11 @@ export default function ProductionOrderItemForm({
       setup_responsible: values.setup_responsible?.trim() || null,
       order_id: orderId,
     } as Partial<ProductionOrderItem>)
-    form.resetFields()
   }
 
   const handleProjectNoChange = () => {
     form.setFieldsValue({
       operation: undefined,
-      standard_seconds: undefined,
-      theoretical_seconds: undefined,
       machine_equipment_id: undefined,
     })
   }
@@ -287,24 +223,12 @@ export default function ProductionOrderItemForm({
       length_mm: payload.lengthMm,
       customer_model: payload.customerModel,
       operation: undefined,
-      standard_seconds: undefined,
-      theoretical_seconds: undefined,
       machine_equipment_id: undefined,
     })
   }
 
   const handleOperationChange = (value: string) => {
-    const normalizedOperation = value.trim()
-    const operationData = operations?.find(
-      item => item.operation === normalizedOperation,
-    )
-
-    form.setFieldsValue({
-      operation: value,
-      standard_seconds: operationData?.standard_seconds ?? 0,
-      theoretical_seconds: operationData?.theoretical_seconds ?? 0,
-      machine_equipment_id: undefined,
-    })
+    form.setFieldsValue({ operation: value, machine_equipment_id: undefined })
   }
 
   const getPopupContainer = (triggerNode: HTMLElement) =>
@@ -357,6 +281,7 @@ export default function ProductionOrderItemForm({
       onCancel={onCancel}
       onOk={() => form.submit()}
       confirmLoading={submitting}
+      okButtonProps={{ disabled: Boolean(selectedOperation && (!times || loading)) }}
       width={compact ? 'calc(100vw - 20px)' : 700}
       style={compact ? { top: 12, maxWidth: 560 } : undefined}
       destroyOnHidden
@@ -442,6 +367,7 @@ export default function ProductionOrderItemForm({
 
           <Form.Item
             name="operation"
+            extra={notice}
             label="工序"
             rules={[{ required: true, message: '请选择工序' }]}
           >
@@ -541,28 +467,18 @@ export default function ProductionOrderItemForm({
             />
           </Form.Item>
 
-          <Form.Item name="theoretical_seconds" hidden>
-            <Input />
-          </Form.Item>
-
           {!compact && !hideCostColumns
             ? (
                 <Form.Item
-                  name="standard_seconds"
+                  htmlFor="standard_seconds"
                   label="标准工时(秒)"
-                  extra={suggestedSeconds
-                    ? (
-                        <Button type="link" size="small" onClick={() => form.setFieldValue('standard_seconds', suggestedSeconds)}>
-                          采用当前标准（{suggestedSeconds} 秒）
-                        </Button>
-                      )
-                    : undefined}
-                  rules={[{ required: true, message: '请输入标准工时' }]}
+                  required
                 >
                   <InputNumber
-                    min={0}
-                    step={1}
+                    id="standard_seconds"
+                    value={standardSeconds ?? null}
                     style={{ width: '100%' }}
+                    min={0}
                     placeholder="根据工序自动带出"
                     disabled
                   />

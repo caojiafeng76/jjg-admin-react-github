@@ -1,4 +1,4 @@
-import type { ProjectNoData } from './mobileProductionOrderScanTypes'
+import type { ProjectNoData, ScanPageLocationState } from './mobileProductionOrderScanTypes'
 
 import type { MobileBottomSelectOption } from '@/ui/mobile/MobileBottomSelectSheet'
 import { useMemo } from 'react'
@@ -7,15 +7,15 @@ import {
 
 } from './mobileProductionOrderScanTypes'
 import { useMachineEquipmentOptions } from './useMachineEquipmentOptions'
-import {
-  useOperationsByModel,
-  useSalesOrdersProjectNos,
-} from './useProcessStandards'
+import { useSalesOrdersProjectNos } from './useProcessStandards'
+import { useProductionOrderStandard } from './useProductionOrderStandard'
 
 interface UseMobileProductionOrderScanOptionsParams {
   scannedProjectDataMap: Record<string, ProjectNoData>
   projectNo: string
   operation: string
+  editingItem: ScanPageLocationState['editingItem']
+  isAudited?: boolean
   machineEquipmentId: string | null | undefined
 }
 
@@ -23,41 +23,38 @@ export function useMobileProductionOrderScanOptions({
   scannedProjectDataMap,
   projectNo,
   operation,
+  editingItem,
+  isAudited,
   machineEquipmentId,
 }: UseMobileProductionOrderScanOptionsParams) {
   const { data: projectNos } = useSalesOrdersProjectNos()
   const { data: machineOptions } = useMachineEquipmentOptions()
 
   const projectInfoMap = useMemo(() => {
-    const map = new Map<string, ProjectNoData>()
+    const map = new Map<string, ProjectNoData>(Object.entries(scannedProjectDataMap))
 
-    ;(projectNos || []).forEach((item) => {
+    for (const item of projectNos ?? [])
       map.set(item.project_no, item)
-    })
 
-    Object.entries(scannedProjectDataMap).forEach(([key, value]) => {
-      map.set(key, value)
-    })
+    if (editingItem && !map.has(editingItem.project_no))
+      map.set(editingItem.project_no, editingItem)
 
     return map
-  }, [projectNos, scannedProjectDataMap])
+  }, [projectNos, scannedProjectDataMap, editingItem])
 
-  const currentProject = projectNo ? projectInfoMap.get(projectNo) : undefined
-  const currentProductModel = currentProject?.product_model || ''
-
-  const { data: operationMatch } = useOperationsByModel({
-    model: currentProductModel || undefined,
-    length: currentProject?.length_mm,
-    partNo: currentProject?.material_code,
+  const selected = projectInfoMap.get(projectNo)
+  const { operationMatch, resolvedProject, times, notice, loading } = useProductionOrderStandard({
+    projectNo,
+    project: selected,
+    operation,
+    original: editingItem,
+    isAudited,
   })
-
-  const operationRecords = useMemo(
-    () => operationMatch?.records ?? [],
-    [operationMatch?.records],
-  )
-  const selectedOperationRecord = operationRecords.find(
-    item => item.operation === operation,
-  )
+  const currentProject = resolvedProject
+    ? { ...resolvedProject, project_no: projectNo }
+    : selected
+  const currentProductModel = currentProject?.product_model || ''
+  const operationRecords = operationMatch?.records
 
   const projectOptions = useMemo<MobileBottomSelectOption[]>(() => {
     return Array.from(projectInfoMap.values()).map(item => ({
@@ -86,7 +83,7 @@ export function useMobileProductionOrderScanOptions({
   }, [projectInfoMap])
 
   const operationOptions = useMemo<MobileBottomSelectOption[]>(() => {
-    return operationRecords.map(item => ({
+    return (operationRecords ?? []).map(item => ({
       value: item.operation,
       label: item.operation,
       keywords: [
@@ -138,7 +135,9 @@ export function useMobileProductionOrderScanOptions({
     currentProject,
     currentProductModel,
     operationMatch,
-    selectedOperationRecord,
+    times,
+    notice,
+    loading,
     projectOptions,
     operationOptions,
     machineSelectOptions,

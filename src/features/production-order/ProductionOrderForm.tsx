@@ -13,11 +13,8 @@ import ProductionOrderFormItemsMobileList from './ProductionOrderFormItemsMobile
 import ProductionOrderFormItemsTable from './ProductionOrderFormItemsTable'
 import { buildProjectNoSelectOptions } from './projectNoSelect'
 import { useMachineEquipmentOptions } from './useMachineEquipmentOptions'
-import {
-  useOperationsByModel,
-  useSalesOrderByProjectNo,
-  useSalesOrdersProjectNos,
-} from './useProcessStandards'
+import { useSalesOrdersProjectNos } from './useProcessStandards'
+import { useProductionOrderStandard } from './useProductionOrderStandard'
 
 export default function ProductionOrderForm({
   open,
@@ -112,25 +109,15 @@ export default function ProductionOrderForm({
       ?? scannedProjectDataMap[selectedItemProjectNo])
     : undefined
 
-  const { data: selectedSalesOrderDetail } = useSalesOrderByProjectNo(
-    selectedItemProjectNo || undefined,
-  )
-
-  const resolvedSelectedProjectData
-    = selectedProjectData ?? selectedSalesOrderDetail
-
-  const { data: operationMatch } = useOperationsByModel({
-    model: selectedItemProductModel || undefined,
-    length: resolvedSelectedProjectData?.length_mm,
-    partNo: resolvedSelectedProjectData?.material_code,
-  })
-
-  const operations = operationMatch?.records
   const editingItem = editingItemIndex === null ? undefined : items[editingItemIndex]
-  const sameOperation = Boolean(editingItem && editingItem.project_no === selectedItemProjectNo && editingItem.operation === selectedItemOperation)
-  const suggestion = sameOperation && editingItem?.standard_seconds === 0
-    ? operations?.find(item => item.operation === selectedItemOperation && item.standard_seconds > 0)
-    : undefined
+  const { resolvedProject, operationMatch, times, notice, loading: matching } = useProductionOrderStandard({
+    projectNo: selectedItemProjectNo,
+    project: selectedProjectData,
+    operation: selectedItemOperation,
+    original: editingItem,
+    isAudited: initialValues?.is_audited,
+  })
+  const operations = operationMatch?.records
   const operationMatchLevel = operationMatch?.matchLevel ?? null
 
   const operationOptions = useMemo(
@@ -208,41 +195,6 @@ export default function ProductionOrderForm({
     }
   }, [fixedEmployee, initialValues, form, open])
 
-  useEffect(() => {
-    const normalizedOperation
-      = typeof selectedItemOperation === 'string'
-        ? selectedItemOperation.trim()
-        : ''
-
-    if (sameOperation || !normalizedOperation) {
-      return
-    }
-
-    const operationData = operations?.find(
-      item => item.operation === normalizedOperation,
-    )
-
-    const currentStandardSeconds = itemForm.getFieldValue('standard_seconds')
-
-    if (operationData) {
-      if (currentStandardSeconds !== operationData.standard_seconds) {
-        itemForm.setFieldsValue({
-          standard_seconds: operationData.standard_seconds,
-          theoretical_seconds: operationData.theoretical_seconds ?? 0,
-        })
-      }
-      return
-    }
-
-    if (
-      currentStandardSeconds === undefined
-      || currentStandardSeconds === null
-      || currentStandardSeconds === ''
-    ) {
-      itemForm.setFieldsValue({ standard_seconds: 0 })
-    }
-  }, [sameOperation, selectedItemOperation, operations, itemForm])
-
   const handleFinish = useCallback(
     async (values: {
       order_date: dayjs.Dayjs
@@ -282,8 +234,6 @@ export default function ProductionOrderForm({
         length_mm: item?.length_mm,
         customer_model: item?.customer_model,
         operation: item?.operation,
-        standard_seconds: item?.standard_seconds,
-        theoretical_seconds: item?.theoretical_seconds,
         machine_equipment_id: item?.machine_equipment_id,
         incoming_qualified_quantity: item?.incoming_qualified_quantity ?? 0,
         qualified_quantity: item?.qualified_quantity || 0,
@@ -323,7 +273,9 @@ export default function ProductionOrderForm({
 
   const handleItemFinish = useCallback(
     async (values: OrderItem) => {
-      const data = modelsMap[values.project_no]
+      if (!times || matching)
+        return
+      const data = resolvedProject
       const operation = values.operation.trim()
       const productModel = data?.product_model ?? values.product_model ?? null
 
@@ -340,16 +292,7 @@ export default function ProductionOrderForm({
         length_mm: data?.length_mm ?? values.length_mm ?? null,
         customer_model: data?.customer_model ?? values.customer_model ?? null,
         operation,
-        standard_seconds: Number(
-          values.standard_seconds
-          ?? itemForm.getFieldValue('standard_seconds')
-          ?? 0,
-        ),
-        theoretical_seconds: Number(
-          values.theoretical_seconds
-          ?? itemForm.getFieldValue('theoretical_seconds')
-          ?? 0,
-        ),
+        ...times,
         machine_equipment_id: values.machine_equipment_id ?? null,
         incoming_qualified_quantity:
           Number(values.incoming_qualified_quantity) || 0,
@@ -382,7 +325,7 @@ export default function ProductionOrderForm({
       itemForm.resetFields()
       setEditingItemIndex(null)
     },
-    [modelsMap, itemForm, editingItemIndex, items],
+    [resolvedProject, times, matching, itemForm, editingItemIndex, items],
   )
 
   const handleItemModalCancel = () => {
@@ -399,8 +342,6 @@ export default function ProductionOrderForm({
         length_mm: data.length_mm,
         customer_model: data.customer_model,
         operation: undefined,
-        standard_seconds: undefined,
-        theoretical_seconds: undefined,
         machine_equipment_id: undefined,
       })
     }
@@ -427,8 +368,6 @@ export default function ProductionOrderForm({
       length_mm: payload.lengthMm,
       customer_model: payload.customerModel,
       operation: undefined,
-      standard_seconds: undefined,
-      theoretical_seconds: undefined,
       machine_equipment_id: undefined,
     })
   }
@@ -438,17 +377,7 @@ export default function ProductionOrderForm({
   }
 
   const handleOperationChangeForItem = (value: string) => {
-    const normalizedOperation = value.trim()
-    const operationData = operations?.find(
-      item => item.operation === normalizedOperation,
-    )
-
-    itemForm.setFieldsValue({
-      operation: value,
-      standard_seconds: operationData?.standard_seconds ?? 0,
-      theoretical_seconds: operationData?.theoretical_seconds ?? 0,
-      machine_equipment_id: undefined,
-    })
+    itemForm.setFieldsValue({ operation: value, machine_equipment_id: undefined })
   }
 
   return (
@@ -516,7 +445,9 @@ export default function ProductionOrderForm({
         onProjectNoScanResolved={handleProjectNoScanResolvedForItem}
         open={isItemModalOpen}
         operationMatchLevel={operationMatchLevel}
-        suggestedSeconds={suggestion?.standard_seconds}
+        standardSeconds={times?.standard_seconds}
+        notice={notice}
+        matching={matching}
         operationOptions={operationOptions}
         projectNos={projectNos}
       />{' '}

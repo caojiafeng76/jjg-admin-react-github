@@ -24,8 +24,10 @@ import MobileBottomSelectSheet from '@/ui/mobile/MobileBottomSelectSheet'
 import MobileProductionOrderScanBasicInfo from './MobileProductionOrderScanBasicInfo'
 import MobileProductionOrderScanHeader from './MobileProductionOrderScanHeader'
 import MobileProductionOrderScanQuantitySections from './MobileProductionOrderScanQuantitySections'
+import { productionItemWriteKeys } from './queryKeys'
 import { useMobileProductionOrderScanForm } from './useMobileProductionOrderScanForm'
 import { useMobileProductionOrderScanOptions } from './useMobileProductionOrderScanOptions'
+import { useProductionOrder } from './useProductionOrders'
 
 const { Paragraph, Title } = Typography
 
@@ -75,23 +77,6 @@ export default function MobileProductionOrderScanPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const appliedScanRef = useRef<string | null>(null)
 
-  const {
-    projectNos,
-    currentProject,
-    currentProductModel,
-    operationMatch,
-    selectedOperationRecord,
-    projectOptions,
-    operationOptions,
-    machineSelectOptions,
-    currentMachineLabel,
-  } = useMobileProductionOrderScanOptions({
-    scannedProjectDataMap,
-    projectNo,
-    operation,
-    machineEquipmentId,
-  })
-
   const navigationState = location.state as ScanPageLocationState | null
   const scannedProjectFromNavigation = navigationState?.scannedProject
   const returnTo = navigationState?.returnTo || '/production-order'
@@ -99,6 +84,28 @@ export default function MobileProductionOrderScanPage() {
   const editingItem = navigationState?.editingItem
   const isEditMode = Boolean(editingItem?.id)
   const isExistingOrderMode = Boolean(targetOrderId)
+
+  const { data: order, isLoading: loadingOrder } = useProductionOrder(editingItem?.order_id)
+  const {
+    projectNos,
+    currentProject,
+    currentProductModel,
+    operationMatch,
+    times,
+    notice,
+    loading,
+    projectOptions,
+    operationOptions,
+    machineSelectOptions,
+    currentMachineLabel,
+  } = useMobileProductionOrderScanOptions({
+    scannedProjectDataMap,
+    editingItem,
+    isAudited: order?.is_audited,
+    projectNo,
+    operation,
+    machineEquipmentId,
+  })
 
   const handleProjectNoChange = (value: string) => {
     setProjectNo(value)
@@ -157,16 +164,6 @@ export default function MobileProductionOrderScanPage() {
     if (!editingItem) {
       return
     }
-
-    setScannedProjectDataMap(prev => ({
-      ...prev,
-      [editingItem.project_no]: {
-        project_no: editingItem.project_no,
-        product_model: editingItem.product_model,
-        length_mm: editingItem.length_mm,
-        customer_model: editingItem.customer_model,
-      },
-    }))
 
     setProjectNo(editingItem.project_no)
     setOperation(editingItem.operation)
@@ -245,6 +242,16 @@ export default function MobileProductionOrderScanPage() {
       return
     }
 
+    if (editingItem && (!order || order.is_audited)) {
+      message.error('工单已审核或不可编辑，请返回后刷新')
+      return
+    }
+
+    if (!times || loading) {
+      message.error(notice || '请先匹配工序标准')
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
@@ -253,14 +260,9 @@ export default function MobileProductionOrderScanPage() {
         product_model: currentProject?.product_model || null,
         length_mm: currentProject?.length_mm || null,
         customer_model: currentProject?.customer_model || null,
-        data_category: 'A' as const,
+        data_category: editingItem?.data_category ?? 'A' as const,
         operation,
-        standard_seconds: Number(
-          selectedOperationRecord?.standard_seconds || 0,
-        ),
-        theoretical_seconds: Number(
-          selectedOperationRecord?.theoretical_seconds || 0,
-        ),
+        ...times,
         machine_equipment_id: machineEquipmentId,
         incoming_qualified_quantity: Number(incomingQualifiedQuantity || 0),
         qualified_quantity: Number(qualifiedQuantity || 0),
@@ -330,13 +332,7 @@ export default function MobileProductionOrderScanPage() {
         })
       }
 
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['production-orders'] }),
-        queryClient.invalidateQueries({ queryKey: ['production-order-items'] }),
-        queryClient.invalidateQueries({
-          queryKey: ['production-orders-today-check'],
-        }),
-      ])
+      await Promise.all(productionItemWriteKeys.map(queryKey => queryClient.invalidateQueries({ queryKey })))
 
       message.success(
         editingItem?.id
@@ -385,6 +381,8 @@ export default function MobileProductionOrderScanPage() {
               setActiveSheet={setActiveSheet}
             />
 
+            {notice && <div className="text-sm text-slate-500 dark:text-slate-400">{notice}</div>}
+
             <MobileProductionOrderScanQuantitySections form={scanForm} />
           </div>
         </section>
@@ -405,6 +403,7 @@ export default function MobileProductionOrderScanPage() {
             type="primary"
             className="h-11 rounded-xl"
             loading={isSubmitting}
+            disabled={loadingOrder || Boolean(operation && (loading || !times))}
             onClick={handleSubmit}
           >
             {isEditMode ? '保存工序明细' : '提交工序明细'}

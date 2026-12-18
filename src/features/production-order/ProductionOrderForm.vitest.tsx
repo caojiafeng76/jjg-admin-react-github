@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from 'antd'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,9 +11,15 @@ vi.mock('@/contexts/useAuth', () => ({
 }))
 
 vi.mock('./useProcessStandards', () => ({
-  useOperationsByModel: () => ({ data: undefined }),
+  useOperationsByModel: () => ({ data: {
+    matchLevel: 'type-a',
+    records: [{ operation: 'CNC', standard_seconds: 100, theoretical_seconds: 327 }],
+  } }),
   useSalesOrderByProjectNo: () => ({ data: undefined }),
-  useSalesOrdersProjectNos: () => ({ data: [], isLoading: false }),
+  useSalesOrdersProjectNos: () => ({
+    data: [{ project_no: 'P-001', product_model: 'M-1', length_mm: 1200, material_code: 'MAT' }],
+    isLoading: false,
+  }),
 }))
 
 vi.mock('./useMachineEquipmentOptions', () => ({
@@ -111,6 +117,24 @@ describe('ProductionOrderForm 拆分后的组件连接', { timeout: 15_000 }, ()
     expect(
       await screen.findByText('编辑工序', { selector: '.ant-modal-title' }),
     ).toBeInTheDocument()
+  })
+
+  it('零秒明细先更新整单草稿，确认整单才提交两项工时', async () => {
+    const user = userEvent.setup()
+    const item = { ...existingOrder.items![0], standard_seconds: 0, theoretical_seconds: 0 }
+    const { onSubmit } = renderForm({ initialValues: { ...existingOrder, items: [item] } })
+    await user.click(await screen.findByLabelText('编辑工序 CNC'))
+    expect(await screen.findByDisplayValue('100')).toBeDisabled()
+    const confirm = /OK|确\s*定/
+    const dialog = screen.getByDisplayValue('100').closest<HTMLElement>('[role="dialog"]')!
+    await user.click(within(dialog).getByRole('button', { name: confirm }))
+    const orderDialog = screen.getByText('编辑生产工单').closest<HTMLElement>('[role="dialog"]')!
+    expect(await within(orderDialog).findByText('100')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+    await user.click(within(orderDialog).getByRole('button', { name: confirm }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      items: [expect.objectContaining({ standard_seconds: 100, theoretical_seconds: 327 })],
+    })))
   })
 
   it('桌面模式删除工序后该行从表格中移除', async () => {

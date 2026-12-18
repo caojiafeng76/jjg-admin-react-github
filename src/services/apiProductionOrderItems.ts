@@ -331,31 +331,28 @@ export { calculateQualifiedHours, resolveProductionOrderItemStandardSeconds }
 async function insertProductionOrderItems(
   itemsList: ProductionOrderItemInsert[],
   errorMessage: string,
+  resolveMissing: boolean,
 ): Promise<ProductionOrderItem[]> {
   if (itemsList.length === 0) {
     return []
   }
 
-  // 写入前若 standard_seconds = 0，批量从工序标准表动态查找正确的值
-  // qualified_hours / defect_hours 是数据库生成列，由 DB 根据 standard_seconds 自动计算，无需写入
-  const itemsForResolve = itemsList.map(values => ({
-    project_no: (values.project_no as string | null | undefined) ?? '',
-    product_model: values.product_model ?? null,
-    length_mm:
-      (values as unknown as { length_mm?: number | null }).length_mm ?? null,
-    operation: (values.operation as string | null | undefined) ?? '',
-    standard_seconds: Number(values.standard_seconds ?? 0),
-  }))
-  const resolvedItems = await resolveProductionOrderItemStandardSeconds(
-    itemsForResolve,
-  )
-
-  const payloads = itemsList.map((values, index) =>
-    buildProductionOrderItemInsertPayload({
-      ...values,
-      standard_seconds: resolvedItems[index].standard_seconds,
-    }) as ProductionOrderItemInsertBase,
-  )
+  // 单条表单已匹配工序，明确的零秒标准不能再被批查缓存改写。
+  const payloads = itemsList.map(buildProductionOrderItemInsertPayload)
+  if (resolveMissing) {
+    const resolved = await resolveProductionOrderItemStandardSeconds(
+      payloads.map(item => ({
+        project_no: item.project_no,
+        product_model: item.product_model ?? null,
+        length_mm: item.length_mm ?? null,
+        operation: item.operation,
+        standard_seconds: Number(item.standard_seconds ?? 0),
+      })),
+    )
+    payloads.forEach((item, index) => {
+      item.standard_seconds = resolved[index].standard_seconds
+    })
+  }
 
   const { data, error } = await supabase
     .from('production_order_items')
@@ -375,6 +372,7 @@ export async function addProductionOrderItem(
   const [created] = await insertProductionOrderItems(
     [values],
     '添加工序明细失败',
+    values.standard_seconds == null,
   )
   return created
 }
@@ -382,7 +380,7 @@ export async function addProductionOrderItem(
 export async function addProductionOrderItems(
   items: ProductionOrderItemInsert[],
 ) {
-  return insertProductionOrderItems(items, '批量添加工序明细失败')
+  return insertProductionOrderItems(items, '批量添加工序明细失败', true)
 }
 
 export async function updateProductionOrderItem({
@@ -392,7 +390,7 @@ export async function updateProductionOrderItem({
   id: string
   values: ProductionOrderItemUpdate
 }) {
-  // 已保存的零工时仅在用户明确采用新标准时更改。
+  // 各入口按工单审核状态和工序匹配结果确定工时，更新时保留提交的快照。
   const payload = buildProductionOrderItemUpdatePayload(values)
 
   const { data, error } = await supabase
